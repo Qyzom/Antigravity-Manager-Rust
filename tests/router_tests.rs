@@ -2453,7 +2453,7 @@ mod tests {
         assert_eq!(contents[0]["role"], "user");
         let parts = contents[0]["parts"].as_array().unwrap();
         assert_eq!(parts.len(), 4);
-        assert_eq!(parts[0]["text"], "[System Instructions]");
+        assert_eq!(parts[0]["text"], "[SYSTEM MANDATE]");
         assert_eq!(
             parts[1]["text"],
             "You are an AI agent powered by DeepSeek Harness."

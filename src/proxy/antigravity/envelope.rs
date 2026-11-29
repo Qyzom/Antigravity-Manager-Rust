@@ -242,9 +242,9 @@ pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
     }
 
     let mut wrapped_parts = Vec::with_capacity(sys_parts.len() + 2);
-    wrapped_parts.push(serde_json::json!({ "text": "[System Instructions]" }));
+    wrapped_parts.push(serde_json::json!({ "text": "[SYSTEM MANDATE]" }));
     wrapped_parts.extend(sys_parts);
-    wrapped_parts.push(serde_json::json!({ "text": "[End System Instructions]\n" }));
+    wrapped_parts.push(serde_json::json!({ "text": "[/SYSTEM MANDATE]\n" }));
 
     let contents = req_obj
         .entry("contents")
