@@ -1952,7 +1952,7 @@ mod tests {
 
         // Standard 429
         let msg_429 = format_amr_error_message("Rate limited", StatusCode::TOO_MANY_REQUESTS, "ru", true);
-        assert!(msg_429.contains("исчерпали квоту"));
+        assert!(msg_429.contains("HTTP 429"));
 
         // Standard 503
         let msg_503 = format_amr_error_message("No accounts", StatusCode::SERVICE_UNAVAILABLE, "ru", true);

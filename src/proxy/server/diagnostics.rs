@@ -8,7 +8,8 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
     if !standardized {
         return raw.to_string();
     }
-    let prefix = match lang.to_lowercase().as_str() {
+    let lang_norm = lang.to_lowercase();
+    let prefix = match lang_norm.as_str() {
         "ru" => "AMR: Ошибка спуфинга — ",
         "zh" => "AMR: 伪装错误 — ",
         _ => "AMR: Spoof error — ",
@@ -19,33 +20,59 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
     let lower_raw = raw.to_lowercase();
     let detail = match status {
         StatusCode::TOO_MANY_REQUESTS => {
-            if lower_raw.contains("reset in") || lower_raw.contains("сброс через") {
-                raw.to_string()
-            } else if lower_raw.contains("cooling down") || lower_raw.contains("retry in") {
+            if lower_raw.contains("probing") || lower_raw.contains("probe") {
+                match lang_norm.as_str() {
+                    "ru" => "Аккаунт проходит проверку восстановления после лимита (probing). Повторите запрос через пару секунд.".to_string(),
+                    "zh" => "账号正在进行限流恢复探测 (probing)，请稍等几秒后重试。".to_string(),
+                    _ => "Account is currently probing recovery after rate limit. Please retry in a few seconds.".to_string(),
+                }
+            } else if lower_raw.contains("cooling down") || lower_raw.contains("retry in") || lower_raw.contains("quarantine") {
                 let retry_part = lower_raw
                     .find("retry in ")
                     .and_then(|pos| raw[pos + 9..].split([')', '.', ' ']).next())
                     .map(|s| s.trim_end_matches('s'))
                     .and_then(|s| s.parse::<u64>().ok());
-                match (lang.to_lowercase().as_str(), retry_part) {
-                    ("ru", Some(secs)) => format!("Все аккаунты на временной паузе после лимита (повтор через {}с).", secs),
-                    ("ru", None) => "Все аккаунты на временной паузе после лимита. Повторите запрос через несколько секунд.".to_string(),
-                    ("zh", Some(secs)) => format!("所有账号均处于临时冷却期（{} 秒后重试）。", secs),
-                    ("zh", None) => "所有账号均处于临时冷却期，请稍后重试。".to_string(),
-                    (_, Some(secs)) => format!("All upstream accounts are temporarily cooling down (retry in {}s).", secs),
-                    (_, None) => "All upstream accounts are temporarily cooling down. Please retry shortly.".to_string(),
+                match (lang_norm.as_str(), retry_part) {
+                    ("ru", Some(secs)) => format!("Все аккаунты на карантине / временной паузе после 429 (повтор через {}с).", secs),
+                    ("ru", None) => "Все аккаунты на карантине / временной паузе после 429. Повторите запрос через несколько секунд.".to_string(),
+                    ("zh", Some(secs)) => format!("所有账号均处于 429 冷却隔离期（{} 秒后重试）。", secs),
+                    ("zh", None) => "所有账号均处于 429 冷却隔离期，请稍后重试。".to_string(),
+                    (_, Some(secs)) => format!("All accounts are in 429 cooldown/quarantine (retry in {}s).", secs),
+                    (_, None) => "All accounts are in 429 cooldown/quarantine. Please retry shortly.".to_string(),
                 }
-            } else if lower_raw.contains("quota exhausted") {
-                raw.to_string()
+            } else if lower_raw.contains("quota exhausted") || lower_raw.contains("reset in") || lower_raw.contains("reset:") || lower_raw.contains("сброс через") {
+                let reset_hint = lower_raw
+                    .find("reset in ")
+                    .map(|pos| pos + 9)
+                    .or_else(|| lower_raw.find("resets ").map(|pos| pos + 7))
+                    .or_else(|| lower_raw.find("reset: ").map(|pos| pos + 7))
+                    .map(|start| {
+                        let s = raw[start..].trim().trim_end_matches([')', '.']);
+                        s.strip_prefix("in ").unwrap_or(s).to_string()
+                    });
+                match (lang_norm.as_str(), reset_hint) {
+                    ("ru", Some(r)) if !r.is_empty() => format!("Лимиты аккаунтов исчерпаны (квота 0%). Сброс через {}.", r),
+                    ("ru", _) => "Лимиты подключённых аккаунтов исчерпаны (квота 0%). Дождитесь сброса или добавьте ещё аккаунт.".to_string(),
+                    ("zh", Some(r)) if !r.is_empty() => format!("账号配额已耗尽 (0%)，将在 {} 后重置。", r),
+                    ("zh", _) => "已连接账号的配额均已耗尽 (0%)，请等待重置或添加新账号。".to_string(),
+                    (_, Some(r)) if !r.is_empty() => format!("Account quota exhausted (0% remaining). Reset in {}.", r),
+                    (_, _) => "Connected accounts exhausted their quota (0% remaining). Wait for reset or add another account.".to_string(),
+                }
+            } else if lower_raw.contains("model_capacity_exhausted") || lower_raw.contains("capacity") {
+                match lang_norm.as_str() {
+                    "ru" => "Серверы Google перегружены для этой модели (HTTP 429 MODEL_CAPACITY_EXHAUSTED). Повторите запрос чуть позже.".to_string(),
+                    "zh" => "Google 上游该模型当前算力拥堵 (HTTP 429 MODEL_CAPACITY_EXHAUSTED)，请稍后重试。".to_string(),
+                    _ => "Upstream Google servers are at capacity for this model (HTTP 429 MODEL_CAPACITY_EXHAUSTED). Retry shortly.".to_string(),
+                }
             } else {
-                match lang.to_lowercase().as_str() {
-                    "ru" => "Все подключенные аккаунты исчерпали квоту запросов (HTTP 429). Повторите запрос позже.".to_string(),
-                    "zh" => "所有已连接账号的配额均已耗尽 (HTTP 429)，请稍后再试。".to_string(),
-                    _ => "All connected accounts exhausted quota (HTTP 429). Please retry later.".to_string(),
+                match lang_norm.as_str() {
+                    "ru" => "Превышен лимит запросов / сработал рейт-лимит сервера Google (HTTP 429). Повторите запрос позже.".to_string(),
+                    "zh" => "触发 Google 上游速率限制或配额已满 (HTTP 429)，请稍后再试。".to_string(),
+                    _ => "Upstream Google rate limit or quota exceeded (HTTP 429). Please retry later.".to_string(),
                 }
             }
         }
-        StatusCode::SERVICE_UNAVAILABLE => match lang.to_lowercase().as_str() {
+        StatusCode::SERVICE_UNAVAILABLE => match lang_norm.as_str() {
             "ru" => "Нет доступных активных аккаунтов в пуле AMR.".to_string(),
             "zh" => "AMR 账号池中没有可用的活跃账号。".to_string(),
             _ => "No active accounts available in AMR pool.".to_string(),
@@ -53,20 +80,32 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             if lower_raw.contains("disabled") || lower_raw.contains("unavailable") || lower_raw.contains("отключен") {
                 raw.to_string()
+            } else if lower_raw.contains("validation_required") {
+                match lang_norm.as_str() {
+                    "ru" => "Требуется верификация Google-аккаунта (403 VALIDATION_REQUIRED).".to_string(),
+                    "zh" => "Google 账号需要身份验证 (403 VALIDATION_REQUIRED)。".to_string(),
+                    _ => "Google account requires verification (403 VALIDATION_REQUIRED).".to_string(),
+                }
+            } else if lower_raw.contains("subscription_required") {
+                match lang_norm.as_str() {
+                    "ru" => "Для этого запроса требуется активная подписка (403 SUBSCRIPTION_REQUIRED).".to_string(),
+                    "zh" => "该请求需要有效的订阅权限 (403 SUBSCRIPTION_REQUIRED)。".to_string(),
+                    _ => "Active subscription required for this request (403 SUBSCRIPTION_REQUIRED).".to_string(),
+                }
             } else {
-                match lang.to_lowercase().as_str() {
+                match lang_norm.as_str() {
                     "ru" => "Ошибка авторизации Google OAuth или доступ запрещен.".to_string(),
                     "zh" => "Google OAuth 认证失败或权限不足。".to_string(),
                     _ => "Authentication failure or permission denied.".to_string(),
                 }
             }
         }
-        StatusCode::NOT_FOUND => match lang.to_lowercase().as_str() {
+        StatusCode::NOT_FOUND => match lang_norm.as_str() {
             "ru" => "Запрошенная модель или ресурс не найден (HTTP 404). Проверьте ID модели в настройках.".to_string(),
             "zh" => "请求的模型或资源未找到 (HTTP 404)，请检查设置中的模型 ID。".to_string(),
             _ => "The requested model or resource was not found (HTTP 404). Please verify model ID in settings.".to_string(),
         },
-        StatusCode::BAD_GATEWAY => match lang.to_lowercase().as_str() {
+        StatusCode::BAD_GATEWAY => match lang_norm.as_str() {
             "ru" => "Вышестоящий сервис Google Antigravity вернул ошибку шлюза (HTTP 502).".to_string(),
             "zh" => "上游 Google Antigravity 服务网关异常 (HTTP 502)。".to_string(),
             _ => "Upstream Google Antigravity gateway error (HTTP 502).".to_string(),

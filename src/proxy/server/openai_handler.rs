@@ -599,13 +599,18 @@ async fn execute_chat_request(
                 "upstream_error".to_string()
             };
 
+            let (lang, standardized) = {
+                let c = state.config.read();
+                (c.language.clone(), c.standardized_error_handling)
+            };
             let helpful_msg = if is_auth_error {
-                format!(
-                    "Upstream Google account token expired for '{}'. Please log in via browser in AMR (OAuth) to restore session. Upstream details: {}",
+                let raw = format!(
+                    "Upstream Google account token expired for '{}'. Upstream details: {}",
                     account.name, error_msg
-                )
+                );
+                format_amr_error_message(&raw, StatusCode::UNAUTHORIZED, &lang, standardized)
             } else {
-                format!("Google Antigravity Upstream: {}", error_msg)
+                format_amr_error_message(&error_msg, return_status, &lang, standardized)
             };
 
             return (
@@ -980,13 +985,18 @@ async fn execute_chat_request(
                 "upstream_error".to_string()
             };
 
+            let (lang, standardized) = {
+                let c = state.config.read();
+                (c.language.clone(), c.standardized_error_handling)
+            };
             let helpful_msg = if is_auth_error {
-                format!(
-                    "Upstream Google account token expired for '{}'. Please log in via browser in AMR (OAuth) to restore session. Upstream details: {}",
+                let raw = format!(
+                    "Upstream Google account token expired for '{}'. Upstream details: {}",
                     account.name, error_msg
-                )
+                );
+                format_amr_error_message(&raw, StatusCode::UNAUTHORIZED, &lang, standardized)
             } else {
-                format!("Google Antigravity Upstream: {}", error_msg)
+                format_amr_error_message(&error_msg, return_status, &lang, standardized)
             };
 
             return (

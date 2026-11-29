@@ -1165,12 +1165,18 @@ async fn gemini_content(
         break;
     }
 
+    let (lang, standardized) = {
+        let c = state.config.read();
+        (c.language.clone(), c.standardized_error_handling)
+    };
+    let formatted_msg = format_amr_error_message(&last_err, last_status, &lang, standardized);
+
     (
         last_status,
         Json(json!({
             "error": {
                 "code": last_status.as_u16(),
-                "message": format!("Antigravity upstream connection failure for Google Gemini API: {}", last_err),
+                "message": formatted_msg,
                 "status": if last_status == StatusCode::TOO_MANY_REQUESTS { "RESOURCE_EXHAUSTED" } else { "UNAVAILABLE" }
             }
         })),
