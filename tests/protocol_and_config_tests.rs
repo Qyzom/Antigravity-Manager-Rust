@@ -1,0 +1,600 @@
+use amr::config::{AppConfig, UpstreamAccount};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_official_envelope_alignment_and_key_order() {
+        use amr::proxy::antigravity::build_antigravity_payload_from_claude;
+        let req = serde_json::json!({
+            "model": "claude-sonnet-4-6",
+            "messages": [
+                { "role": "user", "content": "hello" }
+            ]
+        });
+        let payload = build_antigravity_payload_from_claude(&req, "claude-sonnet-4-6", Some("proj-1"), None);
+        let top_keys: Vec<&str> = payload.as_object().unwrap().keys().map(|s| s.as_str()).collect();
+        assert_eq!(
+            top_keys,
+            vec!["project", "requestId", "request", "model", "userAgent", "requestType"]
+        );
+
+        let req_id = payload["requestId"].as_str().unwrap();
+        let parts: Vec<&str> = req_id.split('/').collect();
+        assert_eq!(parts.len(), 5);
+        assert_eq!(parts[0], "agent");
+        assert!(uuid::Uuid::parse_str(parts[1]).is_ok(), "conv must be valid UUIDv4");
+        assert!(uuid::Uuid::parse_str(parts[3]).is_ok(), "traj must be valid UUIDv4");
+        assert_eq!(parts[4], "1");
+
+        let labels = &payload["request"]["labels"];
+        assert_eq!(labels["model_enum"], "MODEL_PLACEHOLDER_M35");
+        assert_eq!(labels["used_claude"], "true");
+        assert_eq!(labels["used_claude_conservative"], "true");
+        assert_eq!(labels["used_non_gemini_model"], "true");
+        assert_eq!(labels["trajectory_id"], parts[3]);
+        assert_eq!(labels["request_id"], format!("{}-0", parts[3]));
+        assert_eq!(payload["request"]["generationConfig"]["maxOutputTokens"], 64000);
+    }
+
+    #[test]
+    fn test_thinking_model_effort_sort_order() {
+        let mut ids = vec![
+            "gemini-4-hydrogen-xhigh",
+            "gemini-4-hydrogen-high",
+            "gemini-4-hydrogen-low",
+            "gemini-4-hydrogen-medium",
+            "gemini-4-hydrogen-max",
+            "gemini-4-hydrogen-minimal",
+        ];
+        ids.sort_by(|a, b| AppConfig::compare_model_ids_by_effort(a, b));
+        assert_eq!(
+            ids,
+            vec![
+                "gemini-4-hydrogen-minimal",
+                "gemini-4-hydrogen-low",
+                "gemini-4-hydrogen-medium",
+                "gemini-4-hydrogen-high",
+                "gemini-4-hydrogen-xhigh",
+                "gemini-4-hydrogen-max",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_experimental_models_preserved_during_rebuild() {
+        use amr::config::AccountModelStatus;
+        let mut cfg = AppConfig::default();
+        cfg.show_experimental_models = true;
+        cfg.group_reasoning_clones = false;
+
+        let mut acc = UpstreamAccount::default();
+        acc.id = "acc1".into();
+        acc.is_active = true;
+        acc.available_models = vec![
+            AccountModelStatus {
+                id: "claude-sonnet-4-6".into(),
+                display_name: "Claude Sonnet 4.6".into(),
+                provider: "anthropic".into(),
+                disabled: false,
+                remaining_fraction: 1.0,
+                reset_time: Some("in 2h".into()),
+                supports_thinking: true,
+                supports_images: false,
+                is_internal: false,
+                recommended: true,
+                notice: None,
+                max_tokens: 200000,
+                max_output_tokens: 64000,
+                modality: "chat".into(),
+                is_recommended_agent: true,
+                sort_order: 0,
+            },
+            AccountModelStatus {
+                id: "gemini-4-hydrogen".into(),
+                display_name: "Gemini 4 Hydrogen".into(),
+                provider: "google".into(),
+                disabled: false,
+                remaining_fraction: 1.0,
+                reset_time: Some("in 2h".into()),
+                supports_thinking: true,
+                supports_images: false,
+                is_internal: false,
+                recommended: false,
+                notice: None,
+                max_tokens: 1000000,
+                max_output_tokens: 65536,
+                modality: "chat".into(),
+                is_recommended_agent: false,
+                sort_order: usize::MAX,
+            },
+        ];
+        cfg.accounts.push(acc);
+        cfg.rebuild_models_from_accounts();
+
+        assert!(
+            cfg.models.iter().any(|m| m.id == "gemini-4-hydrogen"),
+            "Experimental model gemini-4-hydrogen must be preserved when show_experimental_models is true"
+        );
+    }
+
+    #[test]
+    fn test_nearest_reset_details_picks_earliest() {
+        let mut cfg = AppConfig::default();
+        let mut a1 = UpstreamAccount::default();
+        a1.id = "1".into();
+        a1.name = "later@example.com".into();
+        a1.is_active = true;
+        a1.claude_reset = "in 4h 30m".into();
+
+        let mut a2 = UpstreamAccount::default();
+        a2.id = "2".into();
+        a2.name = "sooner@example.com".into();
+        a2.is_active = true;
+        a2.claude_reset = "in 1h 15m".into();
+
+        cfg.accounts = vec![a1, a2];
+        let (time, who) = cfg.nearest_reset_details(true, false);
+        assert_eq!(time, "in 1h 15m");
+        assert_eq!(who, "sooner@example.com");
+    }
+
+    #[test]
+    fn test_config_migration_and_hundredths_percent() {
+        let legacy_json = serde_json::json!({
+            "port": 8045,
+            "host": "127.0.0.1",
+            "minimize_to_tray": true,
+            "portable_mode": false,
+            "expose_reasoning_variants": false,
+            "quota_display_mode": "fraction",
+            "accounts": [],
+            "models": []
+        });
+        let mut cfg: AppConfig = serde_json::from_value(legacy_json).unwrap();
+        assert!(!cfg.quota_show_hundredths);
+        let migrated = cfg.migrate_if_needed();
+        assert!(migrated);
+        assert!(cfg.quota_show_hundredths);
+        assert_eq!(cfg.config_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(cfg.format_percent_num(85.424), "85.42%");
+        cfg.quota_show_hundredths = false;
+        assert_eq!(cfg.format_percent_num(85.424), "85%");
+    }
+
+    #[test]
+    fn test_stats_time_range_filtering_and_thinking_tokens() {
+        use amr::proxy::stats::ProxyStats;
+        let stats = ProxyStats::new();
+        stats.reset_stats();
+
+        stats.record_detailed_request_full(
+            "POST",
+            "/v1/chat/completions",
+            "claude-sonnet-4-6",
+            200,
+            150,
+            100,
+            50,
+            20,
+            120,
+            "acc1",
+            "high",
+            "",
+            "",
+            "",
+            None,
+        );
+        stats.record_thinking_tokens(300);
+
+        stats.record_detailed_request_full(
+            "POST",
+            "/v1/messages",
+            "gemini-3.8-flash",
+            429,
+            0,
+            0,
+            0,
+            0,
+            40,
+            "acc2",
+            "",
+            "",
+            "",
+            "",
+            Some("rate limit"),
+        );
+
+        let today = stats.get_stats_for_range(0, 0.0);
+        assert_eq!(today.total_requests, 2);
+        assert_eq!(today.successful_requests, 1);
+        assert_eq!(today.error_requests, 1);
+        assert_eq!(today.prompt_tokens, 100);
+        assert_eq!(today.completion_tokens, 50);
+        assert_eq!(today.thinking_tokens, 300);
+        assert_eq!(today.max_latency_ms, 120);
+        assert_eq!(today.claude_pct, 50);
+        assert_eq!(today.gemini_pct, 50);
+
+        // Age the older entry past 24h so Today excludes it while 7 Days keeps it
+        {
+            let mut logs = stats.recent_logs.write();
+            if let Some(last) = logs.back_mut() {
+                last.timestamp_ms -= 48 * 3600 * 1000;
+            }
+        }
+        let today_after = stats.get_stats_for_range(0, 0.0);
+        let week_after = stats.get_stats_for_range(1, 0.0);
+        assert_eq!(today_after.total_requests, 1);
+        assert_eq!(week_after.total_requests, 2);
+    }
+
+    #[test]
+    fn test_error_localization_probing_quarantine_capacity_auth() {
+        use amr::proxy::server::format_amr_error_message;
+        use wreq::StatusCode;
+
+        let probing_ru = format_amr_error_message("Account probing in flight", StatusCode::TOO_MANY_REQUESTS, "ru", true);
+        assert!(probing_ru.contains("probing"));
+        assert!(probing_ru.contains("проверку"));
+
+        let quar_ru = format_amr_error_message("Account in quarantine (retry in 12s)", StatusCode::TOO_MANY_REQUESTS, "ru", true);
+        assert!(quar_ru.contains("12с"));
+        assert!(quar_ru.contains("карантине"));
+
+        let cap_zh = format_amr_error_message("MODEL_CAPACITY_EXHAUSTED", StatusCode::TOO_MANY_REQUESTS, "zh", true);
+        assert!(cap_zh.contains("MODEL_CAPACITY_EXHAUSTED"));
+
+        let val_ru = format_amr_error_message("VALIDATION_REQUIRED", StatusCode::FORBIDDEN, "ru", true);
+        assert!(val_ru.contains("VALIDATION_REQUIRED"));
+
+        let sub_en = format_amr_error_message("SUBSCRIPTION_REQUIRED", StatusCode::FORBIDDEN, "en", true);
+        assert!(sub_en.contains("SUBSCRIPTION_REQUIRED"));
+
+        let gw_ru = format_amr_error_message("connection reset", StatusCode::BAD_GATEWAY, "ru", true);
+        assert!(gw_ru.contains("502"));
+    }
+
+    #[test]
+    fn test_hub_user_agent_platforms_and_sanitize() {
+        use amr::proxy::antigravity::{get_official_hub_user_agent_with_meta, sanitize_egress_user_agent};
+
+        let win = get_official_hub_user_agent_with_meta(Some("WINDOWS"), Some("2.32.1"), Some("AUTO"));
+        assert_eq!(win, "antigravity/hub/2.32.1 (aidev_client; os_type=windows; arch=amd64; cl=1021296516)");
+
+        let mac_arm = get_official_hub_user_agent_with_meta(Some("MACOS"), Some("2.33.0"), Some("arm64"));
+        assert_eq!(mac_arm, "antigravity/hub/2.33.0 (aidev_client; os_type=darwin; arch=arm64; cl=1023160026)");
+
+        let fallback = sanitize_egress_user_agent("curl/8.0.1");
+        assert!(fallback.starts_with("antigravity/hub/"));
+        assert_eq!(sanitize_egress_user_agent("antigravity/hub/2.32.1"), "antigravity/hub/2.32.1");
+    }
+
+    #[test]
+    fn test_oauth_state_single_use_and_jwt_edges() {
+        use amr::proxy::antigravity::{consume_oauth_state, extract_email_from_jwt, generate_oauth_state};
+
+        let state = generate_oauth_state();
+        assert!(!state.is_empty());
+        assert!(consume_oauth_state(&state));
+        assert!(!consume_oauth_state(&state), "OAuth CSRF state must be single-use");
+        assert!(!consume_oauth_state("nonexistent-state-xyz"));
+
+        assert_eq!(extract_email_from_jwt("not.a.jwt"), None);
+        assert_eq!(extract_email_from_jwt(""), None);
+    }
+
+    #[test]
+    fn test_envelope_device_binding_and_gemini_alignment() {
+        use amr::proxy::antigravity::{bind_request_id_to_device, build_web_search_payload};
+        use amr::proxy::mappers::gemini::build_antigravity_from_gemini;
+
+        let gemini_req = serde_json::json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "hi" }] }]
+        });
+        let mut payload = build_antigravity_from_gemini(&gemini_req, "gemini-3.8-flash", Some("proj-g"));
+        let keys: Vec<&str> = payload.as_object().unwrap().keys().map(|s| s.as_str()).collect();
+        assert_eq!(keys, vec!["project", "requestId", "request", "model", "userAgent", "requestType"]);
+        assert!(payload["request"]["labels"]["trajectory_id"].as_str().is_some());
+
+        bind_request_id_to_device(&mut payload, "deadbeef12345678");
+        let bound_id = payload["requestId"].as_str().unwrap();
+        let conv_seg = bound_id.split('/').nth(1).unwrap();
+        assert!(conv_seg.starts_with("deadbeef"));
+        assert!(uuid::Uuid::parse_str(conv_seg).is_ok(), "Bound conv segment must remain valid UUIDv4");
+
+        let ws = build_web_search_payload("rust 2026", None, "gemini-2.5-flash", Some("proj-ws"));
+        assert_eq!(ws["requestType"], "web_search");
+        assert_eq!(ws["request"]["tools"][0]["googleSearch"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn test_config_pool_counts_and_is_model_enabled() {
+        use amr::config::ModelCatalogItem;
+        let mut cfg = AppConfig::default();
+
+        let mut a1 = UpstreamAccount::default();
+        a1.is_active = true;
+        a1.claude_percent = 80;
+        let mut a2 = UpstreamAccount::default();
+        a2.is_active = true;
+        a2.claude_percent = 0;
+        a2.gemini_percent = 0;
+        let mut a3 = UpstreamAccount::default();
+        a3.is_active = false;
+        cfg.accounts = vec![a1, a2, a3];
+        assert_eq!(cfg.pool_status_counts(), (1, 1, 1));
+
+        cfg.models = vec![
+            ModelCatalogItem {
+                id: "claude-sonnet-4-6".into(),
+                is_enabled: false,
+                availability_status: "disabled".into(),
+                ..Default::default()
+            },
+            ModelCatalogItem {
+                id: "gemini-3.8-flash".into(),
+                is_enabled: true,
+                availability_status: "exhausted".into(),
+                quota_percent: 0,
+                available_accounts_count: 0,
+                ..Default::default()
+            },
+        ];
+        assert!(!cfg.is_model_enabled("claude-sonnet-4-6-high"));
+        cfg.hide_unavailable_models = false;
+        assert!(cfg.is_model_enabled("gemini-3.8-flash"));
+        cfg.hide_unavailable_models = true;
+        assert!(!cfg.is_model_enabled("gemini-3.8-flash"));
+    }
+
+    #[test]
+    fn test_prompt_sanitizer_and_user_project_governance() {
+        use amr::proxy::antigravity::sanitize_prompt_text;
+        use amr::proxy::server::apply_user_project_header;
+
+        let raw = "x-anthropic-billing-header: cc_version=2.1.0; cch=abc123\nYou are a helpful coding assistant.";
+        let cleaned = sanitize_prompt_text(raw);
+        assert_eq!(cleaned, "You are a helpful coding assistant.");
+
+        let mut h_consumer = wreq::header::HeaderMap::new();
+        apply_user_project_header(&mut h_consumer, Some("aicode-consumers"));
+        assert!(!h_consumer.contains_key("x-goog-user-project"));
+
+        let mut h_gcp = wreq::header::HeaderMap::new();
+        apply_user_project_header(&mut h_gcp, Some("my-enterprise-gcp-proj"));
+        assert_eq!(
+            h_gcp.get("x-goog-user-project").unwrap().to_str().unwrap(),
+            "my-enterprise-gcp-proj"
+        );
+    }
+
+    #[test]
+    fn test_error_localization_400_context_and_invalid_argument() {
+        use amr::proxy::server::format_amr_error_message;
+        use wreq::StatusCode;
+
+        let ctx_ru = format_amr_error_message("maximum context length exceeded", StatusCode::BAD_REQUEST, "ru", true);
+        assert!(ctx_ru.contains("контекста"));
+        let ctx_en = format_amr_error_message("too many tokens in prompt", StatusCode::BAD_REQUEST, "en", true);
+        assert!(ctx_en.contains("Context length"));
+
+        let inv_zh = format_amr_error_message("INVALID_ARGUMENT: bad schema", StatusCode::BAD_REQUEST, "zh", true);
+        assert!(inv_zh.contains("400"));
+    }
+
+    #[test]
+    fn test_error_localization_413_503_504_proxy_oauth_tos() {
+        use amr::proxy::server::format_amr_error_message;
+        use wreq::StatusCode;
+
+        assert!(format_amr_error_message("too large", StatusCode::PAYLOAD_TOO_LARGE, "ru", true).contains("413"));
+        assert!(format_amr_error_message("upstream overloaded", StatusCode::SERVICE_UNAVAILABLE, "ru", true).contains("503"));
+        assert!(format_amr_error_message("no accounts", StatusCode::SERVICE_UNAVAILABLE, "en", true).contains("No active accounts"));
+        assert!(format_amr_error_message("timed out", StatusCode::GATEWAY_TIMEOUT, "ru", true).contains("таймаут"));
+        assert!(format_amr_error_message("socks proxy error", StatusCode::BAD_GATEWAY, "ru", true).contains("прокси"));
+        assert!(format_amr_error_message("invalid_grant token expired", StatusCode::UNAUTHORIZED, "ru", true).contains("OAuth"));
+        assert!(format_amr_error_message("TOS_VIOLATION", StatusCode::FORBIDDEN, "ru", true).contains("TOS_VIOLATION"));
+    }
+
+    #[test]
+    fn test_i18n_bundles_all_languages_parse_nonempty() {
+        use amr::i18n::{get_translations, Language};
+
+        for lang in [Language::En, Language::Ru, Language::Zh] {
+            let t = get_translations(lang);
+            assert!(!t.dash_title.is_empty());
+            assert!(!t.dash_nearest_reset_title.is_empty());
+            assert!(!t.lbl_show_connectors_desc.is_empty());
+            assert!(!t.lbl_quota_show_hundredths.is_empty());
+            assert!(!t.lbl_dash_show_metrics.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_connectors_jsonc_strip_preserves_urls_and_strings() {
+        use amr::connectors::strip_jsonc;
+
+        let input = "{\n  // line comment\n  \"url\": \"https://127.0.0.1:8045/v1\", /* block */\n  \"k\": \"a // b\",\n}";
+        let cleaned = strip_jsonc(input);
+        let parsed: serde_json::Value = serde_json::from_str(&cleaned).expect("valid JSON after strip_jsonc");
+        assert_eq!(parsed["url"], "https://127.0.0.1:8045/v1");
+        assert_eq!(parsed["k"], "a // b");
+    }
+
+    #[test]
+    fn test_strip_effort_suffix_all_variants() {
+        assert_eq!(AppConfig::strip_effort_suffix("gemini-4-hydrogen-xhigh"), ("gemini-4-hydrogen", Some("xhigh")));
+        assert_eq!(AppConfig::strip_effort_suffix("gemini-4-hydrogen-high"), ("gemini-4-hydrogen", Some("high")));
+        assert_eq!(AppConfig::strip_effort_suffix("gemini-4-hydrogen-medium"), ("gemini-4-hydrogen", Some("medium")));
+        assert_eq!(AppConfig::strip_effort_suffix("gemini-4-hydrogen-low"), ("gemini-4-hydrogen", Some("low")));
+        assert_eq!(AppConfig::strip_effort_suffix("claude-sonnet-4-6-disabled"), ("claude-sonnet-4-6", None));
+    }
+
+    #[test]
+    fn test_config_migration_upgrades_legacy_spoof_ide_version() {
+        let legacy = serde_json::json!({
+            "port": 8045,
+            "host": "127.0.0.1",
+            "minimize_to_tray": true,
+            "portable_mode": false,
+            "expose_reasoning_variants": false,
+            "spoof_ide_version": "2.29.1",
+            "accounts": [],
+            "models": []
+        });
+        let mut cfg: AppConfig = serde_json::from_value(legacy).unwrap();
+        assert!(cfg.migrate_if_needed());
+        assert_eq!(cfg.spoof_ide_version, "2.33.0");
+        assert_eq!(cfg.config_version, env!("CARGO_PKG_VERSION"));
+        assert!(!cfg.migrate_if_needed(), "Second migration call must be a no-op");
+    }
+
+    #[test]
+    fn test_resolved_platform_defaults_auto_to_windows() {
+        let mut cfg = AppConfig::default();
+        cfg.spoof_platform = "AUTO".into();
+        assert_eq!(cfg.resolved_platform(), "WINDOWS");
+        cfg.spoof_platform = "LINUX".into();
+        assert_eq!(cfg.resolved_platform(), "LINUX");
+        cfg.spoof_platform = "MACOS".into();
+        assert_eq!(cfg.resolved_platform(), "MACOS");
+    }
+
+    #[test]
+    fn test_exact_account_pct_uses_available_models_fractions() {
+        use amr::config::AccountModelStatus;
+        let mut acc = UpstreamAccount::default();
+        acc.claude_percent = 50;
+        acc.available_models = vec![
+            AccountModelStatus {
+                id: "claude-sonnet-4-6".into(),
+                provider: "anthropic".into(),
+                disabled: false,
+                remaining_fraction: 0.8542,
+                ..Default::default()
+            },
+        ];
+        let exact = AppConfig::exact_account_claude_pct(&acc);
+        assert!((exact - 85.42).abs() < 0.01);
+
+        let mut cfg = AppConfig::default();
+        cfg.quota_show_hundredths = true;
+        assert_eq!(cfg.format_percent_num(exact), "85.42%");
+    }
+
+    #[test]
+    fn test_stats_reset_and_latency_percentiles() {
+        use amr::proxy::stats::ProxyStats;
+        let stats = ProxyStats::new();
+        stats.reset_stats();
+        for lat in [10u64, 20, 30, 40, 100] {
+            stats.record_request("POST", "/v1/chat/completions", "claude-sonnet-4-6", 200, 10, lat);
+        }
+        let (p50, p95, p99) = stats.get_latency_percentiles();
+        assert!(p50 >= 20 && p50 <= 40);
+        assert_eq!(p95, 100);
+        assert_eq!(p99, 100);
+        stats.reset_stats();
+        let (reqs, tokens, _) = stats.get_metrics();
+        assert_eq!(reqs, 0);
+        assert_eq!(tokens, 0);
+    }
+
+    #[test]
+    fn test_sanitize_antigravity_payload_removes_billing_marker_keeps_text() {
+        use amr::proxy::antigravity::align_official_envelope;
+        let mut payload = serde_json::json!({
+            "project": "p",
+            "requestId": "agent/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222/1",
+            "request": {
+                "contents": [{ "role": "user", "parts": [{ "text": "x-anthropic-billing-header: cc_version=1.0; cch=99\nhello" }] }],
+                "systemInstruction": { "role": "user", "parts": [{ "text": "x-anthropic-billing-header: cc_version=1.0; cch=99" }] }
+            },
+            "model": "claude-sonnet-4-6",
+            "userAgent": "antigravity",
+            "requestType": "agent"
+        });
+        align_official_envelope(&mut payload);
+        assert_eq!(payload["request"]["contents"][0]["parts"][0]["text"], "hello");
+        assert!(payload["request"]["systemInstruction"]["parts"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_align_official_envelope_preserves_explicit_tool_config_order() {
+        use amr::proxy::antigravity::align_official_envelope;
+        let mut payload = serde_json::json!({
+            "model": "gemini-3.8-flash",
+            "requestType": "agent",
+            "userAgent": "antigravity",
+            "requestId": "agent/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222/1",
+            "project": "p",
+            "request": {
+                "generationConfig": { "temperature": 0.5 },
+                "toolConfig": { "functionCallingConfig": { "mode": "ANY" } },
+                "tools": [{ "functionDeclarations": [] }],
+                "contents": []
+            }
+        });
+        align_official_envelope(&mut payload);
+        let req_keys: Vec<&str> = payload["request"].as_object().unwrap().keys().map(|s| s.as_str()).collect();
+        assert_eq!(req_keys, vec!["contents", "tools", "toolConfig", "labels", "generationConfig"]);
+    }
+
+    #[test]
+    fn test_normalize_antigravity_upstream_model_aliases() {
+        use amr::proxy::antigravity::normalize_antigravity_upstream_model;
+        assert_eq!(normalize_antigravity_upstream_model("claude-sonnet-4.6-thinking"), "claude-sonnet-4-6");
+        assert_eq!(normalize_antigravity_upstream_model("gemini-3.8-flash (high)"), "gemini-3.8-flash-high");
+        assert_eq!(normalize_antigravity_upstream_model("gemini-3.8-flash-no-thinking"), "gemini-3.8-flash");
+    }
+
+    #[test]
+    fn test_extract_clean_error_message_parses_google_json() {
+        use amr::proxy::antigravity::extract_clean_error_message;
+        let raw = r#"{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}"#;
+        let clean = extract_clean_error_message(raw);
+        assert!(clean.contains("Resource has been exhausted"));
+    }
+
+    #[test]
+    fn test_thought_cache_ignores_empty_keys_and_values() {
+        use amr::proxy::antigravity::{get_thought_signature, record_thought_signature};
+        record_thought_signature("", "tool", "sig");
+        record_thought_signature("call_x", "tool", "");
+        assert_eq!(get_thought_signature(""), None);
+        assert_eq!(get_thought_signature("call_x"), None);
+    }
+
+    #[test]
+    fn test_balancer_all_disabled_returns_no_accounts() {
+        use amr::proxy::balancer::{LoadBalancer, RoutingError};
+        let mut cfg = AppConfig::default();
+        let mut acc = UpstreamAccount::default();
+        acc.is_active = false;
+        cfg.accounts.push(acc);
+        let lb = LoadBalancer::new();
+        let res = lb.select_account(&cfg, "claude-sonnet-4-6", None);
+        assert!(matches!(res, Err(RoutingError::NoAccounts)));
+    }
+
+    #[test]
+    fn test_nearest_reset_details_ignores_inactive_accounts() {
+        let mut cfg = AppConfig::default();
+        let mut inactive = UpstreamAccount::default();
+        inactive.name = "disabled@example.com".into();
+        inactive.is_active = false;
+        inactive.claude_reset = "in 5m".into();
+
+        let mut active = UpstreamAccount::default();
+        active.name = "active@example.com".into();
+        active.is_active = true;
+        active.claude_reset = "in 3h 10m".into();
+
+        cfg.accounts = vec![inactive, active];
+        let (time, who) = cfg.nearest_reset_details(true, false);
+        assert_eq!(time, "in 3h 10m");
+        assert_eq!(who, "active@example.com");
+    }
+}
