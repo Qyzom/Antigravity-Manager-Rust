@@ -354,12 +354,14 @@ pub(crate) async fn sync_account_quota_and_models(
                     acc.gemini_reset = detailed_quota.gemini_reset;
                     acc.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
                     acc.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
-                    acc.error_message = None;
-                    acc.status = if acc.is_active {
-                        "ACTIVE".to_string()
-                    } else {
-                        "DISABLED".to_string()
-                    };
+                    if acc.status != "ERROR" {
+                        acc.error_message = None;
+                        acc.status = if acc.is_active {
+                            "ACTIVE".to_string()
+                        } else {
+                            "DISABLED".to_string()
+                        };
+                    }
                     if detailed_quota.claude_percent > 0 {
                         acc.tier = "PRO".to_string();
                     }
