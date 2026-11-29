@@ -3634,15 +3634,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(w) = w_timer.upgrade() {
                 w.set_proxy_running(p_running_timer.load(Ordering::SeqCst));
-                let (reqs, tokens, avg_lat) = s_timer.get_metrics();
-                w.set_total_requests(reqs.to_string().into());
-                w.set_total_tokens(tokens.to_string().into());
-                w.set_avg_latency(format!("{} ms", avg_lat).into());
+                let range_idx = w.get_stat_time_range_index();
+                let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
+                let rs = s_timer.get_stats_for_range(range_idx, balancer_hit_rate);
+                let (all_reqs, _, _) = s_timer.get_metrics();
+                w.set_total_requests(all_reqs.to_string().into());
+                w.set_total_tokens(rs.total_tokens.to_string().into());
+                w.set_avg_latency(format!("{} ms", rs.avg_latency_ms).into());
                 w.set_app_memory(get_process_memory_string().into());
 
-                // Detailed stats
-                let (_, succ, errs, prompt_tok, comp_tok, think_tok, _, max_lat) =
-                    s_timer.get_detailed_stats();
+                // Detailed stats for selected time range
+                let prompt_tok = rs.prompt_tokens;
+                let comp_tok = rs.completion_tokens;
+                let think_tok = rs.thinking_tokens;
+                let reqs = rs.total_requests;
+                let succ = rs.successful_requests;
+                let errs = rs.error_requests;
+
                 w.set_stat_prompt_tokens(prompt_tok.to_string().into());
                 w.set_stat_completion_tokens(comp_tok.to_string().into());
                 w.set_stat_thinking_tokens(think_tok.to_string().into());
@@ -3679,44 +3687,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 w.set_stat_success_pct(succ_pct);
                 w.set_stat_error_count(errs.to_string().into());
                 w.set_stat_error_pct(err_pct);
-                w.set_stat_max_latency(format!("{} ms", max_lat).into());
+                w.set_stat_max_latency(format!("{} ms", rs.max_latency_ms).into());
 
-                // Model Traffic Share
-                let (claude_pct, gemini_pct) = {
-                    let logs = s_timer.recent_logs.read();
-                    let mut cl = 0;
-                    let mut gm = 0;
-                    for l in logs.iter() {
-                        let m = l.model.to_lowercase();
-                        if m.contains("claude") {
-                            cl += 1;
-                        } else if m.contains("gemini") {
-                            gm += 1;
-                        }
-                    }
-                    if cl + gm > 0 {
-                        let cp = ((cl as f64 / (cl + gm) as f64) * 100.0).round() as i32;
-                        (cp, 100 - cp)
-                    } else {
-                        (0, 0)
-                    }
-                };
-                w.set_stat_claude_pct(claude_pct);
-                w.set_stat_gemini_pct(gemini_pct);
+                w.set_stat_claude_pct(rs.claude_pct);
+                w.set_stat_gemini_pct(rs.gemini_pct);
 
-                // Latency Percentiles & Real Cache Hit Rate
-                let (p50, p95, p99) = s_timer.get_latency_percentiles();
-                let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
-                let real_cache_rate = if reqs > 0 {
-                    s_timer.get_token_cache_hit_rate(balancer_hit_rate)
-                } else {
-                    0.0
-                };
-
-                w.set_stat_cache_hit_rate(format!("{:.1}%", real_cache_rate).into());
-                w.set_stat_p50_latency(format!("{} ms", p50).into());
-                w.set_stat_p95_latency(format!("{} ms", p95).into());
-                w.set_stat_p99_latency(format!("{} ms", p99).into());
+                w.set_stat_cache_hit_rate(format!("{:.1}%", rs.cache_hit_rate).into());
+                w.set_stat_p50_latency(format!("{} ms", rs.p50_latency_ms).into());
+                w.set_stat_p95_latency(format!("{} ms", rs.p95_latency_ms).into());
+                w.set_stat_p99_latency(format!("{} ms", rs.p99_latency_ms).into());
 
                 // MCP & Dynamic Catalog Metrics
                 w.set_stat_mcp_total(s_timer.mcp_total_calls.load(Ordering::Relaxed).to_string().into());
