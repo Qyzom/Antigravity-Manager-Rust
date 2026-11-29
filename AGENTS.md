@@ -115,3 +115,21 @@
 - Keep versions synchronized across `Cargo.toml`, `README.md`, `packaging/linux/amr.metainfo.xml`, and `packaging/linux/*.sh`.
 - Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`, `test(scope): ...`, `docs(scope): ...`).
 - Before pushing: `cargo test` must pass 100% and `cargo clippy --lib` must have zero new warnings.
+
+---
+
+## 6. Quick Debugging & Symptom Map
+
+Use this table to jump straight to the right file for any issue:
+
+| Symptom / Task | Where to Look | Key Invariant |
+| :--- | :--- | :--- |
+| **Upstream 403 / 404 / UA mismatch** | `src/proxy/antigravity/headers.rs`, `src/proxy/server/headers.rs` | Keep `OFFICIAL_HUB_VERSION` + `OFFICIAL_HUB_CL` paired with `os_type=windows; arch=amd64`; attach `x-goog-user-project` only for non-`aicode-consumers`. |
+| **Upstream 429 WAF / false rate-limit** | `src/proxy/antigravity/sanitizer.rs`, `src/proxy/antigravity/envelope.rs`, `src/proxy/server/mod.rs` (`post_upstream_with_waf_retry`) | Preserve markdown code fences; skip WAF fold retry if `retry-after` header is present. |
+| **400 `functionDeclarations` / `thoughtSignature` error** | `src/proxy/antigravity/envelope.rs`, `src/proxy/antigravity/thought_cache.rs` | Split multi-decl `tools` into singletons; strip `thoughtSignature` for Claude; inject `skip_thought_signature_validator` for Gemini `model` turns. |
+| **Unclear / untranslated API error message** | `src/proxy/server/diagnostics.rs` (`format_amr_error_message`) | All handler error responses (`openai_handler.rs`, `claude_handler.rs`, `server/mod.rs`) must route through `format_amr_error_message`. |
+| **Model missing after sync / wrong effort order** | `src/config.rs` (`rebuild_models_from_accounts`, `compare_model_ids_by_effort`) | `show_experimental_models` must keep non-image models regardless of `recommended`; sort efforts `none < minimal < low < medium < high < xhigh < max`. |
+| **Stats reset / wrong % / time-range filter** | `src/proxy/stats.rs`, `src/main.rs` (timer block) | Persist `stats.json` atomically on every request; `get_stats_for_range(0..=3)` drives `Today / 7D / 30D / All Time`. |
+| **Old `config.json` breaks on update** | `src/config.rs` (`migrate_if_needed`) | Bump/adapt `config_version` migration rules when changing `AppConfig` fields. |
+| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 3 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
+
