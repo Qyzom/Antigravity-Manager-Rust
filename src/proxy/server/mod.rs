@@ -107,7 +107,7 @@ fn configured_hub_user_agent(state: &AppState) -> String {
     )
 }
 
-fn is_non_retryable_auth_block(status: StatusCode, body: &str) -> bool {
+pub fn is_non_retryable_auth_block(status: StatusCode, body: &str) -> bool {
     if status != StatusCode::FORBIDDEN {
         return false;
     }
@@ -117,6 +117,9 @@ fn is_non_retryable_auth_block(status: StatusCode, body: &str) -> bool {
         || upper.contains("ACCOUNT_DISABLED")
         || upper.contains("PERMISSION_DENIED")
         || upper.contains("TOS_VIOLATION")
+        || upper.contains("TERMS OF SERVICE")
+        || upper.contains("SERVICE HAS BEEN DISABLED")
+        || upper.contains("SUBMIT AN APPEAL")
 }
 
 pub(crate) async fn refresh_account_token_and_save(

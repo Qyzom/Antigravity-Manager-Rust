@@ -215,15 +215,22 @@ pub async fn run_account_health_check(
         let mut cfg = state.config.write();
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account_id) {
             if ok {
-                acc.status = if acc.is_active {
-                    "ACTIVE".to_string()
-                } else {
-                    "DISABLED".to_string()
-                };
+                acc.is_active = true;
+                acc.status = "ACTIVE".to_string();
                 acc.error_message = None;
+                state.balancer.reset_health(account_id);
             } else {
                 acc.status = "ERROR".to_string();
+                acc.is_active = false;
                 acc.error_message = Some(last_err.clone());
+                state.balancer.record_rate_limit_hit(
+                    account_id,
+                    403,
+                    3600,
+                    0,
+                    Some(&last_err),
+                    None,
+                );
             }
             let _ = cfg.save();
         }
