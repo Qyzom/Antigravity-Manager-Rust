@@ -325,7 +325,7 @@ fn default_max_log_entries() -> usize {
 }
 
 pub const VERSION_AMR_RELEASE: &str = "2.23.1";
-pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.29.1";
+pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.32.1";
 
 fn default_spoof_platform() -> String {
     "AUTO".to_string()
@@ -436,6 +436,14 @@ pub struct AppConfig {
     pub hide_unavailable_models: bool,
     #[serde(default)]
     pub show_experimental_models: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_metrics: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_claude_quota: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_gemini_quota: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_nearest_reset: bool,
     #[serde(default = "default_master_api_key")]
     pub master_api_key: String,
     pub accounts: Vec<UpstreamAccount>,
@@ -577,6 +585,10 @@ impl Default for AppConfig {
             clear_logs_on_exit: false,
             hide_unavailable_models: false,
             show_experimental_models: false,
+            dash_show_metrics: true,
+            dash_show_claude_quota: true,
+            dash_show_gemini_quota: true,
+            dash_show_nearest_reset: true,
             master_api_key: default_master_api_key(),
             accounts: Vec::new(),
             active_account_id: None,
@@ -671,6 +683,30 @@ impl AppConfig {
         (clean, None)
     }
 
+    pub fn effort_sort_rank(eff: Option<&str>) -> u8 {
+        match eff {
+            None => 0,
+            Some("none") | Some("off") => 1,
+            Some("minimal") => 2,
+            Some("low") => 3,
+            Some("medium") => 4,
+            Some("high") => 5,
+            Some("xhigh") => 6,
+            Some("max") => 7,
+            Some("thinking") | Some("tiered") => 8,
+            Some(_) => 9,
+        }
+    }
+
+    pub fn compare_model_ids_by_effort(a: &str, b: &str) -> std::cmp::Ordering {
+        let (base_a, eff_a) = Self::strip_effort_suffix(a);
+        let (base_b, eff_b) = Self::strip_effort_suffix(b);
+        base_a
+            .cmp(base_b)
+            .then_with(|| Self::effort_sort_rank(eff_a).cmp(&Self::effort_sort_rank(eff_b)))
+            .then_with(|| a.cmp(b))
+    }
+
     /// Check if a model is currently enabled and allowed to answer incoming requests.
     pub fn is_model_enabled(&self, id: &str) -> bool {
         let (base, _) = Self::strip_effort_suffix(id);
@@ -735,9 +771,7 @@ impl AppConfig {
                 }
                 if has_curated
                     && !am.is_recommended_agent
-                    && (!self.show_experimental_models
-                        || am.modality == "image"
-                        || !am.recommended)
+                    && (!self.show_experimental_models || am.modality == "image")
                 {
                     continue;
                 }
@@ -775,9 +809,7 @@ impl AppConfig {
                 }
                 if has_curated
                     && !am.is_recommended_agent
-                    && (!self.show_experimental_models
-                        || am.modality == "image"
-                        || !am.recommended)
+                    && (!self.show_experimental_models || am.modality == "image")
                 {
                     continue;
                 }
@@ -928,7 +960,10 @@ impl AppConfig {
             ));
         }
 
-        rebuilt.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
+        rebuilt.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| Self::compare_model_ids_by_effort(&a.1.id, &b.1.id))
+        });
         self.models = rebuilt.into_iter().map(|(_, m)| m).collect();
     }
 
@@ -1145,48 +1180,96 @@ impl AppConfig {
         sum / active.len() as i32
     }
 
-    pub fn nearest_claude_reset(&self) -> String {
+    fn parse_reset_minutes(raw: &str) -> Option<u64> {
+        let s = raw.trim().to_lowercase();
+        if s.is_empty() || s == "—" || s == "-" || s == "ready" || s == "n/a" {
+            return None;
+        }
+        let mut total_mins: u64 = 0;
+        let mut found = false;
+        for token in s.split_whitespace() {
+            if let Some(num) = token.strip_suffix('d').and_then(|v| v.parse::<u64>().ok()) {
+                total_mins = total_mins.saturating_add(num.saturating_mul(24 * 60));
+                found = true;
+            } else if let Some(num) = token.strip_suffix('h').and_then(|v| v.parse::<u64>().ok()) {
+                total_mins = total_mins.saturating_add(num.saturating_mul(60));
+                found = true;
+            } else if let Some(num) = token.strip_suffix('m').and_then(|v| v.parse::<u64>().ok()) {
+                total_mins = total_mins.saturating_add(num);
+                found = true;
+            }
+        }
+        if found {
+            Some(total_mins)
+        } else {
+            None
+        }
+    }
+
+    /// Returns `(localized_reset_time, account_label)` for the earliest resetting active account.
+    pub fn nearest_reset_details(&self, is_claude: bool, weekly: bool) -> (String, String) {
         let is_ru = self.language.eq_ignore_ascii_case("ru");
         let is_zh = self.language.eq_ignore_ascii_case("zh");
-        self.accounts
-            .iter()
-            .filter(|a| a.is_active)
-            .map(|a| Self::localize_reset_str(&a.claude_reset, is_ru, is_zh))
-            .next()
-            .unwrap_or_else(|| "—".to_string())
+        let mut best: Option<(u64, String, String)> = None;
+        let mut fallback: Option<(String, String)> = None;
+
+        for acc in self.accounts.iter().filter(|a| a.is_active) {
+            let raw = match (is_claude, weekly) {
+                (true, false) => &acc.claude_reset,
+                (true, true) => &acc.claude_weekly_reset,
+                (false, false) => &acc.gemini_reset,
+                (false, true) => &acc.gemini_weekly_reset,
+            };
+            let localized = Self::localize_reset_str(raw, is_ru, is_zh);
+            let label = acc.name.clone();
+            if let Some(mins) = Self::parse_reset_minutes(raw) {
+                if best.as_ref().is_none_or(|(b_mins, _, _)| mins < *b_mins) {
+                    best = Some((mins, localized, label));
+                }
+            } else if fallback.is_none() && localized != "—" {
+                fallback = Some((localized, label));
+            }
+        }
+
+        if let Some((_, time, acc_label)) = best {
+            (time, acc_label)
+        } else if let Some((time, acc_label)) = fallback {
+            (time, acc_label)
+        } else {
+            ("—".to_string(), String::new())
+        }
+    }
+
+    pub fn pool_status_counts(&self) -> (usize, usize, usize) {
+        let mut active = 0usize;
+        let mut exhausted = 0usize;
+        let mut disabled = 0usize;
+        for acc in &self.accounts {
+            if !acc.is_active {
+                disabled += 1;
+            } else if acc.claude_percent <= 0 && acc.gemini_percent <= 0 {
+                exhausted += 1;
+            } else {
+                active += 1;
+            }
+        }
+        (active, exhausted, disabled)
+    }
+
+    pub fn nearest_claude_reset(&self) -> String {
+        self.nearest_reset_details(true, false).0
     }
 
     pub fn nearest_claude_weekly_reset(&self) -> String {
-        let is_ru = self.language.eq_ignore_ascii_case("ru");
-        let is_zh = self.language.eq_ignore_ascii_case("zh");
-        self.accounts
-            .iter()
-            .filter(|a| a.is_active)
-            .map(|a| Self::localize_reset_str(&a.claude_weekly_reset, is_ru, is_zh))
-            .next()
-            .unwrap_or_else(|| "—".to_string())
+        self.nearest_reset_details(true, true).0
     }
 
     pub fn nearest_gemini_reset(&self) -> String {
-        let is_ru = self.language.eq_ignore_ascii_case("ru");
-        let is_zh = self.language.eq_ignore_ascii_case("zh");
-        self.accounts
-            .iter()
-            .filter(|a| a.is_active)
-            .map(|a| Self::localize_reset_str(&a.gemini_reset, is_ru, is_zh))
-            .next()
-            .unwrap_or_else(|| "—".to_string())
+        self.nearest_reset_details(false, false).0
     }
 
     pub fn nearest_gemini_weekly_reset(&self) -> String {
-        let is_ru = self.language.eq_ignore_ascii_case("ru");
-        let is_zh = self.language.eq_ignore_ascii_case("zh");
-        self.accounts
-            .iter()
-            .filter(|a| a.is_active)
-            .map(|a| Self::localize_reset_str(&a.gemini_weekly_reset, is_ru, is_zh))
-            .next()
-            .unwrap_or_else(|| "—".to_string())
+        self.nearest_reset_details(false, true).0
     }
 
     pub fn save(&self) -> std::io::Result<()> {
