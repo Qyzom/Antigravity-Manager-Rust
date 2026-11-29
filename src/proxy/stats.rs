@@ -200,6 +200,13 @@ impl ProxyStats {
                 let _guard = log_file_mutex().lock();
                 if let Some(parent) = path.parent() {
                     let _ = std::fs::create_dir_all(parent);
+                    if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
+                        if tmp.write_all(json.as_bytes()).is_ok() && tmp.flush().is_ok() {
+                            if tmp.persist(&path).is_ok() {
+                                return;
+                            }
+                        }
+                    }
                 }
                 let _ = std::fs::write(&path, json);
             });
