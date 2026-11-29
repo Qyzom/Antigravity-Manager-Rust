@@ -2818,4 +2818,25 @@ mod tests {
         cfg.hide_unavailable_models = true;
         assert!(!cfg.is_model_enabled("gemini-3.8-flash"));
     }
+
+    #[test]
+    fn test_prompt_sanitizer_and_user_project_governance() {
+        use amr::proxy::antigravity::sanitize_prompt_text;
+        use amr::proxy::server::apply_user_project_header;
+
+        let raw = "x-anthropic-billing-header: cc_version=2.1.0; cch=abc123\nYou are a helpful coding assistant.";
+        let cleaned = sanitize_prompt_text(raw);
+        assert_eq!(cleaned, "You are a helpful coding assistant.");
+
+        let mut h_consumer = wreq::header::HeaderMap::new();
+        apply_user_project_header(&mut h_consumer, Some("aicode-consumers"));
+        assert!(!h_consumer.contains_key("x-goog-user-project"));
+
+        let mut h_gcp = wreq::header::HeaderMap::new();
+        apply_user_project_header(&mut h_gcp, Some("my-enterprise-gcp-proj"));
+        assert_eq!(
+            h_gcp.get("x-goog-user-project").unwrap().to_str().unwrap(),
+            "my-enterprise-gcp-proj"
+        );
+    }
 }
