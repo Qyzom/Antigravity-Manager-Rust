@@ -49,6 +49,7 @@
 - **Pure API Gateway & Quota Balancer:** AMR focuses solely on turning Antigravity OAuth accounts into clean, standards-compliant **OpenAI**, **Anthropic Claude**, **Google Gemini Native**, **Speech-to-Text**, and **MCP** endpoints.
 - **100% Autonomous & Zero-Invasion:** AMR **does not require** the official Antigravity IDE to be installed and **never touches, reads, or patches** third-party application files (`state.vscdb`, OS Keychain, `storage.json`). It intentionally omits brittle, OS-specific IDE account-switching hacks—dedicated standalone CLI utilities are better suited for that job.
 - **Clean-Room Rust Architecture:** Protocol behavior (combining manual reverse-engineering and verified open research) is implemented from scratch in clean, modular Rust (`axum 0.8`, `wreq 6` BoringSSL, Slint 1.9) with ~22 MB RSS memory usage, zero WebView/Electron/SQLite bloat, and zero telemetry.
+- **Maintenance & Release Agility:** As long as this repository is not archived, it is actively maintained and can adapt to upstream Google protocol changes **faster than heavy monolithic alternatives**—thanks to a lean ~19k LOC Rust codebase, fast incremental compilation, and zero release bureaucracy.
 
 ---
 
