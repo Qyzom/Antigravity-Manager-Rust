@@ -649,6 +649,7 @@ impl AppConfig {
         let clean = raw_id.strip_suffix("-disabled").unwrap_or(raw_id);
         for (suffix, eff) in [
             ("-thinking", "thinking"),
+            ("-tiered", "tiered"),
             ("-minimal", "minimal"),
             ("-low", "low"),
             ("-medium", "medium"),
@@ -714,11 +715,11 @@ impl AppConfig {
             return;
         }
 
-        // Check whether upstream provided curated user-facing lists (agentModelSorts / imageGenerationModelIds)
+        // Check whether upstream provided curated user-facing lists (agentModelSorts)
         let has_curated = active_accounts.iter().any(|a| {
             a.available_models
                 .iter()
-                .any(|m| m.is_recommended_agent || m.modality == "image")
+                .any(|m| m.is_recommended_agent)
         });
 
         // Count how many distinct upstream IDs map to each stripped base (so singletons like gpt-oss-120b-medium keep their real ID)
@@ -729,7 +730,7 @@ impl AppConfig {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
                 }
-                if has_curated && !am.is_recommended_agent && !am.recommended && am.modality != "image" {
+                if has_curated && !am.is_recommended_agent {
                     continue;
                 }
                 let (base, _) = Self::strip_effort_suffix(&am.id);
@@ -764,7 +765,7 @@ impl AppConfig {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
                 }
-                if has_curated && !am.is_recommended_agent && !am.recommended && am.modality != "image" {
+                if has_curated && !am.is_recommended_agent {
                     continue;
                 }
 
@@ -772,6 +773,7 @@ impl AppConfig {
                 let (base, eff) = Self::strip_effort_suffix(clean_am_id);
                 let should_group = self.group_reasoning_clones
                     && (eff == Some("thinking")
+                        || eff == Some("tiered")
                         || base_variants.get(base).is_some_and(|s| s.len() > 1));
 
                 let cid = if should_group {
