@@ -816,5 +816,11 @@ mod tests {
         cfg.hide_unavailable_models = true;
         assert!(!cfg.is_model_enabled("claude-sonnet-4-6"));
         assert_eq!(cfg.get_broadcast_models().len(), 0);
+
+        let sys = "You are an AI agent running in OpenCode, a coding agent harness.\n```\nOpenCode\n```\nAlso avoid Claude Code and OpenClaw.";
+        let cleaned_sys = amr::proxy::antigravity::sanitizer::sanitize_system_instruction_text(sys);
+        assert!(!cleaned_sys.contains("Claude Code"));
+        assert!(!cleaned_sys.contains("OpenClaw"));
+        assert!(cleaned_sys.contains("```\nOpenCode\n```"));
     }
 }

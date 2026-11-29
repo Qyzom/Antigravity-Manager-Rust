@@ -3344,7 +3344,7 @@ export component MainWindow inherits Window {
 
         modal_card1 := Rectangle {
             width: 680px;
-            height: modal_inner1.min-height;
+            height: min(modal_inner1.min-height, parent.height - 40px);
             background: #141416;
             border-radius: 12px;
             border-width: 1px;
@@ -3356,7 +3356,12 @@ export component MainWindow inherits Window {
             // Absorb touches inside so clicking inside won't close modal
             TouchArea { clicked => { } }
 
-            modal_inner1 := VerticalLayout {
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.visible-width;
+
+                modal_inner1 := VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
 
@@ -3768,6 +3773,7 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
+                }
                 }
             }
         }

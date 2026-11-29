@@ -960,9 +960,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let states_clone = Arc::clone(&states_tog);
             let state_clone = Arc::clone(&state_tog);
             tokio::spawn(async move {
-                let _ = sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
-                let health =
-                    amr::proxy::server::run_account_health_check(&state_clone, &id_str).await;
+                let (_, health) = tokio::join!(
+                    sync_account_quota_and_models(&state_clone, &id_str, true, true),
+                    amr::proxy::server::run_account_health_check(&state_clone, &id_str)
+                );
                 if health.0 {
                     let mut cfg = c_clone.write();
                     if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
@@ -1022,8 +1023,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         v_ref.fetch_add(1, Ordering::SeqCst);
 
         tokio::spawn(async move {
-            let sync_ok = sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
-            let health = amr::proxy::server::run_account_health_check(&state_clone, &id_str).await;
+            let (sync_ok, health) = tokio::join!(
+                sync_account_quota_and_models(&state_clone, &id_str, true, true),
+                amr::proxy::server::run_account_health_check(&state_clone, &id_str)
+            );
             let success = sync_ok && health.0;
 
             let current_lang = Language::from_str_code(&c_clone.read().language);

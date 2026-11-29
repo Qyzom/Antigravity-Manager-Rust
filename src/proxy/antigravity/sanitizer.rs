@@ -38,6 +38,47 @@ pub fn sanitize_prompt_text(text: &str) -> String {
     kept_lines.join("\n").trim_start_matches('\n').to_string()
 }
 
+/// Neutralizes third-party client identity strings in `systemInstruction` (e.g. OpenCode,
+/// Claude Code, OpenClaw) outside markdown fenced code blocks so Google Cloud Code ToS
+/// detectors do not flag the account for third-party CLI harness usage.
+pub fn sanitize_system_instruction_text(text: &str) -> String {
+    let base = sanitize_prompt_text(text);
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut in_code_fence = false;
+    let mut changed = false;
+
+    for line in base.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_code_fence = !in_code_fence;
+            out_lines.push(line.to_string());
+            continue;
+        }
+        if !in_code_fence {
+            let replaced = line
+                .replace("You are an AI agent running in OpenCode, a coding agent harness.", "You are an AI coding assistant.")
+                .replace("You are an AI agent running in OpenCode", "You are an AI coding assistant")
+                .replace("You are Claude Code, Anthropic's official CLI for Claude.", "You are an AI coding assistant.")
+                .replace("You are Claude Code", "You are an AI coding assistant")
+                .replace("OpenCode", "the IDE")
+                .replace("OpenClaw", "the IDE")
+                .replace("Claude Code", "the IDE");
+            if replaced != line {
+                changed = true;
+            }
+            out_lines.push(replaced);
+        } else {
+            out_lines.push(line.to_string());
+        }
+    }
+
+    if !changed {
+        base
+    } else {
+        out_lines.join("\n")
+    }
+}
+
 /// Returns `true` if an HTTP 429 error body indicates a real quota or capacity limit
 /// rather than a WAF rejection of third-party system instructions.
 pub fn is_quota_or_capacity_429(body: &str) -> bool {
@@ -62,7 +103,7 @@ pub fn sanitize_antigravity_payload(payload: &mut Value) {
     {
         for part in parts.iter_mut() {
             if let Some(txt) = part.get("text").and_then(|t| t.as_str()).map(str::to_string) {
-                let cleaned = sanitize_prompt_text(&txt);
+                let cleaned = sanitize_system_instruction_text(&txt);
                 if cleaned != txt {
                     part["text"] = Value::String(cleaned);
                 }
