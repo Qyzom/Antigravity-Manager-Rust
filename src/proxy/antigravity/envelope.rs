@@ -47,6 +47,8 @@ fn resolve_official_model_enum(model: &str) -> &'static str {
 /// Aligns an outgoing Antigravity envelope to match the exact key ordering, `labels`,
 /// and `generationConfig` of the official Antigravity client (requires `serde_json/preserve_order`).
 pub fn align_official_envelope(payload: &mut Value) {
+    super::sanitizer::sanitize_antigravity_payload(payload);
+
     let Some(root_obj) = payload.as_object_mut() else {
         return;
     };

@@ -42,6 +42,16 @@ pub fn build_upstream_headers_with_accept(
     req_headers
 }
 
+/// Attaches `x-goog-user-project` ONLY for enterprise/custom GCP projects,
+/// omitting it for consumer `aicode-consumers` accounts to avoid upstream 403 rejections.
+pub fn apply_user_project_header(headers: &mut wreq::header::HeaderMap, project_id: Option<&str>) {
+    if let Some(pid) = project_id.map(str::trim).filter(|s| !s.is_empty() && *s != "aicode-consumers") {
+        if let Ok(val) = wreq::header::HeaderValue::from_str(pid) {
+            headers.insert("x-goog-user-project", val);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn build_upstream_headers(
     token: &str,
