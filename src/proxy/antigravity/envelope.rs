@@ -81,23 +81,32 @@ pub fn align_official_envelope(payload: &mut Value) {
     if let Some(req_val) = root_obj.get_mut("request") {
         if let Some(req_obj) = req_val.as_object_mut() {
             // Split multi-declaration `functionDeclarations` into single-declaration entries
-            // to match real Antigravity client dumps.
+            // and sanitize JSON Schema fields ($schema, const, propertyNames, etc.) across all protocols.
             if let Some(tools_arr) = req_obj.get_mut("tools").and_then(|v| v.as_array_mut()) {
                 let mut split_tools: Vec<Value> = Vec::with_capacity(tools_arr.len());
-                for tool in tools_arr.drain(..) {
+                for mut tool in tools_arr.drain(..) {
                     if let Some(decls) = tool
-                        .get("functionDeclarations")
-                        .and_then(|d| d.as_array())
-                        .filter(|d| d.len() > 1)
+                        .get_mut("functionDeclarations")
+                        .and_then(|d| d.as_array_mut())
                     {
-                        for decl in decls {
-                            split_tools.push(serde_json::json!({
-                                "functionDeclarations": [decl]
-                            }));
+                        for decl in decls.iter_mut() {
+                            if let Some(params) = decl.get_mut("parameters") {
+                                super::sanitize_gemini_schema(params);
+                            }
+                            if let Some(params) = decl.get_mut("parametersJsonSchema") {
+                                super::sanitize_gemini_schema(params);
+                            }
                         }
-                    } else {
-                        split_tools.push(tool);
+                        if decls.len() > 1 {
+                            for decl in decls.drain(..) {
+                                split_tools.push(serde_json::json!({
+                                    "functionDeclarations": [decl]
+                                }));
+                            }
+                            continue;
+                        }
                     }
+                    split_tools.push(tool);
                 }
                 *tools_arr = split_tools;
             }

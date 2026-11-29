@@ -670,4 +670,34 @@ mod tests {
             .get("thoughtSignature")
             .is_none());
     }
+
+    #[test]
+    fn test_align_official_envelope_sanitizes_json_schema_issue_5() {
+        use amr::proxy::mappers::gemini::build_antigravity_from_gemini;
+
+        let gemini_req = serde_json::json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "run tool" }] }],
+            "tools": [{
+                "functionDeclarations": [{
+                    "name": "my_tool",
+                    "parameters": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "propertyNames": { "pattern": "^[a-z]+$" },
+                        "properties": {
+                            "mode": { "const": "fast", "type": "string" }
+                        }
+                    }
+                }]
+            }]
+        });
+        let payload = build_antigravity_from_gemini(&gemini_req, "gemini-3.8-flash", Some("p"));
+        let params = &payload["request"]["tools"][0]["functionDeclarations"][0]["parameters"];
+        assert!(params.get("$schema").is_none());
+        assert!(params.get("additionalProperties").is_none());
+        assert!(params.get("propertyNames").is_none());
+        assert!(params["properties"]["mode"].get("const").is_none());
+        assert_eq!(params["properties"]["mode"]["enum"], serde_json::json!(["fast"]));
+    }
 }
