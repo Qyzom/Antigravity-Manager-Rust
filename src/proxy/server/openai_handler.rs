@@ -284,7 +284,7 @@ async fn execute_chat_request(
         let mut res_opt = None;
         let req_token = account.api_key.clone();
 
-        let (client_id, machine_id) = if let Some(ref dp) = account.device_profile {
+        let (_client_id, machine_id) = if let Some(ref dp) = account.device_profile {
             (dp.dev_device_id.clone(), dp.machine_id.clone())
         } else {
             (
@@ -299,16 +299,16 @@ async fn execute_chat_request(
         crate::proxy::antigravity::bind_request_id_to_device(&mut payload_json, &machine_id);
 
         let (
-            spoof_go,
+            _spoof_go,
             lock_prod,
             cooldown_429,
             cooldown_secs,
             cooldown_jitter,
             apply_jitter,
             spoof_arch,
-            spoof_channel,
+            _spoof_channel,
             auto_rotate_fp,
-            inject_app_meta,
+            _inject_app_meta,
         ) = {
             let cfg = state.config.read();
             (
@@ -348,30 +348,20 @@ async fn execute_chat_request(
         for endpoint_url in endpoints {
             let req_headers = if use_non_stream_generate {
                 build_upstream_headers_json(
-                    &req_token,
-                    &client_id,
-                    &machine_id,
-                    platform_str,
-                    &ide_ver,
-                    &spoof_arch,
-                    &spoof_channel,
-                    spoof_go,
-                    inject_app_meta,
-                    &target_model,
-                )
+&req_token,
+platform_str,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
             } else {
                 build_upstream_headers(
-                    &req_token,
-                    &client_id,
-                    &machine_id,
-                    platform_str,
-                    &ide_ver,
-                    &spoof_arch,
-                    &spoof_channel,
-                    spoof_go,
-                    inject_app_meta,
-                    &target_model,
-                )
+&req_token,
+platform_str,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
             };
 
             if let Ok(r) = post_upstream_with_waf_retry(
@@ -441,30 +431,20 @@ async fn execute_chat_request(
                     for endpoint_url in endpoints {
                         let retry_headers = if use_non_stream_generate {
                             build_upstream_headers_json(
-                                &fresh_token,
-                                &client_id,
-                                &machine_id,
-                                platform_str,
-                                &ide_ver,
-                                &spoof_arch,
-                                &spoof_channel,
-                                spoof_go,
-                                inject_app_meta,
-                                &target_model,
-                            )
+&fresh_token,
+platform_str,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
                         } else {
                             build_upstream_headers(
-                                &fresh_token,
-                                &client_id,
-                                &machine_id,
-                                platform_str,
-                                &ide_ver,
-                                &spoof_arch,
-                                &spoof_channel,
-                                spoof_go,
-                                inject_app_meta,
-                                &target_model,
-                            )
+&fresh_token,
+platform_str,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
                         };
 
                         if let Ok(retry_res) = client

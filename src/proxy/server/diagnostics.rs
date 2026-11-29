@@ -259,12 +259,12 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
         };
     }
 
-    let client_id = account
+    let _client_id = account
         .device_profile
         .as_ref()
         .map(|p| p.dev_device_id.clone())
         .unwrap_or_else(|| "device-id-fallback".to_string());
-    let machine_id = account
+    let _machine_id = account
         .device_profile
         .as_ref()
         .map(|p| p.machine_id.clone())
@@ -273,37 +273,27 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
     let platform = cfg.resolved_platform();
     let ide_ver = cfg.spoof_ide_version.clone();
     let spoof_arch = cfg.spoof_arch.clone();
-    let spoof_channel = cfg.spoof_channel.clone();
-    let spoof_go = cfg.spoof_go_sdk;
-    let inject_meta = cfg.inject_ide_metadata;
+    let _spoof_channel = cfg.spoof_channel.clone();
+    let _spoof_go = cfg.spoof_go_sdk;
+    let _inject_meta = cfg.inject_ide_metadata;
 
     let is_chat = !target_model.contains("whisper") && !target_model.contains("transcrib") && target_model != "web-search";
     let headers = if is_chat {
         build_upstream_headers(
-            &account.api_key,
-            &client_id,
-            &machine_id,
-            platform,
-            &ide_ver,
-            &spoof_arch,
-            &spoof_channel,
-            spoof_go,
-            inject_meta,
-            &target_model,
-        )
+&account.api_key,
+platform,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
     } else {
         build_upstream_headers_json(
-            &account.api_key,
-            &client_id,
-            &machine_id,
-            platform,
-            &ide_ver,
-            &spoof_arch,
-            &spoof_channel,
-            spoof_go,
-            inject_meta,
-            &target_model,
-        )
+&account.api_key,
+platform,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
     };
 
     let test_req = crate::proxy::mappers::openai::OpenAIChatRequest {
@@ -364,30 +354,20 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
                             account.api_key = fresh_token;
                             let retry_headers = if is_chat {
                                 build_upstream_headers(
-                                    &account.api_key,
-                                    &client_id,
-                                    &machine_id,
-                                    platform,
-                                    &ide_ver,
-                                    &spoof_arch,
-                                    &spoof_channel,
-                                    spoof_go,
-                                    inject_meta,
-                                    &target_model,
-                                )
+&account.api_key,
+platform,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
                             } else {
                                 build_upstream_headers_json(
-                                    &account.api_key,
-                                    &client_id,
-                                    &machine_id,
-                                    platform,
-                                    &ide_ver,
-                                    &spoof_arch,
-                                    &spoof_channel,
-                                    spoof_go,
-                                    inject_meta,
-                                    &target_model,
-                                )
+&account.api_key,
+platform,
+&ide_ver,
+&spoof_arch,
+&target_model,
+)
                             };
                             if let Ok(retry_resp) = client.post(endpoint_url).headers(retry_headers).json(&test_payload).send().await {
                                 let retry_status = retry_resp.status().as_u16();
