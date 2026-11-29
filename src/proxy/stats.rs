@@ -201,10 +201,11 @@ impl ProxyStats {
                 if let Some(parent) = path.parent() {
                     let _ = std::fs::create_dir_all(parent);
                     if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
-                        if tmp.write_all(json.as_bytes()).is_ok() && tmp.flush().is_ok() {
-                            if tmp.persist(&path).is_ok() {
-                                return;
-                            }
+                        if tmp.write_all(json.as_bytes()).is_ok()
+                            && tmp.flush().is_ok()
+                            && tmp.persist(&path).is_ok()
+                        {
+                            return;
                         }
                     }
                 }
@@ -225,6 +226,14 @@ impl ProxyStats {
         self.total_latency_ms.store(0, Ordering::Relaxed);
         self.max_latency_ms.store(0, Ordering::Relaxed);
         self.save_persistent_stats();
+    }
+
+    pub fn record_thinking_tokens(&self, thinking_tokens: u64) {
+        if thinking_tokens > 0 {
+            self.thinking_tokens
+                .fetch_add(thinking_tokens, Ordering::Relaxed);
+            self.save_persistent_stats();
+        }
     }
 
     pub fn record_request(
