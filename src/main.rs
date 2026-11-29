@@ -575,7 +575,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 quota_reset: AppConfig::localize_reset_str(&acc.claude_reset, is_ru, is_zh)
                     .into(),
                 claude_percent: acc.claude_percent,
-                claude_pct_text: cfg.format_percent_num(AppConfig::exact_account_claude_pct(acc)).into(),
+                claude_pct_text: cfg.format_percent_num(acc.claude_percent as f64).into(),
                 claude_reset: AppConfig::localize_reset_str(
                     &acc.claude_reset,
                     is_ru,
@@ -591,7 +591,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
                 .into(),
                 gemini_percent: acc.gemini_percent,
-                gemini_pct_text: cfg.format_percent_num(AppConfig::exact_account_gemini_pct(acc)).into(),
+                gemini_pct_text: cfg.format_percent_num(acc.gemini_percent as f64).into(),
                 gemini_reset: AppConfig::localize_reset_str(&acc.gemini_reset, is_ru, is_zh).into(),
                 gemini_weekly_percent: acc.gemini_weekly_percent,
                 gemini_weekly_pct_text: cfg.format_percent_num(acc.gemini_weekly_percent as f64).into(),
@@ -907,38 +907,100 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let c_tog = Arc::clone(&config_arc);
     let v_tog = Arc::clone(&cfg_version);
     let acc_model_tog = accounts_model.clone();
+    let states_tog = Arc::clone(&account_update_states);
+    let state_tog = Arc::clone(&shared_app_state);
     main_window.on_toggle_account_active(move |id_slint| {
         let id_str = id_slint.to_string();
-        {
-            let mut cfg = c_tog.write();
-            if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
-                acc.is_active = !acc.is_active;
-                acc.status = if acc.is_active {
-                    "ACTIVE".to_string()
-                } else {
-                    "DISABLED".to_string()
-                };
+        let (currently_active, lang) = {
+            let cfg = c_tog.read();
+            let act = cfg
+                .accounts
+                .iter()
+                .find(|a| a.id == id_str)
+                .map(|a| a.is_active)
+                .unwrap_or(false);
+            (act, Language::from_str_code(&cfg.language))
+        };
+
+        if currently_active {
+            // Disabling is immediate
+            {
+                let mut cfg = c_tog.write();
+                if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
+                    acc.is_active = false;
+                    acc.status = "DISABLED".to_string();
+                }
+                let _ = cfg.save();
             }
-            let _ = cfg.save();
-        }
-        for i in 0..acc_model_tog.row_count() {
-            if let Some(mut row) = acc_model_tog.row_data(i) {
-                if row.id == id_slint {
-                    row.is_active = !row.is_active;
-                    row.status = if row.is_active {
-                        "ACTIVE".into()
-                    } else {
-                        "DISABLED".into()
-                    };
-                    acc_model_tog.set_row_data(i, row);
-                    break;
+            for i in 0..acc_model_tog.row_count() {
+                if let Some(mut row) = acc_model_tog.row_data(i) {
+                    if row.id == id_slint {
+                        row.is_active = false;
+                        row.status = "DISABLED".into();
+                        acc_model_tog.set_row_data(i, row);
+                        break;
+                    }
                 }
             }
+            v_tog.fetch_add(1, Ordering::SeqCst);
+        } else {
+            // Enabling runs quota sync + real inference health check first; only enables if healthy
+            let updating_lbl = match lang {
+                Language::Ru => "Проверка...",
+                Language::Zh => "验证中...",
+                Language::En => "Checking...",
+            };
+            states_tog
+                .write()
+                .insert(id_str.clone(), (true, updating_lbl.to_string()));
+            v_tog.fetch_add(1, Ordering::SeqCst);
+
+            let c_clone = Arc::clone(&c_tog);
+            let v_clone = Arc::clone(&v_tog);
+            let states_clone = Arc::clone(&states_tog);
+            let state_clone = Arc::clone(&state_tog);
+            tokio::spawn(async move {
+                let _ = sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
+                let health =
+                    amr::proxy::server::run_account_health_check(&state_clone, &id_str).await;
+                if health.0 {
+                    let mut cfg = c_clone.write();
+                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
+                        acc.is_active = true;
+                        acc.status = "ACTIVE".to_string();
+                        acc.error_message = None;
+                    }
+                    let _ = cfg.save();
+                    state_clone.balancer.reset_health(&id_str);
+                }
+
+                let current_lang = Language::from_str_code(&c_clone.read().language);
+                let result_str = if health.0 {
+                    match current_lang {
+                        Language::Ru => "Включён",
+                        Language::Zh => "已启用",
+                        Language::En => "Enabled",
+                    }
+                } else {
+                    match current_lang {
+                        Language::Ru => "Ошибка",
+                        Language::Zh => "失败",
+                        Language::En => "Failed",
+                    }
+                };
+                states_clone
+                    .write()
+                    .insert(id_str.clone(), (false, result_str.to_string()));
+                v_clone.fetch_add(1, Ordering::SeqCst);
+
+                tokio::time::sleep(tokio::time::Duration::from_millis(2500)).await;
+                states_clone.write().remove(&id_str);
+                v_clone.fetch_add(1, Ordering::SeqCst);
+            });
         }
-        v_tog.fetch_add(1, Ordering::SeqCst);
     });
 
-    // Refresh quota callback with interactive feedback
+    // Refresh quota callback with interactive feedback + real health check
     let c_ref = Arc::clone(&config_arc);
     let v_ref = Arc::clone(&cfg_version);
     let states_ref = Arc::clone(&account_update_states);
@@ -960,7 +1022,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         v_ref.fetch_add(1, Ordering::SeqCst);
 
         tokio::spawn(async move {
-            let success = sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
+            let sync_ok = sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
+            let health = amr::proxy::server::run_account_health_check(&state_clone, &id_str).await;
+            let success = sync_ok && health.0;
 
             let current_lang = Language::from_str_code(&c_clone.read().language);
             let result_str = if success {
@@ -2528,7 +2592,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .into(),
                             claude_percent: acc.claude_percent,
-                            claude_pct_text: cfg.format_percent_num(AppConfig::exact_account_claude_pct(acc)).into(),
+                            claude_pct_text: cfg.format_percent_num(acc.claude_percent as f64).into(),
                             claude_reset: AppConfig::localize_reset_str(
                                 &acc.claude_reset,
                                 is_ru,
@@ -2544,7 +2608,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .into(),
                             gemini_percent: acc.gemini_percent,
-                            gemini_pct_text: cfg.format_percent_num(AppConfig::exact_account_gemini_pct(acc)).into(),
+                            gemini_pct_text: cfg.format_percent_num(acc.gemini_percent as f64).into(),
                             gemini_reset: AppConfig::localize_reset_str(
                                 &acc.gemini_reset,
                                 is_ru,
