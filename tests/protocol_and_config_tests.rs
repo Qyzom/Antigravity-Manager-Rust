@@ -727,4 +727,44 @@ mod tests {
         let q = classify_account_error("HTTP 429: RESOURCE_EXHAUSTED", "zh");
         assert_eq!(q.kind, "quota");
     }
+
+    #[test]
+    fn test_error_account_excluded_from_balancer_and_tos_non_retryable() {
+        use amr::proxy::balancer::LoadBalancer;
+        use amr::proxy::server::is_non_retryable_auth_block;
+        use amr::proxy::stats::format_with_commas;
+        use wreq::StatusCode;
+
+        assert!(is_non_retryable_auth_block(
+            StatusCode::FORBIDDEN,
+            "This service has been disabled in this account for violation of Terms of Service. Please submit an appeal."
+        ));
+        assert!(!is_non_retryable_auth_block(StatusCode::TOO_MANY_REQUESTS, "Terms of Service"));
+
+        assert_eq!(format_with_commas(0), "0");
+        assert_eq!(format_with_commas(999), "999");
+        assert_eq!(format_with_commas(1_000), "1,000");
+        assert_eq!(format_with_commas(131_435_542), "131,435,542");
+        assert_eq!(format_with_commas(1_000_000_000), "1,000,000,000");
+
+        let mut cfg = AppConfig::default();
+        let mut bad = UpstreamAccount::default();
+        bad.id = "bad".into();
+        bad.api_key = "ya29.bad".into();
+        bad.is_active = true;
+        bad.status = "ERROR".into();
+        bad.claude_percent = 100;
+
+        let mut good = UpstreamAccount::default();
+        good.id = "good".into();
+        good.api_key = "ya29.good".into();
+        good.is_active = true;
+        good.status = "ACTIVE".into();
+        good.claude_percent = 90;
+
+        cfg.accounts = vec![bad, good];
+        let lb = LoadBalancer::new();
+        let picked = lb.select_account(&cfg, "claude-sonnet-4-6", None).unwrap();
+        assert_eq!(picked.id, "good", "ERROR account must never be selected when healthy account exists");
+    }
 }

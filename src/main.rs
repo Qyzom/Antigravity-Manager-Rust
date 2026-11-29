@@ -290,19 +290,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .collect()
                 };
 
-                for id in pool_account_ids {
-                    // Stagger pool account checks with randomized 3 to 7 second pauses to avoid bot-like bursting
-                    tokio::time::sleep(Duration::from_millis(AppConfig::random_delay_ms(
-                        3000, 7000,
-                    )))
-                    .await;
+                for (idx, id) in pool_account_ids.into_iter().enumerate() {
+                    if idx > 0 {
+                        tokio::time::sleep(Duration::from_millis(AppConfig::random_delay_ms(
+                            250, 750,
+                        )))
+                        .await;
+                    }
                     sync_account_quota_and_models(&bg_state, &id, false, false).await;
                 }
             }
         }
     });
 
-    // Startup dynamic catalog & quota sync across all active accounts
+    // Startup dynamic catalog & quota sync across all active accounts (in parallel)
     let startup_cfg = Arc::clone(&config_arc);
     let startup_state = Arc::clone(&shared_app_state);
     tokio::spawn(async move {
@@ -324,15 +325,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             active_account_ids.len()
         );
 
-        for (idx, acc_id) in active_account_ids.into_iter().enumerate() {
-            if idx > 0 {
-                tokio::time::sleep(Duration::from_millis(AppConfig::random_delay_ms(400, 1200)))
-                    .await;
+        let futs = active_account_ids.into_iter().map(|acc_id| {
+            let st = Arc::clone(&startup_state);
+            async move {
+                if sync_account_quota_and_models(&st, &acc_id, true, false).await {
+                    log::info!("Synchronized upstream models for {} on startup", acc_id);
+                }
             }
-            if sync_account_quota_and_models(&startup_state, &acc_id, true, false).await {
-                log::info!("Synchronized upstream models for {} on startup", acc_id);
-            }
-        }
+        });
+        futures_util::future::join_all(futs).await;
     });
 
     if args.headless {
@@ -2425,9 +2426,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
                 let rs = s_timer.get_stats_for_range(range_idx, balancer_hit_rate);
                 let (all_reqs, _, _) = s_timer.get_metrics();
-                w.set_total_requests(all_reqs.to_string().into());
-                w.set_total_tokens(rs.total_tokens.to_string().into());
-                w.set_avg_latency(format!("{} ms", rs.avg_latency_ms).into());
+                w.set_total_requests(amr::proxy::stats::format_with_commas(all_reqs).into());
+                w.set_total_tokens(amr::proxy::stats::format_with_commas(rs.total_tokens).into());
+                w.set_avg_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.avg_latency_ms)).into());
                 w.set_app_memory(get_process_memory_string().into());
 
                 // Detailed stats for selected time range
@@ -2438,9 +2439,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let succ = rs.successful_requests;
                 let errs = rs.error_requests;
 
-                w.set_stat_prompt_tokens(prompt_tok.to_string().into());
-                w.set_stat_completion_tokens(comp_tok.to_string().into());
-                w.set_stat_thinking_tokens(think_tok.to_string().into());
+                w.set_stat_prompt_tokens(amr::proxy::stats::format_with_commas(prompt_tok).into());
+                w.set_stat_completion_tokens(amr::proxy::stats::format_with_commas(comp_tok).into());
+                w.set_stat_thinking_tokens(amr::proxy::stats::format_with_commas(think_tok).into());
 
                 let total_tok = prompt_tok + comp_tok + think_tok;
                 let (p_pct, c_pct, t_pct) = if total_tok > 0 {
@@ -2472,17 +2473,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 w.set_stat_success_rate(succ_rate.into());
                 w.set_stat_success_pct(succ_pct);
-                w.set_stat_error_count(errs.to_string().into());
+                w.set_stat_error_count(amr::proxy::stats::format_with_commas(errs).into());
                 w.set_stat_error_pct(err_pct);
-                w.set_stat_max_latency(format!("{} ms", rs.max_latency_ms).into());
+                w.set_stat_max_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.max_latency_ms)).into());
 
                 w.set_stat_claude_pct(rs.claude_pct);
                 w.set_stat_gemini_pct(rs.gemini_pct);
 
                 w.set_stat_cache_hit_rate(format!("{:.1}%", rs.cache_hit_rate).into());
-                w.set_stat_p50_latency(format!("{} ms", rs.p50_latency_ms).into());
-                w.set_stat_p95_latency(format!("{} ms", rs.p95_latency_ms).into());
-                w.set_stat_p99_latency(format!("{} ms", rs.p99_latency_ms).into());
+                w.set_stat_p50_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.p50_latency_ms)).into());
+                w.set_stat_p95_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.p95_latency_ms)).into());
+                w.set_stat_p99_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.p99_latency_ms)).into());
 
                 // MCP & Dynamic Catalog Metrics
                 w.set_stat_mcp_total(s_timer.mcp_total_calls.load(Ordering::Relaxed).to_string().into());

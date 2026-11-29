@@ -555,11 +555,19 @@ platform_str,
                     let mut cfg = state.config.write();
                     if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
                         acc.status = "ERROR".to_string();
-                        // Never deactivate account permanently so it can retry or auto-recover!
-                        acc.error_message = Some(helpful_err);
+                        acc.is_active = false;
+                        acc.error_message = Some(helpful_err.clone());
                     }
                     let _ = cfg.save();
                 }
+                state.balancer.record_rate_limit_hit(
+                    &account.id,
+                    status.as_u16(),
+                    3600,
+                    0,
+                    Some(&helpful_err),
+                    None,
+                );
                 state
                     .cfg_version
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -671,6 +679,9 @@ platform_str,
                     if let Some(cct) = usage.get("cachedContentTokenCount").and_then(|v| v.as_u64())
                     {
                         *cached_tok = cct;
+                    }
+                    if let Some(tt) = usage.get("thoughtsTokenCount").and_then(|v| v.as_u64()) {
+                        state.stats.record_thinking_tokens(tt);
                     }
                 }
                 if let Some(candidates) = actual.get("candidates").and_then(|c| c.as_array()) {
@@ -942,11 +953,19 @@ platform_str,
                     let mut cfg = state.config.write();
                     if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
                         acc.status = "ERROR".to_string();
-                        // Never deactivate account permanently so it can retry or auto-recover!
-                        acc.error_message = Some(helpful_err);
+                        acc.is_active = false;
+                        acc.error_message = Some(helpful_err.clone());
                     }
                     let _ = cfg.save();
                 }
+                state.balancer.record_rate_limit_hit(
+                    &account.id,
+                    status.as_u16(),
+                    3600,
+                    0,
+                    Some(&helpful_err),
+                    None,
+                );
                 state
                     .cfg_version
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);

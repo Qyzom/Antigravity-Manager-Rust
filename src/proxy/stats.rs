@@ -70,6 +70,18 @@ pub struct PersistentStats {
     pub max_latency_ms: u64,
 }
 
+pub fn format_with_commas(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (idx, ch) in s.chars().rev().enumerate() {
+        if idx > 0 && idx % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
 pub struct ProxyStats {
     pub total_requests: AtomicU64,
     pub successful_requests: AtomicU64,
