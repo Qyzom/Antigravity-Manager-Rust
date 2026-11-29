@@ -100,7 +100,7 @@ Below is the definitive record of changes and protocol advancements implemented 
   - **Antifraud & Identity**: Implemented randomized jitter refresh (±15%), hardware fingerprint generators, and comprehensive trilingual i18n (EN, RU, ZH).
 
 - **v0.0.3**:
-  - **Security & Storage**: Added persistent SQLite token cache, device isolation, and per-account proxy support.
+  - **Security & Storage**: Added persistent JSON token cache (`config.json`), device isolation, and per-account proxy support.
 
 - **v0.0.2**:
   - **Models**: Enriched `/v1/models` broadcast with reasoning capabilities and reasoning clone toggle.
