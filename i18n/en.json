@@ -345,5 +345,9 @@
     "lbl_dash_show_reset": "Show Nearest Reset & Pool Card",
     "lbl_dash_show_reset_desc": "Display earliest quota reset timers and pool status on Dashboard",
     "lbl_quota_show_hundredths": "Show Hundredths of Percent",
-    "lbl_quota_show_hundredths_desc": "Display quota percentages with two decimals (e.g. 85.42%)"
+    "lbl_quota_show_hundredths_desc": "Display quota percentages with two decimals (e.g. 85.42%)",
+    "btn_test_account": "Test Account",
+    "lbl_testing_account": "Testing...",
+    "btn_verify_account": "Verify Account",
+    "btn_submit_appeal": "Submit Appeal"
 }

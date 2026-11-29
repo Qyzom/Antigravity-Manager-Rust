@@ -395,6 +395,10 @@ pub struct TranslationBundle {
     pub lbl_dash_show_reset_desc: String,
     pub lbl_quota_show_hundredths: String,
     pub lbl_quota_show_hundredths_desc: String,
+    pub btn_test_account: String,
+    pub lbl_testing_account: String,
+    pub btn_verify_account: String,
+    pub btn_submit_appeal: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {

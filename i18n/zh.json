@@ -345,5 +345,9 @@
     "lbl_dash_show_reset": "显示最近重置与账号池卡片",
     "lbl_dash_show_reset_desc": "在仪表盘显示最早配额重置时间与账号池状态",
     "lbl_quota_show_hundredths": "显示百分比小数",
-    "lbl_quota_show_hundredths_desc": "以两位小数显示配额百分比（例如 85.42%）"
+    "lbl_quota_show_hundredths_desc": "以两位小数显示配额百分比（例如 85.42%）",
+    "btn_test_account": "测试账号",
+    "lbl_testing_account": "测试中...",
+    "btn_verify_account": "验证账号",
+    "btn_submit_appeal": "提交申诉"
 }

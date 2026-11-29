@@ -234,6 +234,13 @@ export component MainWindow inherits Window {
     in-out property <bool> setting_check_updates: true;
     in-out property <bool> setting_clear_logs_exit: false;
     in-out property <string> info_account_error: "";
+    in-out property <string> info_account_error_summary: "";
+    in-out property <string> info_account_error_action: "relogin";
+    in-out property <string> info_account_error_url: "";
+    in-out property <bool> account_test_is_running: false;
+    in-out property <string> account_test_status: "";
+    callback test_account_connection(string);
+    callback open_external_url(string);
     in-out property <string> info_account_added_at: "";
 
     // Callbacks
@@ -3623,12 +3630,31 @@ export component MainWindow inherits Window {
                         }
 
                         HorizontalLayout {
-                            alignment: start;
-                            ActionButton {
-                                text: root.i18n.btn_regenerate_fp;
-                                custom_height: 24px;
-                                is_primary: false;
-                                clicked => { root.regenerate_account_device_fingerprint(root.info_account_id); }
+                            alignment: space-between;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    text: root.i18n.btn_regenerate_fp;
+                                    custom_height: 24px;
+                                    is_primary: false;
+                                    clicked => { root.regenerate_account_device_fingerprint(root.info_account_id); }
+                                }
+                                ActionButton {
+                                    text: root.account_test_is_running ? root.i18n.lbl_testing_account : root.i18n.btn_test_account;
+                                    custom_height: 24px;
+                                    is_primary: true;
+                                    is_disabled: root.account_test_is_running;
+                                    clicked => { root.test_account_connection(root.info_account_id); }
+                                }
+                            }
+                            if root.account_test_status != "": Text {
+                                text: root.account_test_status;
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: root.info_account_error != "" ? #f87171 : #4ade80;
+                                vertical-alignment: center;
+                                horizontal-alignment: right;
                             }
                         }
                     }
@@ -3675,9 +3701,10 @@ export component MainWindow inherits Window {
 
                         // Account Models Overview
                         if root.info_account_models_summary != "": HorizontalLayout {
-                            spacing: 6px;
+                            alignment: space-between;
+                            spacing: 8px;
                             Text { text: root.i18n.lbl_account_models_header + ":"; font-size: 10px; font-weight: 700; color: #a1a1aa; vertical-alignment: center; }
-                            Text { text: root.info_account_models_summary; font-size: 10px; color: #4ade80; vertical-alignment: center; overflow: elide; }
+                            Text { text: root.info_account_models_summary; horizontal-stretch: 1; min-width: 0px; font-size: 10px; color: #4ade80; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
                         }
                     }
                 }
@@ -3691,12 +3718,30 @@ export component MainWindow inherits Window {
                         padding: 10px;
                         spacing: 8px;
                         Text { text: root.i18n.lbl_modal_error_details; font-size: 10px; font-weight: 700; color: #f87171; }
+                        if root.info_account_error_summary != "": Text { text: root.info_account_error_summary; font-size: 11px; font-weight: 600; color: #fecaca; wrap: word-wrap; }
                         Text { text: root.info_account_error; font-size: 10px; color: #fca5a5; wrap: word-wrap; }
                         HorizontalLayout {
                             alignment: start;
+                            spacing: 8px;
+                            if root.info_account_error_action == "verify": ActionButton {
+                                text: root.i18n.btn_verify_account;
+                                is_accent: true;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.open_external_url(root.info_account_error_url);
+                                }
+                            }
+                            if root.info_account_error_action == "appeal": ActionButton {
+                                text: root.i18n.btn_submit_appeal;
+                                is_accent: true;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.open_external_url(root.info_account_error_url);
+                                }
+                            }
                             ActionButton {
                                 text: root.i18n.btn_login_oauth;
-                                is_accent: true;
+                                is_accent: root.info_account_error_action != "verify" && root.info_account_error_action != "appeal";
                                 custom_height: 28px;
                                 clicked => {
                                     root.show_account_info = false;
