@@ -72,13 +72,43 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
                 }
             }
         }
-        StatusCode::SERVICE_UNAVAILABLE => match lang_norm.as_str() {
-            "ru" => "Нет доступных активных аккаунтов в пуле AMR.".to_string(),
-            "zh" => "AMR 账号池中没有可用的活跃账号。".to_string(),
-            _ => "No active accounts available in AMR pool.".to_string(),
+        StatusCode::BAD_REQUEST => {
+            if lower_raw.contains("context") || lower_raw.contains("too many tokens") || lower_raw.contains("exceeds the maximum") {
+                match lang_norm.as_str() {
+                    "ru" => "Превышен лимит контекста / токенов модели (HTTP 400). Сократите историю или размер запроса.".to_string(),
+                    "zh" => "请求上下文或 Token 数量超出模型上限 (HTTP 400)，请精简对话历史后重试。".to_string(),
+                    _ => "Context length or token limit exceeded for this model (HTTP 400). Shorten the conversation or payload.".to_string(),
+                }
+            } else {
+                match lang_norm.as_str() {
+                    "ru" => "Некорректный формат запроса или параметров модели (HTTP 400 INVALID_ARGUMENT).".to_string(),
+                    "zh" => "请求格式或模型参数无效 (HTTP 400 INVALID_ARGUMENT)。".to_string(),
+                    _ => "Invalid request payload or model parameters (HTTP 400 INVALID_ARGUMENT).".to_string(),
+                }
+            }
+        }
+        StatusCode::PAYLOAD_TOO_LARGE => match lang_norm.as_str() {
+            "ru" => "Слишком большой размер запроса или вложений (HTTP 413).".to_string(),
+            "zh" => "请求体或附件体积过大 (HTTP 413)。".to_string(),
+            _ => "Request payload or attachment size is too large (HTTP 413).".to_string(),
         },
+        StatusCode::SERVICE_UNAVAILABLE => {
+            if lower_raw.contains("overloaded") || lower_raw.contains("capacity") || lower_raw.contains("upstream") {
+                match lang_norm.as_str() {
+                    "ru" => "Сервер Google временно перегружен (HTTP 503). Повторите запрос чуть позже.".to_string(),
+                    "zh" => "Google 上游服务当前过载不可用 (HTTP 503)，请稍后重试。".to_string(),
+                    _ => "Upstream Google service is temporarily overloaded (HTTP 503). Please retry shortly.".to_string(),
+                }
+            } else {
+                match lang_norm.as_str() {
+                    "ru" => "Нет доступных активных аккаунтов в пуле AMR. Добавьте или включите аккаунт во вкладке Accounts.".to_string(),
+                    "zh" => "AMR 账号池中没有可用的活跃账号，请在 Accounts 页面添加或启用账号。".to_string(),
+                    _ => "No active accounts available in AMR pool. Add or enable an account in the Accounts tab.".to_string(),
+                }
+            }
+        }
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            if lower_raw.contains("disabled") || lower_raw.contains("unavailable") || lower_raw.contains("отключен") {
+            if lower_raw.contains("disabled") && (lower_raw.contains("model") || lower_raw.contains("модел") || lower_raw.contains("unavailable")) {
                 raw.to_string()
             } else if lower_raw.contains("validation_required") {
                 match lang_norm.as_str() {
@@ -92,11 +122,23 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
                     "zh" => "该请求需要有效的订阅权限 (403 SUBSCRIPTION_REQUIRED)。".to_string(),
                     _ => "Active subscription required for this request (403 SUBSCRIPTION_REQUIRED).".to_string(),
                 }
+            } else if lower_raw.contains("account_disabled") || lower_raw.contains("tos_violation") {
+                match lang_norm.as_str() {
+                    "ru" => "Аккаунт заблокирован или отключён со стороны Google (403 ACCOUNT_DISABLED / TOS_VIOLATION).".to_string(),
+                    "zh" => "该 Google 账号已被封禁或停用 (403 ACCOUNT_DISABLED / TOS_VIOLATION)。".to_string(),
+                    _ => "Google account has been disabled or flagged for ToS violation (403).".to_string(),
+                }
+            } else if lower_raw.contains("invalid_grant") || lower_raw.contains("expired") || lower_raw.contains("unauthenticated") {
+                match lang_norm.as_str() {
+                    "ru" => "OAuth-токен Google истёк или отозван. Перелогиньтесь через браузер во вкладке Accounts.".to_string(),
+                    "zh" => "Google OAuth 令牌已过期或被吊销，请在 Accounts 页面重新登录。".to_string(),
+                    _ => "Google OAuth token expired or revoked. Please re-login via browser in Accounts.".to_string(),
+                }
             } else {
                 match lang_norm.as_str() {
-                    "ru" => "Ошибка авторизации Google OAuth или доступ запрещен.".to_string(),
-                    "zh" => "Google OAuth 认证失败或权限不足。".to_string(),
-                    _ => "Authentication failure or permission denied.".to_string(),
+                    "ru" => "Ошибка авторизации Google OAuth или доступ запрещен (HTTP 401/403).".to_string(),
+                    "zh" => "Google OAuth 认证失败或权限不足 (HTTP 401/403)。".to_string(),
+                    _ => "Authentication failure or permission denied (HTTP 401/403).".to_string(),
                 }
             }
         }
@@ -105,11 +147,26 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
             "zh" => "请求的模型或资源未找到 (HTTP 404)，请检查设置中的模型 ID。".to_string(),
             _ => "The requested model or resource was not found (HTTP 404). Please verify model ID in settings.".to_string(),
         },
-        StatusCode::BAD_GATEWAY => match lang_norm.as_str() {
-            "ru" => "Вышестоящий сервис Google Antigravity вернул ошибку шлюза (HTTP 502).".to_string(),
-            "zh" => "上游 Google Antigravity 服务网关异常 (HTTP 502)。".to_string(),
-            _ => "Upstream Google Antigravity gateway error (HTTP 502).".to_string(),
+        StatusCode::REQUEST_TIMEOUT | StatusCode::GATEWAY_TIMEOUT => match lang_norm.as_str() {
+            "ru" => "Истекло время ожидания ответа от сервера Google (таймаут). Повторите запрос.".to_string(),
+            "zh" => "等待 Google 上游响应超时，请稍后重试。".to_string(),
+            _ => "Timed out waiting for upstream Google response. Please retry.".to_string(),
         },
+        StatusCode::BAD_GATEWAY => {
+            if lower_raw.contains("proxy") || lower_raw.contains("socks") || lower_raw.contains("dns") || lower_raw.contains("connection refused") {
+                match lang_norm.as_str() {
+                    "ru" => "Ошибка сетевого подключения или прокси-сервера при обращении к Google (HTTP 502). Проверьте прокси в настройках аккаунта.".to_string(),
+                    "zh" => "连接 Google 时发生网络或代理错误 (HTTP 502)，请检查账号代理配置。".to_string(),
+                    _ => "Network or proxy connection error reaching Google (HTTP 502). Check account proxy settings.".to_string(),
+                }
+            } else {
+                match lang_norm.as_str() {
+                    "ru" => "Вышестоящий сервис Google Antigravity вернул ошибку шлюза (HTTP 502).".to_string(),
+                    "zh" => "上游 Google Antigravity 服务网关异常 (HTTP 502)。".to_string(),
+                    _ => "Upstream Google Antigravity gateway error (HTTP 502).".to_string(),
+                }
+            }
+        }
         _ => raw.to_string(),
     };
     format!("{}{}", prefix, detail)
