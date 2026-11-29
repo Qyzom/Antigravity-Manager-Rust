@@ -613,4 +613,61 @@ mod tests {
         assert!(is_quota_or_capacity_429("MODEL_CAPACITY_EXHAUSTED"));
         assert!(!is_quota_or_capacity_429("WAF blocked request"));
     }
+
+    #[test]
+    fn test_align_official_envelope_splits_tools_and_sanitizes_thought_signatures() {
+        use amr::proxy::antigravity::align_official_envelope;
+
+        // 1. Gemini: splits multi-decl tools & injects sentinel thoughtSignature on model functionCall
+        let mut gemini_payload = serde_json::json!({
+            "project": "p",
+            "requestId": "agent/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222/1",
+            "request": {
+                "contents": [
+                    { "role": "model", "parts": [{ "functionCall": { "name": "read_file", "args": {} } }] }
+                ],
+                "tools": [
+                    { "functionDeclarations": [{ "name": "a" }, { "name": "b" }] },
+                    { "googleSearch": {} }
+                ]
+            },
+            "model": "gemini-3.8-flash",
+            "userAgent": "antigravity",
+            "requestType": "agent"
+        });
+        align_official_envelope(&mut gemini_payload);
+        let tools = gemini_payload["request"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 3);
+        assert_eq!(tools[0]["functionDeclarations"][0]["name"], "a");
+        assert_eq!(tools[1]["functionDeclarations"][0]["name"], "b");
+        assert_eq!(tools[2]["googleSearch"], serde_json::json!({}));
+        assert_eq!(
+            gemini_payload["request"]["contents"][0]["parts"][0]["thoughtSignature"],
+            "skip_thought_signature_validator"
+        );
+
+        // 2. Claude: strips Gemini thoughtSignature sentinels so Claude never returns 400
+        let mut claude_payload = serde_json::json!({
+            "project": "p",
+            "requestId": "agent/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222/1",
+            "request": {
+                "contents": [
+                    {
+                        "role": "model",
+                        "parts": [{
+                            "functionCall": { "name": "read_file", "args": {} },
+                            "thoughtSignature": "skip_thought_signature_validator"
+                        }]
+                    }
+                ]
+            },
+            "model": "claude-sonnet-4-6",
+            "userAgent": "antigravity",
+            "requestType": "agent"
+        });
+        align_official_envelope(&mut claude_payload);
+        assert!(claude_payload["request"]["contents"][0]["parts"][0]
+            .get("thoughtSignature")
+            .is_none());
+    }
 }
