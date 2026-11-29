@@ -572,6 +572,12 @@ async fn execute_claude_request(
                 status
             };
 
+            let (lang, standardized) = {
+                let c = state.config.read();
+                (c.language.clone(), c.standardized_error_handling)
+            };
+            let formatted_msg = format_amr_error_message(&error_msg, return_status, &lang, standardized);
+
             return (
                 (
                     return_status,
@@ -579,7 +585,7 @@ async fn execute_claude_request(
                         "type": "error",
                         "error": {
                             "type": "api_error",
-                            "message": format!("Google Antigravity: {}", error_msg)
+                            "message": formatted_msg
                         }
                     })),
                 )
