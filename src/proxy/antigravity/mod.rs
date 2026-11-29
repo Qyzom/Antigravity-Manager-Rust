@@ -817,7 +817,7 @@ pub fn extract_grounding_info(actual: &Value) -> (Vec<String>, Vec<Value>, Strin
     (search_queries, results, md)
 }
 
-fn sanitize_gemini_schema(val: &mut Value) {
+pub fn sanitize_gemini_schema(val: &mut Value) {
     match val {
         Value::Object(map) => {
             for key in [
