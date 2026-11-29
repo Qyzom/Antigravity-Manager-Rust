@@ -25,6 +25,8 @@ fn run_blocking_io(task: impl FnOnce() + Send + 'static) {
 pub struct LogItem {
     pub id: String,
     pub time: String,
+    #[serde(default)]
+    pub timestamp_ms: i64,
     pub method: String,
     pub path: String,
     pub model: String,
@@ -36,6 +38,8 @@ pub struct LogItem {
     pub completion_tokens: u64,
     #[serde(default)]
     pub cached_tokens: u64,
+    #[serde(default)]
+    pub thinking_tokens: u64,
     pub latency_ms: u64,
     #[serde(default)]
     pub account: String,
@@ -232,6 +236,9 @@ impl ProxyStats {
         if thinking_tokens > 0 {
             self.thinking_tokens
                 .fetch_add(thinking_tokens, Ordering::Relaxed);
+            if let Some(latest) = self.recent_logs.write().front_mut() {
+                latest.thinking_tokens = latest.thinking_tokens.saturating_add(thinking_tokens);
+            }
             self.save_persistent_stats();
         }
     }
@@ -378,20 +385,15 @@ impl ProxyStats {
             self.max_latency_ms.store(latency_ms, Ordering::Relaxed);
         }
 
-        // Periodically save stats to stats.json
-        if self
-            .total_requests
-            .load(Ordering::Relaxed)
-            .is_multiple_of(5)
-        {
-            self.save_persistent_stats();
-        }
+        // Atomically persist stats to stats.json so recent requests are never lost on exit
+        self.save_persistent_stats();
 
         if self.logging_enabled.load(Ordering::Relaxed) {
             let max_cap = self.max_log_capacity.load(Ordering::Relaxed).max(10);
             let item = LogItem {
                 id: uuid::Uuid::new_v4().to_string(),
                 time: Local::now().format("%H:%M:%S").to_string(),
+                timestamp_ms: chrono::Utc::now().timestamp_millis(),
                 method: method.to_string(),
                 path: path.to_string(),
                 model: model.to_string(),
@@ -400,6 +402,7 @@ impl ProxyStats {
                 prompt_tokens,
                 completion_tokens,
                 cached_tokens,
+                thinking_tokens: thinking_est,
                 latency_ms,
                 account: account.to_string(),
                 reasoning_effort: reasoning_effort.to_string(),
@@ -505,4 +508,171 @@ impl ProxyStats {
         let log_path = Self::logs_file_path();
         let _ = std::fs::remove_file(log_path);
     }
+
+    /// Computes statistics filtered by time range:
+    /// 0 = Today (last 24h), 1 = 7 Days, 2 = 30 Days, 3 = All Time.
+    pub fn get_stats_for_range(&self, range_index: i32, balancer_hit_rate: f64) -> TimeRangeStats {
+        if range_index >= 3 {
+            let (reqs, success, errors, prompt, comp, think, avg_lat, max_lat) =
+                self.get_detailed_stats();
+            let (p50, p95, p99) = self.get_latency_percentiles();
+            let (claude_pct, gemini_pct) = {
+                let logs = self.recent_logs.read();
+                let mut cl = 0u64;
+                let mut gm = 0u64;
+                for l in logs.iter() {
+                    let m = l.model.to_lowercase();
+                    if m.contains("claude") {
+                        cl += 1;
+                    } else if m.contains("gemini") {
+                        gm += 1;
+                    }
+                }
+                if cl + gm > 0 {
+                    let cp = ((cl as f64 / (cl + gm) as f64) * 100.0).round() as i32;
+                    (cp, 100 - cp)
+                } else {
+                    (0, 0)
+                }
+            };
+            let cache_hit_rate = if reqs > 0 {
+                self.get_token_cache_hit_rate(balancer_hit_rate)
+            } else {
+                0.0
+            };
+            return TimeRangeStats {
+                total_requests: reqs,
+                successful_requests: success,
+                error_requests: errors,
+                prompt_tokens: prompt,
+                completion_tokens: comp,
+                thinking_tokens: think,
+                total_tokens: self.total_tokens.load(Ordering::Relaxed),
+                avg_latency_ms: avg_lat,
+                max_latency_ms: max_lat,
+                p50_latency_ms: p50,
+                p95_latency_ms: p95,
+                p99_latency_ms: p99,
+                cache_hit_rate,
+                claude_pct,
+                gemini_pct,
+            };
+        }
+
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let window_ms: i64 = match range_index {
+            0 => 24 * 3600 * 1000,
+            1 => 7 * 24 * 3600 * 1000,
+            _ => 30 * 24 * 3600 * 1000,
+        };
+        let cutoff_ms = now_ms - window_ms;
+
+        let logs = self.recent_logs.read();
+        let mut reqs = 0u64;
+        let mut success = 0u64;
+        let mut errors = 0u64;
+        let mut prompt = 0u64;
+        let mut comp = 0u64;
+        let mut think = 0u64;
+        let mut cached = 0u64;
+        let mut total_tok = 0u64;
+        let mut total_lat = 0u64;
+        let mut max_lat = 0u64;
+        let mut latencies: Vec<u64> = Vec::new();
+        let mut cl = 0u64;
+        let mut gm = 0u64;
+
+        for l in logs.iter() {
+            // If timestamp_ms == 0 (legacy log), treat it as within Today/recent session
+            if l.timestamp_ms > 0 && l.timestamp_ms < cutoff_ms {
+                continue;
+            }
+            reqs += 1;
+            if (200..300).contains(&l.status) {
+                success += 1;
+            } else {
+                errors += 1;
+            }
+            prompt += l.prompt_tokens;
+            comp += l.completion_tokens;
+            think += l.thinking_tokens;
+            cached += l.cached_tokens;
+            total_tok += l.tokens;
+            total_lat += l.latency_ms;
+            if l.latency_ms > max_lat {
+                max_lat = l.latency_ms;
+            }
+            latencies.push(l.latency_ms);
+            let m = l.model.to_lowercase();
+            if m.contains("claude") {
+                cl += 1;
+            } else if m.contains("gemini") {
+                gm += 1;
+            }
+        }
+
+        let avg_lat = total_lat.checked_div(reqs).unwrap_or(0);
+        let (p50, p95, p99) = if latencies.is_empty() {
+            (0, 0, 0)
+        } else {
+            latencies.sort_unstable();
+            let len = latencies.len();
+            (
+                latencies[len * 50 / 100],
+                latencies[((len * 95) / 100).min(len - 1)],
+                latencies[((len * 99) / 100).min(len - 1)],
+            )
+        };
+        let (claude_pct, gemini_pct) = if cl + gm > 0 {
+            let cp = ((cl as f64 / (cl + gm) as f64) * 100.0).round() as i32;
+            (cp, 100 - cp)
+        } else {
+            (0, 0)
+        };
+        let total_prompt = prompt + cached;
+        let cache_hit_rate = if total_prompt > 0 && cached > 0 {
+            (cached as f64 / total_prompt as f64) * 100.0
+        } else if reqs > 0 && balancer_hit_rate > 0.0 {
+            balancer_hit_rate
+        } else {
+            0.0
+        };
+
+        TimeRangeStats {
+            total_requests: reqs,
+            successful_requests: success,
+            error_requests: errors,
+            prompt_tokens: prompt,
+            completion_tokens: comp,
+            thinking_tokens: think,
+            total_tokens: total_tok,
+            avg_latency_ms: avg_lat,
+            max_latency_ms: max_lat,
+            p50_latency_ms: p50,
+            p95_latency_ms: p95,
+            p99_latency_ms: p99,
+            cache_hit_rate,
+            claude_pct,
+            gemini_pct,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TimeRangeStats {
+    pub total_requests: u64,
+    pub successful_requests: u64,
+    pub error_requests: u64,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub thinking_tokens: u64,
+    pub total_tokens: u64,
+    pub avg_latency_ms: u64,
+    pub max_latency_ms: u64,
+    pub p50_latency_ms: u64,
+    pub p95_latency_ms: u64,
+    pub p99_latency_ms: u64,
+    pub cache_hit_rate: f64,
+    pub claude_pct: i32,
+    pub gemini_pct: i32,
 }
