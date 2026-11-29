@@ -24,7 +24,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>AMR v@VERSION@: Pure Rust AI API proxy &amp; protocol emulator on BoringSSL (wreq) with Chrome TLS/HTTP2 impersonation, protocol-bound DeviceProfile, API/MCP Connectors, hardened SSRF/OAuth security, and full legacy purge.</p>
+        <p>AMR v@VERSION@: Upstream WAF-429 bypass via systemInstruction folding, Windows loadCodeAssist platform fix, UI &amp; Connector polish, BoringSSL (wreq) TLS/HTTP2 impersonation, and full legacy purge.</p>
       </description>
     </release>
   </releases>

@@ -4,7 +4,12 @@
 Below is the definitive record of changes and protocol advancements implemented across all versions:
 
 ### Version Changelog (English)
-- **v1.1.0 (Latest)**:
+- **v1.1.1 (Latest)**:
+  - **Upstream WAF-429 Bypass (`fold_system_instruction_into_contents` & `post_upstream_with_waf_retry`)**: Automatically folds `request.systemInstruction` into the leading `user` turn in `request.contents` and retries once on HTTP 429 before recording rate-limit cooldowns, resolving false WAF rejections on third-party agent prompts (DeepSeek Harness, OpenCode, etc.) across OpenAI, Claude, and Gemini endpoints.
+  - **`loadCodeAssist` Platform Fix (`PLATFORM_UNSPECIFIED`)**: Fixed `400 INVALID_ARGUMENT` on Windows caused by sending `"platform": "WINDOWS"` in `ClientMetadata`, restoring reliable `project_id` resolution.
+  - **UI & Connectors Polish**: Unified Master API Key `LineEdit` and action button heights (`34px`), added localized loading feedback (`Updating...` / `Обновление...`) with `spawn_blocking` sync on Connector `Sync Now`, and grouped GitHub Release download links by package format (`DEB`, `RPM`, `AppImage`, `EXE`) with `x86_64` / `ARM64` labels.
+
+- **v1.1.0**:
   - **BoringSSL TLS/HTTP2 Impersonation (`wreq` + `wreq-util`)**: Full migration off `reqwest`/`rustls` onto `wreq` (`BoringSSL`), emulating authentic Chrome TLS JA3/JA4 & HTTP/2 `SETTINGS` per account (`Chrome134`/`135`/`136`) with isolated connection pools (`account.id | proxy_url`).
   - **Protocol-Level `DeviceProfile` Binding**: Enriched `loadCodeAssist` metadata with OS `platform` and deterministically bound the `conv` prefix in `payload["requestId"]` to the account's `machine_id` without exposing synthetic HTTP headers.
   - **Full Legacy Purge & Codebase Rewrite (24 files, +4139 / -2614 lines)**: Stripped 116 dead i18n keys, 140 unused `I18nData` fields, 22 unused Slint properties, 9 dead callbacks, 7 unused SVG chart paths, dead Gemini structs, and `image_generation_models`; moved heavy sync/disk I/O off the async runtime via `spawn_blocking`.

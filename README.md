@@ -7,7 +7,7 @@
 **Ultra-lightweight, high-performance AI protocol proxy & multi-account quota manager.**  
 *Native Linux & Windows (x86_64 & ARM64) • Pure Rust • BoringSSL TLS/HTTP2 • Slint 1.18 GUI • Zero Telemetry*
 
-[![Version](https://img.shields.io/badge/Version-v1.1.0-0ea5e9.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases)
+[![Version](https://img.shields.io/badge/Version-v1.1.1-0ea5e9.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![TLS](https://img.shields.io/badge/TLS-BoringSSL_(wreq)-10b981.svg)](https://github.com/0x676e67/wreq)
@@ -39,6 +39,14 @@
 <img src="assets/screenshots/settings.png" alt="Settings & System Info" width="380"/>
 
 </div>
+
+---
+
+### What's New in `v1.1.1`
+
+- **Обход WAF 429 на системные промпты агентов (`PR #6`):** при получении HTTP 429 на `request.systemInstruction` (например, от DeepSeek Harness / OpenCode) AMR автоматически сворачивает `systemInstruction` в `request.contents` и повторяет запрос без ложного ухода аккаунтов в карантин.
+- **Фикс `loadCodeAssist` на Windows (`PR #6`):** `metadata.platform` исправлен на `PLATFORM_UNSPECIFIED`, устраняя `400 INVALID_ARGUMENT` и восстанавливая корректное определение личного `project_id` аккаунта.
+- **Полировка UI и коннекторов:** выровнена высота поля Master API Key и кнопок (`34px`), добавлена индикация загрузки (`Updating...` / `Обновление...`) на кнопке `Sync Now` в **Connectors**, а в релизах GitHub ссылки сгруппированы по форматам (`DEB`, `RPM`, `AppImage`, `EXE` для `x86_64` и `ARM64`).
 
 ---
 
@@ -123,7 +131,7 @@
 
 ### Technical Comparison
 
-| Specification | AntigravityManager (Draculabo) | Antigravity-Manager (lbjlaq) | AMR (`v1.1.0`) |
+| Specification | AntigravityManager (Draculabo) | Antigravity-Manager (lbjlaq) | AMR (`v1.1.1`) |
 | :--- | :---: | :---: | :---: |
 | **Tech Stack** | TypeScript, Electron 37, Node.js 24 | Rust, Tauri v2, WebKitGTK | **Pure Rust (Tokio, Axum, Slint 1.18)** |
 | **TLS / HTTP2 Stack** | Node/Chromium | `rquest` (BoringSSL) | **`wreq` (BoringSSL JA3/JA4 + HTTP/2)** |
@@ -141,13 +149,13 @@
 | **Built-in MCP Server (`/mcp`)** | ❌ None | ❌ None | **Native SSRF-Hardened (`google_web_search` & `fetch_web_page`)** |
 
 > *\* Real-world benchmarks performed on **Arch Linux** under identical test conditions.*  
-> *\* Software versions tested: AMR `v1.1.0` vs AntigravityManager `v0.30.0` (Draculabo) vs Antigravity-Manager `v5.0.0` (lbjlaq).*
+> *\* Software versions tested: AMR `v1.1.1` vs AntigravityManager `v0.30.0` (Draculabo) vs Antigravity-Manager `v5.0.0` (lbjlaq).*
 
 ---
 
 ### Downloads
 
-Pre-built standalone binaries and distribution packages for the latest AMR release are available on the [**Releases**](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest) page (replace `<VERSION>` with the downloaded release tag, e.g. `1.1.0`):
+Pre-built standalone binaries and distribution packages for the latest AMR release are available on the [**Releases**](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest) page (replace `<VERSION>` with the downloaded release tag, e.g. `1.1.1`):
 
 #### 🐧 Linux — Intel & AMD 64-bit (`x86_64`)
 | Format / Distro | Package File | Description |
@@ -180,33 +188,33 @@ Pre-built standalone binaries and distribution packages for the latest AMR relea
 #### Linux (AppImage)
 
 ```bash
-chmod +x AMR-1.1.0-x86_64.AppImage
+chmod +x AMR-1.1.1-x86_64.AppImage
 
 # Launch GUI:
-./AMR-1.1.0-x86_64.AppImage
+./AMR-1.1.1-x86_64.AppImage
 
 # Launch in headless daemon mode:
-./AMR-1.1.0-x86_64.AppImage --headless --port 8045
+./AMR-1.1.1-x86_64.AppImage --headless --port 8045
 
 # Start minimized to system tray:
-./AMR-1.1.0-x86_64.AppImage --start-minimized
+./AMR-1.1.1-x86_64.AppImage --start-minimized
 ```
 
 #### Linux (Debian / Ubuntu)
 
 ```bash
-sudo dpkg -i AMR_1.1.0_amd64.deb
+sudo dpkg -i AMR_1.1.1_amd64.deb
 ```
 
 #### Linux (Fedora / RHEL)
 
 ```bash
-sudo rpm -i AMR-1.1.0-1.x86_64.rpm
+sudo rpm -i AMR-1.1.1-1.x86_64.rpm
 ```
 
 #### Windows
 
-Download `AMR-1.1.0-x86_64.exe` and execute it. AMR runs as a native Windows desktop GUI application (without command prompt), integrates with the system tray, and supports one-click Google OAuth via native ShellExecute.
+Download `AMR-1.1.1-x86_64.exe` and execute it. AMR runs as a native Windows desktop GUI application (without command prompt), integrates with the system tray, and supports one-click Google OAuth via native ShellExecute.
 
 ---
 
