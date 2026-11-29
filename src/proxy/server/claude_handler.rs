@@ -642,6 +642,13 @@ platform_str,
                     {
                         *cached_tok = cct;
                     }
+                    if let Some(tt) = usage.get("thoughtsTokenCount").and_then(|v| v.as_u64()) {
+                        if tt > 0 {
+                            *out_tok = (*out_tok).max(1);
+                            // recorded below after record_detailed_request_full
+                            let _ = tt;
+                        }
+                    }
                 }
                 if let Some(candidates) = actual.get("candidates").and_then(|c| c.as_array()) {
                     for cand in candidates {
@@ -724,7 +731,7 @@ platform_str,
             }
 
             let mut content_blocks = Vec::new();
-            if let Some(th) = thinking_text {
+            if let Some(ref th) = thinking_text {
                 content_blocks.push(serde_json::json!({
                     "type": "thinking",
                     "thinking": th,
@@ -775,6 +782,11 @@ platform_str,
                 &resp_body_str,
                 None,
             );
+            if let Some(ref th) = thinking_text {
+                if !th.is_empty() && state.stats.recent_logs.read().front().is_some_and(|l| l.thinking_tokens == 0) {
+                    state.stats.record_thinking_tokens((th.chars().count() as u64).div_ceil(4));
+                }
+            }
 
             let mut response = Json(claude_resp).into_response();
             if let Ok(v) = "2023-06-01".parse() {

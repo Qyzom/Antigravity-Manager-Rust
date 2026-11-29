@@ -43,11 +43,12 @@ pub fn build_gemini_models_list(
     let list: Vec<Value> = models
         .iter()
         .filter(|m| {
-            if !m.is_enabled || m.availability_status == "disabled" {
+            if !m.is_enabled {
                 return false;
             }
             if hide_unavailable
-                && (m.availability_status == "exhausted"
+                && (m.availability_status == "disabled"
+                    || m.availability_status == "exhausted"
                     || (m.quota_percent <= 0 && m.available_accounts_count == 0))
             {
                 return false;

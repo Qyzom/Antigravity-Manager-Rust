@@ -136,7 +136,7 @@ mod tests {
 
         cfg.accounts = vec![a1, a2];
         let (time, who) = cfg.nearest_reset_details(true, false);
-        assert_eq!(time, "in 1h 15m");
+        assert_eq!(time, "1h 15m");
         assert_eq!(who, "sooner@example.com");
     }
 
@@ -594,7 +594,7 @@ mod tests {
 
         cfg.accounts = vec![inactive, active];
         let (time, who) = cfg.nearest_reset_details(true, false);
-        assert_eq!(time, "in 3h 10m");
+        assert_eq!(time, "3h 10m");
         assert_eq!(who, "active@example.com");
     }
 
@@ -766,5 +766,51 @@ mod tests {
         let lb = LoadBalancer::new();
         let picked = lb.select_account(&cfg, "claude-sonnet-4-6", None).unwrap();
         assert_eq!(picked.id, "good", "ERROR account must never be selected when healthy account exists");
+    }
+
+    #[test]
+    fn test_reset_str_no_prefix_quota_consistency_and_traffic_share() {
+        use amr::config::ModelCatalogItem;
+
+        assert_eq!(AppConfig::localize_reset_str("in 4h 24m", false, false), "4h 24m");
+        assert_eq!(AppConfig::localize_reset_str("in 4h 24m", true, false), "4ч 24м");
+        assert_eq!(AppConfig::localize_reset_str("in 4h 24m", false, true), "4小时 24分");
+        assert_eq!(AppConfig::localize_reset_str("через 6d 18h", false, false), "6d 18h");
+
+        let mut cfg = AppConfig::default();
+        assert!(!cfg.hide_unavailable_models);
+
+        let mut acc = UpstreamAccount::default();
+        acc.id = "a1".into();
+        acc.is_active = true;
+        acc.claude_percent = 0;
+        acc.gemini_percent = 12;
+        cfg.accounts.push(acc);
+
+        assert_eq!(cfg.aggregate_claude_percent(), 0);
+        assert_eq!(cfg.aggregate_claude_percent_f64(), 0.0);
+        assert_eq!(cfg.aggregate_gemini_percent(), 12);
+        assert_eq!(cfg.aggregate_gemini_percent_f64(), 12.0);
+
+        cfg.models.push(ModelCatalogItem {
+            id: "claude-sonnet-4-6".into(),
+            display_name: "Claude Sonnet 4.6".into(),
+            provider: "anthropic".into(),
+            tier: "PRO".into(),
+            is_enabled: true,
+            supports_thinking: true,
+            availability_status: "exhausted".into(),
+            quota_percent: 0,
+            notice: String::new(),
+            available_accounts_count: 0,
+            max_tokens: 200_000,
+            max_output_tokens: 64_000,
+        });
+        assert!(cfg.is_model_enabled("claude-sonnet-4-6"));
+        assert_eq!(cfg.get_broadcast_models().len(), 1);
+
+        cfg.hide_unavailable_models = true;
+        assert!(!cfg.is_model_enabled("claude-sonnet-4-6"));
+        assert_eq!(cfg.get_broadcast_models().len(), 0);
     }
 }

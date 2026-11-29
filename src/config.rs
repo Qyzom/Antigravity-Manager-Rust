@@ -719,11 +719,12 @@ impl AppConfig {
                 || m.id.eq_ignore_ascii_case(base)
                 || m.id.eq_ignore_ascii_case(clean_base)
         }) {
-            if !m.is_enabled || m.availability_status == "disabled" {
+            if !m.is_enabled {
                 return false;
             }
             if self.hide_unavailable_models
-                && (m.availability_status == "exhausted"
+                && (m.availability_status == "disabled"
+                    || m.availability_status == "exhausted"
                     || (m.quota_percent <= 0 && m.available_accounts_count == 0))
             {
                 return false;
@@ -1130,18 +1131,18 @@ impl AppConfig {
             .trim_start_matches("через ")
             .trim_start_matches("约 ")
             .trim();
+        if clean.is_empty() || clean == "—" || clean == "-" {
+            return "—".to_string();
+        }
         if is_ru {
-            format!(
-                "через {}",
-                clean.replace('d', "д").replace('h', "ч").replace('m', "м")
-            )
+            clean.replace('d', "д").replace('h', "ч").replace('m', "м")
         } else if is_zh {
             clean
                 .replace('d', "天")
                 .replace('h', "小时")
                 .replace('m', "分")
         } else {
-            format!("in {}", clean)
+            clean.to_string()
         }
     }
 
@@ -1197,7 +1198,7 @@ impl AppConfig {
         if active.is_empty() {
             return 0.0;
         }
-        let sum: f64 = active.iter().map(|a| Self::exact_account_claude_pct(a)).sum();
+        let sum: f64 = active.iter().map(|a| a.claude_percent as f64).sum();
         sum / active.len() as f64
     }
 
@@ -1206,7 +1207,7 @@ impl AppConfig {
         if active.is_empty() {
             return 0.0;
         }
-        let sum: f64 = active.iter().map(|a| Self::exact_account_gemini_pct(a)).sum();
+        let sum: f64 = active.iter().map(|a| a.gemini_percent as f64).sum();
         sum / active.len() as f64
     }
 
@@ -1422,11 +1423,12 @@ impl AppConfig {
         let mut seen_ids = std::collections::HashSet::new();
 
         for m in &self.models {
-            if !m.is_enabled || m.availability_status == "disabled" {
+            if !m.is_enabled {
                 continue;
             }
             if self.hide_unavailable_models
-                && (m.availability_status == "exhausted"
+                && (m.availability_status == "disabled"
+                    || m.availability_status == "exhausted"
                     || (m.quota_percent <= 0 && m.available_accounts_count == 0))
             {
                 continue;

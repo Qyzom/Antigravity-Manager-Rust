@@ -66,6 +66,10 @@ pub struct PersistentStats {
     #[serde(default)]
     pub cached_tokens: u64,
     pub thinking_tokens: u64,
+    #[serde(default)]
+    pub claude_requests: u64,
+    #[serde(default)]
+    pub gemini_requests: u64,
     pub total_latency_ms: u64,
     pub max_latency_ms: u64,
 }
@@ -91,6 +95,8 @@ pub struct ProxyStats {
     pub completion_tokens: AtomicU64,
     pub cached_tokens: AtomicU64,
     pub thinking_tokens: AtomicU64,
+    pub claude_requests: AtomicU64,
+    pub gemini_requests: AtomicU64,
     pub total_latency_ms: AtomicU64,
     pub max_latency_ms: AtomicU64,
     pub mcp_total_calls: AtomicU64,
@@ -120,6 +126,8 @@ impl ProxyStats {
             completion_tokens: AtomicU64::new(0),
             cached_tokens: AtomicU64::new(0),
             thinking_tokens: AtomicU64::new(0),
+            claude_requests: AtomicU64::new(0),
+            gemini_requests: AtomicU64::new(0),
             total_latency_ms: AtomicU64::new(0),
             max_latency_ms: AtomicU64::new(0),
             mcp_total_calls: AtomicU64::new(0),
@@ -158,6 +166,12 @@ impl ProxyStats {
             stats
                 .thinking_tokens
                 .store(loaded.thinking_tokens, Ordering::Relaxed);
+            stats
+                .claude_requests
+                .store(loaded.claude_requests, Ordering::Relaxed);
+            stats
+                .gemini_requests
+                .store(loaded.gemini_requests, Ordering::Relaxed);
             stats
                 .total_latency_ms
                 .store(loaded.total_latency_ms, Ordering::Relaxed);
@@ -207,6 +221,8 @@ impl ProxyStats {
             completion_tokens: self.completion_tokens.load(Ordering::Relaxed),
             cached_tokens: self.cached_tokens.load(Ordering::Relaxed),
             thinking_tokens: self.thinking_tokens.load(Ordering::Relaxed),
+            claude_requests: self.claude_requests.load(Ordering::Relaxed),
+            gemini_requests: self.gemini_requests.load(Ordering::Relaxed),
             total_latency_ms: self.total_latency_ms.load(Ordering::Relaxed),
             max_latency_ms: self.max_latency_ms.load(Ordering::Relaxed),
         };
@@ -239,6 +255,8 @@ impl ProxyStats {
         self.completion_tokens.store(0, Ordering::Relaxed);
         self.cached_tokens.store(0, Ordering::Relaxed);
         self.thinking_tokens.store(0, Ordering::Relaxed);
+        self.claude_requests.store(0, Ordering::Relaxed);
+        self.gemini_requests.store(0, Ordering::Relaxed);
         self.total_latency_ms.store(0, Ordering::Relaxed);
         self.max_latency_ms.store(0, Ordering::Relaxed);
         self.save_persistent_stats();
@@ -389,6 +407,12 @@ impl ProxyStats {
             .fetch_add(cached_tokens, Ordering::Relaxed);
         self.thinking_tokens
             .fetch_add(thinking_est, Ordering::Relaxed);
+        let lower_model = model.to_lowercase();
+        if lower_model.contains("claude") {
+            self.claude_requests.fetch_add(1, Ordering::Relaxed);
+        } else if lower_model.contains("gemini") {
+            self.gemini_requests.fetch_add(1, Ordering::Relaxed);
+        }
 
         self.total_latency_ms
             .fetch_add(latency_ms, Ordering::Relaxed);
@@ -529,15 +553,17 @@ impl ProxyStats {
                 self.get_detailed_stats();
             let (p50, p95, p99) = self.get_latency_percentiles();
             let (claude_pct, gemini_pct) = {
-                let logs = self.recent_logs.read();
-                let mut cl = 0u64;
-                let mut gm = 0u64;
-                for l in logs.iter() {
-                    let m = l.model.to_lowercase();
-                    if m.contains("claude") {
-                        cl += 1;
-                    } else if m.contains("gemini") {
-                        gm += 1;
+                let mut cl = self.claude_requests.load(Ordering::Relaxed);
+                let mut gm = self.gemini_requests.load(Ordering::Relaxed);
+                if cl + gm == 0 {
+                    let logs = self.recent_logs.read();
+                    for l in logs.iter() {
+                        let m = l.model.to_lowercase();
+                        if m.contains("claude") {
+                            cl += 1;
+                        } else if m.contains("gemini") {
+                            gm += 1;
+                        }
                     }
                 }
                 if cl + gm > 0 {
