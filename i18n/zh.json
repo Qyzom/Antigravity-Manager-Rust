@@ -330,5 +330,18 @@
     "btn_reasoning_off": "关闭 (0)",
     "btn_reasoning_low": "Low",
     "btn_reasoning_medium": "Medium",
-    "btn_reasoning_high": "High"
+    "btn_reasoning_high": "High",
+    "lbl_show_connectors_desc": "在侧边栏导航中显示 IDE 与 CLI 连接器选项卡",
+    "dash_nearest_reset_title": "最近配额重置与账号池",
+    "dash_nearest_claude": "Claude / GPT 最近重置",
+    "dash_nearest_gemini": "Gemini 最近重置",
+    "dash_pool_status": "账号池状态",
+    "lbl_dash_show_metrics": "显示仪表盘顶部指标",
+    "lbl_dash_show_metrics_desc": "在仪表盘显示请求数、内存占用与代理引擎状态卡片",
+    "lbl_dash_show_claude": "显示 Claude 与 GPT 配额卡片",
+    "lbl_dash_show_claude_desc": "在仪表盘显示 Claude 与 GPT 全局配额进度",
+    "lbl_dash_show_gemini": "显示 Gemini 配额卡片",
+    "lbl_dash_show_gemini_desc": "在仪表盘显示 Gemini 全局配额进度",
+    "lbl_dash_show_reset": "显示最近重置与账号池卡片",
+    "lbl_dash_show_reset_desc": "在仪表盘显示最早配额重置时间与账号池状态"
 }

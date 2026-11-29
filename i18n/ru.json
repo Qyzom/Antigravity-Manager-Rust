@@ -330,5 +330,18 @@
     "btn_reasoning_off": "Выкл (0)",
     "btn_reasoning_low": "Low",
     "btn_reasoning_medium": "Medium",
-    "btn_reasoning_high": "High"
+    "btn_reasoning_high": "High",
+    "lbl_show_connectors_desc": "Отображать вкладку коннекторов IDE и CLI в боковом меню",
+    "dash_nearest_reset_title": "Ближайший сброс квот и пул аккаунтов",
+    "dash_nearest_claude": "Ближайший сброс Claude / GPT",
+    "dash_nearest_gemini": "Ближайший сброс Gemini",
+    "dash_pool_status": "Пул аккаунтов",
+    "lbl_dash_show_metrics": "Показывать верхние метрики Dashboard",
+    "lbl_dash_show_metrics_desc": "Отображать карточки запросов, памяти и прокси на главной",
+    "lbl_dash_show_claude": "Показывать карточку квот Claude и GPT",
+    "lbl_dash_show_claude_desc": "Отображать прогресс квот Claude и GPT на главной странице",
+    "lbl_dash_show_gemini": "Показывать карточку квот Gemini",
+    "lbl_dash_show_gemini_desc": "Отображать прогресс квот Gemini на главной странице",
+    "lbl_dash_show_reset": "Показывать ближайший сброс и пул",
+    "lbl_dash_show_reset_desc": "Отображать таймеры ближайшего сброса квот и статус пула на главной"
 }

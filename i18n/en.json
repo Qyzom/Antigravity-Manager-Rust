@@ -330,5 +330,18 @@
     "btn_reasoning_off": "Off (0)",
     "btn_reasoning_low": "Low",
     "btn_reasoning_medium": "Medium",
-    "btn_reasoning_high": "High"
+    "btn_reasoning_high": "High",
+    "lbl_show_connectors_desc": "Display IDE & CLI connectors tab in sidebar navigation",
+    "dash_nearest_reset_title": "Nearest Quota Reset & Account Pool",
+    "dash_nearest_claude": "Claude / GPT Nearest Reset",
+    "dash_nearest_gemini": "Gemini Nearest Reset",
+    "dash_pool_status": "Account Pool",
+    "lbl_dash_show_metrics": "Show Dashboard Top Metrics",
+    "lbl_dash_show_metrics_desc": "Display Requests, App RAM, and Proxy Engine cards on Dashboard",
+    "lbl_dash_show_claude": "Show Claude & GPT Quota Card",
+    "lbl_dash_show_claude_desc": "Display global Claude & GPT quota progress on Dashboard",
+    "lbl_dash_show_gemini": "Show Gemini Quota Card",
+    "lbl_dash_show_gemini_desc": "Display global Gemini quota progress on Dashboard",
+    "lbl_dash_show_reset": "Show Nearest Reset & Pool Card",
+    "lbl_dash_show_reset_desc": "Display earliest quota reset timers and pool status on Dashboard"
 }
