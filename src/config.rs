@@ -262,15 +262,15 @@ impl Default for UpstreamAccount {
             tier: "Pro".to_string(),
             quota_used: 0,
             quota_limit: 100_000,
-            quota_reset: "in 4h 00m".to_string(),
+            quota_reset: "4h 00m".to_string(),
             claude_percent: 100,
-            claude_reset: "in 4h 00m".to_string(),
+            claude_reset: "4h 00m".to_string(),
             claude_weekly_percent: 100,
-            claude_weekly_reset: "in 7d 00h".to_string(),
+            claude_weekly_reset: "7d 00h".to_string(),
             gemini_percent: 100,
-            gemini_reset: "in 4h 00m".to_string(),
+            gemini_reset: "4h 00m".to_string(),
             gemini_weekly_percent: 100,
-            gemini_weekly_reset: "in 7d 00h".to_string(),
+            gemini_weekly_reset: "7d 00h".to_string(),
             status: "ACTIVE".to_string(),
             is_active: true,
             error_message: None,
@@ -285,7 +285,7 @@ impl Default for UpstreamAccount {
 }
 
 fn default_weekly_reset() -> String {
-    "in 7d 00h".to_string()
+    "7d 00h".to_string()
 }
 
 fn default_pct_100() -> i32 {
@@ -301,7 +301,7 @@ fn default_quota_limit() -> u64 {
 }
 
 fn default_quota_reset() -> String {
-    "in 4h 00m".to_string()
+    "4h 00m".to_string()
 }
 
 fn default_status() -> String {

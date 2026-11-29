@@ -637,7 +637,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_global_gemini_weekly_label(cfg.format_gemini_weekly_quota().into());
         main_window.set_global_gemini_weekly_reset(cfg.nearest_gemini_weekly_reset().into());
         main_window.set_dash_pool_summary(
-            format!("{} active | {} exhausted | {} off", pool_act, pool_exh, pool_dis).into(),
+            format!("{} active | {} disabled", pool_act + pool_exh, pool_dis).into(),
         );
         main_window
             .set_healthy_accounts_count(cfg.accounts.iter().filter(|a| a.is_active).count() as i32);
@@ -2621,7 +2621,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     w.set_global_gemini_weekly_label(cfg.format_gemini_weekly_quota().into());
                     w.set_global_gemini_weekly_reset(cfg.nearest_gemini_weekly_reset().into());
                     w.set_dash_pool_summary(
-                        format!("{} active | {} exhausted | {} off", pool_act, pool_exh, pool_dis).into(),
+                        format!("{} active | {} disabled", pool_act + pool_exh, pool_dis).into(),
                     );
                     w.set_healthy_accounts_count(
                         cfg.accounts.iter().filter(|a| a.is_active).count() as i32,
