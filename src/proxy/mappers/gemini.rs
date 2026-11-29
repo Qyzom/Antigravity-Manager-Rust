@@ -15,19 +15,24 @@ pub fn build_antigravity_from_gemini(
 
     let upstream_model = crate::proxy::antigravity::normalize_antigravity_upstream_model(target_model);
     let pid = project_id.filter(|p| !p.trim().is_empty()).unwrap_or("aicode-consumers");
-    let ts = chrono::Utc::now().timestamp_millis();
-    let conv = &uuid::Uuid::new_v4().simple().to_string()[..16];
-    let traj = &uuid::Uuid::new_v4().simple().to_string()[..8];
-    let request_id = format!("agent/{}/{}/{}/1", conv, ts, traj);
+    let turn = req_obj
+        .get("contents")
+        .and_then(|c| c.as_array())
+        .map(|arr| arr.iter().filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")).count() as u32)
+        .unwrap_or(1)
+        .max(1);
+    let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, turn);
 
-    json!({
+    let mut payload = json!({
         "project": pid,
         "requestId": request_id,
         "request": req_obj,
         "model": upstream_model,
         "userAgent": "antigravity",
         "requestType": "agent",
-    })
+    });
+    crate::proxy::antigravity::align_official_envelope(&mut payload);
+    payload
 }
 
 /// Convert Gemini models list from AMR internal models

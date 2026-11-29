@@ -77,15 +77,15 @@ pub fn get_tool_name_for_call_id(call_id: &str) -> Option<String> {
     cache.call_id_to_name.get(call_id).cloned()
 }
 
-pub const OFFICIAL_HUB_VERSION: &str = "2.29.1";
-pub const OFFICIAL_HUB_CL: &str = "1015941558";
+pub const OFFICIAL_HUB_VERSION: &str = "2.32.1";
+pub const OFFICIAL_HUB_CL: &str = "1021296516";
 
 pub fn get_official_hub_user_agent_with_meta(
     platform: Option<&str>,
     ide_version: Option<&str>,
     arch_override: Option<&str>,
 ) -> String {
-    let os_type = match platform {
+    let os_type = match platform.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
         Some(p) => match p.to_uppercase().as_str() {
             "WINDOWS" => "windows",
             "MACOS" | "DARWIN" => "darwin",
@@ -98,22 +98,24 @@ pub fn get_official_hub_user_agent_with_meta(
             other => other,
         },
     };
-    let arch = match arch_override {
+    let arch = match arch_override.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
         Some(a) => match a.to_lowercase().as_str() {
             "arm64" | "aarch64" => "arm64",
-            "x86_64" | "amd64" => "x86_64",
+            "x86_64" | "amd64" | "x64" => "amd64",
             _ => match std::env::consts::ARCH {
                 "aarch64" => "arm64",
-                _ => "x86_64",
+                _ => "amd64",
             },
         },
         None => match std::env::consts::ARCH {
             "aarch64" => "arm64",
-            _ => "x86_64",
+            _ => "amd64",
         },
     };
     let env_ver = std::env::var("AMR_HUB_VERSION").ok().filter(|s| !s.trim().is_empty());
     let ver = ide_version
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .or(env_ver.as_deref())
         .unwrap_or(OFFICIAL_HUB_VERSION);
     let env_cl = std::env::var("AMR_HUB_CL").ok().filter(|s| !s.trim().is_empty());
@@ -121,6 +123,7 @@ pub fn get_official_hub_user_agent_with_meta(
         "2.23.1" => "998881661",
         "2.28.1" => "1000353293",
         "2.29.1" => "1015941558",
+        "2.32.1" => "1021296516",
         "2.33.0" => "1023160026",
         "1.107.0" => "987654321",
         _ => OFFICIAL_HUB_CL,
@@ -134,6 +137,16 @@ pub fn get_official_hub_user_agent_with_meta(
 
 pub fn get_official_hub_user_agent() -> String {
     get_official_hub_user_agent_with_meta(None, None, None)
+}
+
+/// Ensures any custom egress User-Agent retains the required `antigravity` client identity
+/// so Google Cloud Code Pa does not reject it with HTTP 403.
+pub fn sanitize_egress_user_agent(custom_ua: &str) -> String {
+    let trimmed = custom_ua.trim();
+    if trimmed.is_empty() || !trimmed.to_ascii_lowercase().contains("antigravity") {
+        return get_official_hub_user_agent();
+    }
+    trimmed.to_string()
 }
 
 pub fn get_google_client_id() -> String {
@@ -173,6 +186,180 @@ pub const GENERATE_ENDPOINTS: [&str; 2] = [
     "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent",
     "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:generateContent",
 ];
+
+/// Generates an official Antigravity `requestId` in the format:
+/// `{prefix}/{conv_uuid_v4}/{timestamp_ms}/{trajectory_uuid_v4}/{turn}`
+pub fn build_official_request_id(
+    prefix: &str,
+    conv_id: Option<&str>,
+    trajectory_id: Option<&str>,
+    turn: u32,
+) -> (String, String) {
+    let ts = chrono::Utc::now().timestamp_millis();
+    let conv = conv_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let traj = trajectory_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let turn_num = turn.max(1);
+    (format!("{}/{}/{}/{}/{}", prefix, conv, ts, traj, turn_num), traj)
+}
+
+fn resolve_official_model_enum(model: &str) -> &'static str {
+    let lower = model.to_ascii_lowercase();
+    if lower.contains("claude-sonnet-4-6") || lower.contains("claude-sonnet-4.6") {
+        "MODEL_PLACEHOLDER_M35"
+    } else if lower.contains("claude-opus-4-6") || lower.contains("claude-opus-4.6") {
+        "MODEL_PLACEHOLDER_M26"
+    } else if lower.contains("claude-sonnet-4-5") {
+        "MODEL_CLAUDE_4_5_SONNET"
+    } else if lower.contains("claude-opus-4-5") {
+        "MODEL_PLACEHOLDER_M12"
+    } else if lower.contains("gemini-3.8-flash") || lower.contains("gemini-3-flash") {
+        "MODEL_PLACEHOLDER_M47"
+    } else if lower.contains("gemini-3.1-pro") || lower.contains("gemini-3-pro") {
+        "MODEL_PLACEHOLDER_M37"
+    } else if lower.contains("gemini-2.5-flash") {
+        "MODEL_PLACEHOLDER_M18"
+    } else if lower.contains("gemini-2.5-pro") {
+        "MODEL_PLACEHOLDER_M7"
+    } else {
+        "MODEL_PLACEHOLDER_M35"
+    }
+}
+
+/// Aligns an outgoing Antigravity envelope to match the exact key ordering, `labels`,
+/// and `generationConfig` of the official Antigravity client (requires `serde_json/preserve_order`).
+pub fn align_official_envelope(payload: &mut Value) {
+    let Some(root_obj) = payload.as_object_mut() else {
+        return;
+    };
+
+    let model = root_obj
+        .get("model")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let request_id_str = root_obj
+        .get("requestId")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    // Extract trajectory_id and 0-based turn from `{prefix}/{conv}/{ts}/{traj}/{turn}`
+    let parts: Vec<&str> = request_id_str.split('/').collect();
+    let (traj_id, turn_zero_based) = if parts.len() >= 5 {
+        let t = parts[3].to_string();
+        let turn_1_based = parts[4].parse::<u64>().unwrap_or(1).max(1);
+        (t, turn_1_based - 1)
+    } else {
+        (uuid::Uuid::new_v4().to_string(), 0)
+    };
+
+    let is_claude = model.to_ascii_lowercase().contains("claude");
+    let model_enum = resolve_official_model_enum(&model);
+
+    // 1. Align inner `request` object
+    if let Some(req_val) = root_obj.get_mut("request") {
+        if let Some(req_obj) = req_val.as_object_mut() {
+            // Remove empty/null toolConfig if present
+            if req_obj
+                .get("toolConfig")
+                .map(|v| v.is_null() || v.as_object().map(|o| o.is_empty()).unwrap_or(false))
+                .unwrap_or(false)
+            {
+                req_obj.shift_remove("toolConfig");
+            }
+
+            // Ensure Claude generationConfig has maxOutputTokens = 64000 when unspecified or default 65536
+            if is_claude {
+                let gc = req_obj
+                    .entry("generationConfig")
+                    .or_insert_with(|| serde_json::json!({}));
+                if let Some(gc_obj) = gc.as_object_mut() {
+                    let cur = gc_obj.get("maxOutputTokens").and_then(|v| v.as_u64());
+                    if cur.is_none() || cur == Some(65536) {
+                        gc_obj.insert("maxOutputTokens".to_string(), serde_json::json!(64000));
+                    }
+                }
+            }
+
+            // Build official labels
+            let mut labels_map = serde_json::Map::new();
+            labels_map.insert("model_enum".to_string(), serde_json::json!(model_enum));
+            if is_claude {
+                labels_map.insert("used_claude".to_string(), serde_json::json!("true"));
+                labels_map.insert(
+                    "used_claude_conservative".to_string(),
+                    serde_json::json!("true"),
+                );
+                labels_map.insert(
+                    "used_non_gemini_model".to_string(),
+                    serde_json::json!("true"),
+                );
+            }
+            labels_map.insert("trajectory_id".to_string(), serde_json::json!(traj_id));
+            labels_map.insert(
+                "request_id".to_string(),
+                serde_json::json!(format!("{}-{}", traj_id, turn_zero_based)),
+            );
+            req_obj.insert("labels".to_string(), Value::Object(labels_map));
+
+            // Reorder inner request keys:
+            // contents -> systemInstruction -> tools -> toolConfig -> labels -> generationConfig -> (rest)
+            let preferred_inner = [
+                "contents",
+                "systemInstruction",
+                "tools",
+                "toolConfig",
+                "labels",
+                "generationConfig",
+            ];
+            let mut ordered_inner = serde_json::Map::new();
+            for k in preferred_inner {
+                if let Some(v) = req_obj.shift_remove(k) {
+                    ordered_inner.insert(k.to_string(), v);
+                }
+            }
+            let remaining_keys: Vec<String> = req_obj.keys().cloned().collect();
+            for k in remaining_keys {
+                if let Some(v) = req_obj.shift_remove(&k) {
+                    ordered_inner.insert(k, v);
+                }
+            }
+            *req_obj = ordered_inner;
+        }
+    }
+
+    // 2. Reorder top-level envelope keys:
+    // project -> requestId -> request -> model -> userAgent -> requestType -> (rest)
+    let preferred_top = [
+        "project",
+        "requestId",
+        "request",
+        "model",
+        "userAgent",
+        "requestType",
+    ];
+    let mut ordered_top = serde_json::Map::new();
+    for k in preferred_top {
+        if let Some(v) = root_obj.shift_remove(k) {
+            ordered_top.insert(k.to_string(), v);
+        }
+    }
+    let remaining_top: Vec<String> = root_obj.keys().cloned().collect();
+    for k in remaining_top {
+        if let Some(v) = root_obj.shift_remove(&k) {
+            ordered_top.insert(k, v);
+        }
+    }
+    *root_obj = ordered_top;
+}
 
 pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     let lower = requested.trim().to_lowercase();
@@ -1047,7 +1234,11 @@ pub async fn fetch_account_models_and_quota_with_ua(
                         });
                     }
 
-                    account_models.sort_by(|a, b| a.sort_order.cmp(&b.sort_order).then(a.id.cmp(&b.id)));
+                    account_models.sort_by(|a, b| {
+                        a.sort_order.cmp(&b.sort_order).then_with(|| {
+                            crate::config::AppConfig::compare_model_ids_by_effort(&a.id, &b.id)
+                        })
+                    });
 
                     if !account_models.is_empty() {
                         let mut quota_summary = quota_summary;
@@ -1152,17 +1343,11 @@ pub fn build_web_search_payload(
         _ => query.trim().to_string(),
     };
     let pid = project_id.unwrap_or("aicode-consumers");
-    let ts = chrono::Utc::now().timestamp_millis();
-    let conv = &uuid::Uuid::new_v4().simple().to_string()[..16];
-    let traj = &uuid::Uuid::new_v4().simple().to_string()[..8];
-    let request_id = format!("search/{}/{}/{}/1", conv, ts, traj);
+    let (request_id, _) = build_official_request_id("search", None, None, 1);
 
-    serde_json::json!({
+    let mut payload = serde_json::json!({
         "project": pid,
         "requestId": request_id,
-        "model": upstream_model,
-        "userAgent": "antigravity",
-        "requestType": "web_search",
         "request": {
             "contents": [{
                 "role": "user",
@@ -1176,8 +1361,13 @@ pub fn build_web_search_payload(
             "generationConfig": {
                 "temperature": 0.2
             }
-        }
-    })
+        },
+        "model": upstream_model,
+        "userAgent": "antigravity",
+        "requestType": "web_search",
+    });
+    align_official_envelope(&mut payload);
+    payload
 }
 
 pub fn extract_grounding_info(actual: &Value) -> (Vec<String>, Vec<Value>, String) {
@@ -1774,11 +1964,14 @@ pub fn build_antigravity_payload_with_meta(
     }
 
     let pid = project_id.unwrap_or("aicode-consumers");
-    let ts = chrono::Utc::now().timestamp_millis();
-    let conv = &uuid::Uuid::new_v4().simple().to_string()[..16];
-    let traj = &uuid::Uuid::new_v4().simple().to_string()[..8];
     let prefix = if is_web_search_model { "search" } else { "agent" };
-    let request_id = format!("{}/{}/{}/{}/1", prefix, conv, ts, traj);
+    let turn = inner_request
+        .get("contents")
+        .and_then(|c| c.as_array())
+        .map(|arr| arr.iter().filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")).count() as u32)
+        .unwrap_or(1)
+        .max(1);
+    let (request_id, _) = build_official_request_id(prefix, None, None, turn);
     let request_type = if is_image_request {
         "image_gen"
     } else if is_web_search_model {
@@ -1787,14 +1980,16 @@ pub fn build_antigravity_payload_with_meta(
         "agent"
     };
 
-    serde_json::json!({
+    let mut payload = serde_json::json!({
         "project": pid,
         "requestId": request_id,
         "request": inner_request,
         "model": upstream_model,
         "userAgent": "antigravity",
         "requestType": request_type,
-    })
+    });
+    align_official_envelope(&mut payload);
+    payload
 }
 
 /// Folds `request.systemInstruction` into `request.contents` as a leading user turn
@@ -2213,11 +2408,14 @@ pub fn build_antigravity_payload_from_claude_with_meta(
     }
 
     let pid = project_id.unwrap_or("aicode-consumers");
-    let ts = chrono::Utc::now().timestamp_millis();
-    let conv = &uuid::Uuid::new_v4().simple().to_string()[..16];
-    let traj = &uuid::Uuid::new_v4().simple().to_string()[..8];
     let prefix = if is_web_search_model { "search" } else { "agent" };
-    let request_id = format!("{}/{}/{}/{}/1", prefix, conv, ts, traj);
+    let turn = inner_request
+        .get("contents")
+        .and_then(|c| c.as_array())
+        .map(|arr| arr.iter().filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")).count() as u32)
+        .unwrap_or(1)
+        .max(1);
+    let (request_id, _) = build_official_request_id(prefix, None, None, turn);
     let request_type = if is_image_request {
         "image_gen"
     } else if is_web_search_model {
@@ -2226,14 +2424,16 @@ pub fn build_antigravity_payload_from_claude_with_meta(
         "agent"
     };
 
-    serde_json::json!({
+    let mut payload = serde_json::json!({
         "project": pid,
         "requestId": request_id,
         "request": inner_request,
         "model": upstream_model,
         "userAgent": "antigravity",
         "requestType": request_type,
-    })
+    });
+    align_official_envelope(&mut payload);
+    payload
 }
 
 pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value {
