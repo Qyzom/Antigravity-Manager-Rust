@@ -801,6 +801,7 @@ async fn execute_claude_request(
             req_headers.insert("x-api-key", v);
         }
         apply_fingerprint(&mut req_headers, &account.fingerprint);
+        super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
 
         let upstream_url = format!("{}/v1/messages", account.base_url.trim_end_matches('/'));
         let client = state.get_client_for_account(account);
