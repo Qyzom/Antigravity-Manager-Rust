@@ -343,5 +343,7 @@
     "lbl_dash_show_gemini": "显示 Gemini 配额卡片",
     "lbl_dash_show_gemini_desc": "在仪表盘显示 Gemini 全局配额进度",
     "lbl_dash_show_reset": "显示最近重置与账号池卡片",
-    "lbl_dash_show_reset_desc": "在仪表盘显示最早配额重置时间与账号池状态"
+    "lbl_dash_show_reset_desc": "在仪表盘显示最早配额重置时间与账号池状态",
+    "lbl_quota_show_hundredths": "显示百分比小数",
+    "lbl_quota_show_hundredths_desc": "以两位小数显示配额百分比（例如 85.42%）"
 }

@@ -308,8 +308,8 @@ fn default_status() -> String {
     "ACTIVE".to_string()
 }
 
-fn default_quota_display_mode() -> String {
-    "percent".to_string()
+fn default_config_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 
 fn default_language() -> String {
@@ -344,8 +344,12 @@ pub struct AppConfig {
     pub autostart: bool,
     pub portable_mode: bool,
     pub expose_reasoning_variants: bool, // Exposes (low), (medium), (high) model clones
-    #[serde(default = "default_quota_display_mode")]
-    pub quota_display_mode: String, // "percent" or "fraction"
+    #[serde(default)]
+    pub config_version: String,
+    #[serde(default)]
+    pub quota_show_hundredths: bool,
+    #[serde(default, rename = "quota_display_mode", skip_serializing)]
+    pub legacy_quota_display_mode: Option<String>,
     #[serde(default = "default_quota_view_mode")]
     pub quota_view_mode: String, // "both", "5hour", "weekly"
     #[serde(default)]
@@ -539,7 +543,9 @@ impl Default for AppConfig {
             autostart: false,
             portable_mode: false,
             expose_reasoning_variants: true,
-            quota_display_mode: "percent".to_string(),
+            config_version: default_config_version(),
+            quota_show_hundredths: false,
+            legacy_quota_display_mode: None,
             quota_view_mode: "both".to_string(),
             hide_sidebar_brand: false,
             language: "en".to_string(),
@@ -967,11 +973,38 @@ impl AppConfig {
         self.models = rebuilt.into_iter().map(|(_, m)| m).collect();
     }
 
+    /// Adapts older `config.json` files to the current app version schema.
+    /// Returns `true` if any migration was applied and config should be re-saved.
+    pub fn migrate_if_needed(&mut self) -> bool {
+        let current_ver = env!("CARGO_PKG_VERSION");
+        let mut changed = false;
+
+        if let Some(legacy_mode) = self.legacy_quota_display_mode.take() {
+            if legacy_mode.eq_ignore_ascii_case("fraction") {
+                self.quota_show_hundredths = true;
+            }
+            changed = true;
+        }
+
+        if self.config_version.trim() != current_ver {
+            if self.config_version.trim().is_empty()
+                && (self.spoof_ide_version == "2.29.1" || self.spoof_ide_version == "2.23.1")
+            {
+                self.spoof_ide_version = VERSION_ANTIGRAVITY_LATEST.to_string();
+            }
+            self.config_version = current_ver.to_string();
+            changed = true;
+        }
+
+        changed
+    }
+
     pub fn load() -> Self {
         let path = Self::config_path();
         if path.exists() {
             if let Ok(content) = fs::read_to_string(&path) {
                 if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&content) {
+                    let migrated = cfg.migrate_if_needed();
                     cfg.sanitize_models();
 
                     // Auto-recover accounts and ensure timestamp & tier consistency
@@ -1014,6 +1047,10 @@ impl AppConfig {
                                 "DISABLED".to_string()
                             };
                         }
+                    }
+
+                    if migrated {
+                        let _ = cfg.save();
                     }
 
                     return cfg;
@@ -1109,23 +1146,77 @@ impl AppConfig {
         }
     }
 
-    pub fn format_quota_label(&self, pct: i32) -> String {
-        let lang = Language::from_str_code(&self.language);
-        let t = get_translations(lang);
-        if self.quota_display_mode == "fraction" {
-            let frac = (pct as f64) / 100.0;
-            format!("{:.2} {}", frac, t.lbl_remaining)
+    pub fn format_percent_num(&self, pct: f64) -> String {
+        let clamped = pct.clamp(0.0, 100.0);
+        if self.quota_show_hundredths {
+            format!("{:.2}%", clamped)
         } else {
-            format!("{}% {}", pct, t.lbl_available)
+            format!("{}%", clamped.round() as i32)
         }
     }
 
+    pub fn format_quota_label_f64(&self, pct: f64) -> String {
+        let lang = Language::from_str_code(&self.language);
+        let t = get_translations(lang);
+        format!("{} {}", self.format_percent_num(pct), t.lbl_available)
+    }
+
+    pub fn format_quota_label(&self, pct: i32) -> String {
+        self.format_quota_label_f64(pct as f64)
+    }
+
+    pub fn exact_account_claude_pct(acc: &UpstreamAccount) -> f64 {
+        let vals: Vec<f64> = acc
+            .available_models
+            .iter()
+            .filter(|m| !m.disabled && m.provider != "gemini")
+            .map(|m| (m.remaining_fraction * 100.0).clamp(0.0, 100.0))
+            .collect();
+        if !vals.is_empty() {
+            vals.iter().sum::<f64>() / vals.len() as f64
+        } else {
+            acc.claude_percent as f64
+        }
+    }
+
+    pub fn exact_account_gemini_pct(acc: &UpstreamAccount) -> f64 {
+        let vals: Vec<f64> = acc
+            .available_models
+            .iter()
+            .filter(|m| !m.disabled && m.provider == "gemini")
+            .map(|m| (m.remaining_fraction * 100.0).clamp(0.0, 100.0))
+            .collect();
+        if !vals.is_empty() {
+            vals.iter().sum::<f64>() / vals.len() as f64
+        } else {
+            acc.gemini_percent as f64
+        }
+    }
+
+    pub fn aggregate_claude_percent_f64(&self) -> f64 {
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        if active.is_empty() {
+            return 0.0;
+        }
+        let sum: f64 = active.iter().map(|a| Self::exact_account_claude_pct(a)).sum();
+        sum / active.len() as f64
+    }
+
+    pub fn aggregate_gemini_percent_f64(&self) -> f64 {
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        if active.is_empty() {
+            return 0.0;
+        }
+        let sum: f64 = active.iter().map(|a| Self::exact_account_gemini_pct(a)).sum();
+        sum / active.len() as f64
+    }
+
     pub fn format_claude_quota(&self) -> String {
-        self.format_quota_label(self.aggregate_claude_percent())
+        self.format_quota_label_f64(self.aggregate_claude_percent_f64())
     }
 
     pub fn format_gemini_quota(&self) -> String {
-        self.format_quota_label(self.aggregate_gemini_percent())
+        self.format_quota_label_f64(self.aggregate_gemini_percent_f64())
     }
 
     pub fn format_claude_weekly_quota(&self) -> String {

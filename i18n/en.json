@@ -343,5 +343,7 @@
     "lbl_dash_show_gemini": "Show Gemini Quota Card",
     "lbl_dash_show_gemini_desc": "Display global Gemini quota progress on Dashboard",
     "lbl_dash_show_reset": "Show Nearest Reset & Pool Card",
-    "lbl_dash_show_reset_desc": "Display earliest quota reset timers and pool status on Dashboard"
+    "lbl_dash_show_reset_desc": "Display earliest quota reset timers and pool status on Dashboard",
+    "lbl_quota_show_hundredths": "Show Hundredths of Percent",
+    "lbl_quota_show_hundredths_desc": "Display quota percentages with two decimals (e.g. 85.42%)"
 }
