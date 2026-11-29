@@ -349,5 +349,6 @@
     "btn_test_account": "测试账号",
     "lbl_testing_account": "测试中...",
     "btn_verify_account": "验证账号",
-    "btn_submit_appeal": "提交申诉"
+    "btn_submit_appeal": "提交申诉",
+    "lbl_appeal_hint": "* 说明：此类自动风控限制通常会在一段时间后自动解除，通常无需提交申诉。"
 }

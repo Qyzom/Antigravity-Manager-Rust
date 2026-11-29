@@ -399,6 +399,7 @@ pub struct TranslationBundle {
     pub lbl_testing_account: String,
     pub btn_verify_account: String,
     pub btn_submit_appeal: String,
+    pub lbl_appeal_hint: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {

@@ -3762,15 +3762,21 @@ export component MainWindow inherits Window {
                                     root.open_external_url(root.info_account_error_url);
                                 }
                             }
-                            ActionButton {
+                            if root.info_account_error_action != "verify" && root.info_account_error_action != "appeal": ActionButton {
                                 text: root.i18n.btn_login_oauth;
-                                is_accent: root.info_account_error_action != "verify" && root.info_account_error_action != "appeal";
+                                is_accent: true;
                                 custom_height: 28px;
                                 clicked => {
                                     root.show_account_info = false;
                                     root.add_account_browser_oauth();
                                 }
                             }
+                        }
+                        if root.info_account_error_action == "appeal": Text {
+                            text: root.i18n.lbl_appeal_hint;
+                            font-size: 10px;
+                            color: #d4d4d8;
+                            wrap: word-wrap;
                         }
                     }
                 }

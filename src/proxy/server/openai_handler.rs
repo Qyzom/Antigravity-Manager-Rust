@@ -560,14 +560,7 @@ platform_str,
                     }
                     let _ = cfg.save();
                 }
-                state.balancer.record_rate_limit_hit(
-                    &account.id,
-                    status.as_u16(),
-                    3600,
-                    0,
-                    Some(&helpful_err),
-                    None,
-                );
+                state.balancer.reset_health(&account.id);
                 state
                     .cfg_version
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -958,14 +951,7 @@ platform_str,
                     }
                     let _ = cfg.save();
                 }
-                state.balancer.record_rate_limit_hit(
-                    &account.id,
-                    status.as_u16(),
-                    3600,
-                    0,
-                    Some(&helpful_err),
-                    None,
-                );
+                state.balancer.reset_health(&account.id);
                 state
                     .cfg_version
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
