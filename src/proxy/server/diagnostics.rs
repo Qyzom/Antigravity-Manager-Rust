@@ -135,7 +135,13 @@ pub async fn run_account_health_check(
     let test_model = account
         .available_models
         .iter()
-        .find(|m| !m.disabled && m.modality != "image")
+        .find(|m| !m.disabled && m.modality != "image" && m.id.to_lowercase().contains("flash"))
+        .or_else(|| {
+            account
+                .available_models
+                .iter()
+                .find(|m| !m.disabled && m.modality != "image")
+        })
         .map(|m| m.id.clone())
         .unwrap_or_else(|| "gemini-2.5-flash".to_string());
 
@@ -175,6 +181,7 @@ pub async fn run_account_health_check(
         match client
             .post(endpoint)
             .headers(req_headers)
+            .timeout(std::time::Duration::from_secs(12))
             .json(&payload)
             .send()
             .await
