@@ -236,14 +236,7 @@ pub async fn run_account_health_check(
                 acc.status = "ERROR".to_string();
                 acc.is_active = false;
                 acc.error_message = Some(last_err.clone());
-                state.balancer.record_rate_limit_hit(
-                    account_id,
-                    403,
-                    3600,
-                    0,
-                    Some(&last_err),
-                    None,
-                );
+                state.balancer.reset_health(account_id);
             }
             let _ = cfg.save();
         }

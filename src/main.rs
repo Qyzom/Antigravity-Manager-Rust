@@ -1104,44 +1104,71 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     h.set_info_account_error_url(cls.action_url.into());
                 }
 
-                // Health & Quarantine diagnosis
-                let health = b_info.get_detailed_health(&acc.id);
-                let (stage_text, is_cooling) = match health.stage {
-                    amr::proxy::balancer::HealthStage::Healthy => {
-                        (t.lbl_stage_healthy.clone(), false)
-                    }
-                    amr::proxy::balancer::HealthStage::SoftPause => {
-                        (t.lbl_stage_soft_pause.clone(), true)
-                    }
-                    amr::proxy::balancer::HealthStage::Backoff => {
-                        (t.lbl_stage_backoff.clone(), true)
-                    }
-                    amr::proxy::balancer::HealthStage::Cooldown => {
-                        (t.lbl_stage_cooldown.clone(), true)
-                    }
-                    amr::proxy::balancer::HealthStage::Quarantine => {
-                        (t.lbl_stage_quarantine.clone(), true)
-                    }
-                    amr::proxy::balancer::HealthStage::Probing => {
-                        (t.lbl_stage_probing.clone(), false)
-                    }
-                };
-                h.set_info_account_health_stage(stage_text.into());
-                h.set_info_account_health_level(health.stage_level as i32);
-                h.set_info_account_is_cooling(is_cooling);
-                if let Some(rem) = health.remaining_secs {
-                    h.set_info_account_health_remaining(format!("{}s", rem).into());
-                } else {
+                // Health & Quarantine diagnosis (PROBING/Backoff only applies to active accounts)
+                if !acc.is_active || acc.status == "ERROR" || acc.status == "DISABLED" {
+                    let is_err = acc.status == "ERROR";
+                    h.set_info_account_health_stage(
+                        if is_err {
+                            t.lbl_status_error.clone().into()
+                        } else {
+                            t.lbl_status_disabled.clone().into()
+                        },
+                    );
+                    h.set_info_account_health_level(if is_err { 4 } else { 1 });
+                    h.set_info_account_is_cooling(false);
                     h.set_info_account_health_remaining(
-                        t.lbl_modal_quarantine_active.clone().into(),
+                        if is_err {
+                            t.lbl_status_error.clone().into()
+                        } else {
+                            t.lbl_status_disabled.clone().into()
+                        },
                     );
-                }
-                if let Some(ref reason) = health.last_failure_reason {
-                    h.set_info_account_health_reason(reason.clone().into());
-                } else {
                     h.set_info_account_health_reason(
-                        t.lbl_modal_quarantine_no_error.clone().into(),
+                        if !err_str.is_empty() {
+                            err_str.clone().into()
+                        } else {
+                            t.lbl_modal_quarantine_no_error.clone().into()
+                        },
                     );
+                } else {
+                    let health = b_info.get_detailed_health(&acc.id);
+                    let (stage_text, is_cooling) = match health.stage {
+                        amr::proxy::balancer::HealthStage::Healthy => {
+                            (t.lbl_stage_healthy.clone(), false)
+                        }
+                        amr::proxy::balancer::HealthStage::SoftPause => {
+                            (t.lbl_stage_soft_pause.clone(), true)
+                        }
+                        amr::proxy::balancer::HealthStage::Backoff => {
+                            (t.lbl_stage_backoff.clone(), true)
+                        }
+                        amr::proxy::balancer::HealthStage::Cooldown => {
+                            (t.lbl_stage_cooldown.clone(), true)
+                        }
+                        amr::proxy::balancer::HealthStage::Quarantine => {
+                            (t.lbl_stage_quarantine.clone(), true)
+                        }
+                        amr::proxy::balancer::HealthStage::Probing => {
+                            (t.lbl_stage_probing.clone(), false)
+                        }
+                    };
+                    h.set_info_account_health_stage(stage_text.into());
+                    h.set_info_account_health_level(health.stage_level as i32);
+                    h.set_info_account_is_cooling(is_cooling);
+                    if let Some(rem) = health.remaining_secs {
+                        h.set_info_account_health_remaining(format!("{}s", rem).into());
+                    } else {
+                        h.set_info_account_health_remaining(
+                            t.lbl_modal_quarantine_active.clone().into(),
+                        );
+                    }
+                    if let Some(ref reason) = health.last_failure_reason {
+                        h.set_info_account_health_reason(reason.clone().into());
+                    } else {
+                        h.set_info_account_health_reason(
+                            t.lbl_modal_quarantine_no_error.clone().into(),
+                        );
+                    }
                 }
 
                 let active_models_count = acc
@@ -2711,36 +2738,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
 
-                // Real-time Adaptive Backoff Ladder & Auto-Heal status sync
+                // Real-time Adaptive Backoff Ladder & Auto-Heal status sync (only for active accounts)
                 for idx in 0..accounts_model.row_count() {
                     if let Some(mut row) = accounts_model.row_data(idx) {
-                        let (h_stage, _f_count, rem_opt) =
-                            b_timer.get_health_status(row.id.as_str());
-                        let expected_status: slint::SharedString = match h_stage {
-                            amr::proxy::balancer::HealthStage::Healthy => {
-                                let cfg = c_timer.read();
-                                if let Some(acc) =
-                                    cfg.accounts.iter().find(|a| a.id == row.id.as_str())
-                                {
-                                    acc.status.clone().into()
-                                } else {
-                                    continue;
-                                }
-                            }
-                            amr::proxy::balancer::HealthStage::SoftPause => {
-                                format!("PAUSE ({}s)", rem_opt.unwrap_or(3)).into()
-                            }
-                            amr::proxy::balancer::HealthStage::Backoff => {
-                                format!("BACKOFF ({}s)", rem_opt.unwrap_or(15)).into()
-                            }
-                            amr::proxy::balancer::HealthStage::Cooldown => {
-                                format!("COOLDOWN ({}s)", rem_opt.unwrap_or(60)).into()
-                            }
-                            amr::proxy::balancer::HealthStage::Quarantine => {
-                                format!("QUARANTINE ({}s)", rem_opt.unwrap_or(300)).into()
-                            }
-                            amr::proxy::balancer::HealthStage::Probing => "PROBING (1 TRY)".into(),
+                        let cfg_status_opt: Option<(bool, String)> = {
+                            let cfg = c_timer.read();
+                            cfg.accounts
+                                .iter()
+                                .find(|a| a.id == row.id.as_str())
+                                .map(|a| (a.is_active, a.status.clone()))
                         };
+                        let Some((is_active, cfg_status)) = cfg_status_opt else {
+                            continue;
+                        };
+                        let expected_status: slint::SharedString =
+                            if !is_active || cfg_status == "ERROR" || cfg_status == "DISABLED" {
+                                cfg_status.into()
+                            } else {
+                                let (h_stage, _f_count, rem_opt) =
+                                    b_timer.get_health_status(row.id.as_str());
+                                match h_stage {
+                                    amr::proxy::balancer::HealthStage::Healthy => cfg_status.into(),
+                                    amr::proxy::balancer::HealthStage::SoftPause => {
+                                        format!("PAUSE ({}s)", rem_opt.unwrap_or(3)).into()
+                                    }
+                                    amr::proxy::balancer::HealthStage::Backoff => {
+                                        format!("BACKOFF ({}s)", rem_opt.unwrap_or(15)).into()
+                                    }
+                                    amr::proxy::balancer::HealthStage::Cooldown => {
+                                        format!("COOLDOWN ({}s)", rem_opt.unwrap_or(60)).into()
+                                    }
+                                    amr::proxy::balancer::HealthStage::Quarantine => {
+                                        format!("QUARANTINE ({}s)", rem_opt.unwrap_or(300)).into()
+                                    }
+                                    amr::proxy::balancer::HealthStage::Probing => {
+                                        "PROBING (1 TRY)".into()
+                                    }
+                                }
+                            };
                         if row.status != expected_status {
                             row.status = expected_status;
                             accounts_model.set_row_data(idx, row);

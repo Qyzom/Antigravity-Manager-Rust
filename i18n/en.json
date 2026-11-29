@@ -349,5 +349,6 @@
     "btn_test_account": "Test Account",
     "lbl_testing_account": "Testing...",
     "btn_verify_account": "Verify Account",
-    "btn_submit_appeal": "Submit Appeal"
+    "btn_submit_appeal": "Submit Appeal",
+    "lbl_appeal_hint": "* Note: Automated ToS/rate-limit flags often clear automatically over time; submitting an appeal is usually optional."
 }

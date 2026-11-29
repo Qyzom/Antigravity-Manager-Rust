@@ -343,6 +343,7 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_testing_account: t.lbl_testing_account.into(),
         btn_verify_account: t.btn_verify_account.into(),
         btn_submit_appeal: t.btn_submit_appeal.into(),
+        lbl_appeal_hint: t.lbl_appeal_hint.into(),
     };
     ui.set_github_update_status(t.btn_check_updates.clone().into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
