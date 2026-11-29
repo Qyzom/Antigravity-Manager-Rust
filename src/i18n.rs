@@ -380,6 +380,19 @@ pub struct TranslationBundle {
     pub btn_reasoning_low: String,
     pub btn_reasoning_medium: String,
     pub btn_reasoning_high: String,
+    pub lbl_show_connectors_desc: String,
+    pub dash_nearest_reset_title: String,
+    pub dash_nearest_claude: String,
+    pub dash_nearest_gemini: String,
+    pub dash_pool_status: String,
+    pub lbl_dash_show_metrics: String,
+    pub lbl_dash_show_metrics_desc: String,
+    pub lbl_dash_show_claude: String,
+    pub lbl_dash_show_claude_desc: String,
+    pub lbl_dash_show_gemini: String,
+    pub lbl_dash_show_gemini_desc: String,
+    pub lbl_dash_show_reset: String,
+    pub lbl_dash_show_reset_desc: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {
