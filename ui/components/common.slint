@@ -1,0 +1,178 @@
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> is_active: false;
+    callback clicked;
+
+    height: 38px;
+    border-radius: 6px;
+    background: root.is_active ? #27272a : (touch.has-hover ? #18181b : transparent);
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: start;
+
+        Text {
+            text: root.text;
+            font-size: 13px;
+            font-weight: root.is_active ? 700 : 500;
+            color: root.is_active ? #fafafa : (touch.has-hover ? #e4e4e7 : #a1a1aa);
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> is_primary: true;
+    in property <bool> is_danger: false;
+    in property <bool> is_accent: false;
+    in property <bool> is_disabled: false;
+    in property <length> custom_height: 32px;
+    callback clicked;
+
+    height: root.custom_height;
+    min-width: txt_el.min-width + 20px;
+    border-radius: 6px;
+    background: root.is_disabled
+        ? #1c1c1f
+        : (root.is_danger 
+            ? (touch.pressed ? #5f1515 : (touch.has-hover ? #7f1d1d : #451010))
+            : (root.is_accent
+                ? (touch.pressed ? #e4e4e7 : (touch.has-hover ? #ffffff : #f4f4f5))
+                : (root.is_primary 
+                    ? (touch.pressed ? #323236 : (touch.has-hover ? #3f3f46 : #27272a))
+                    : (touch.pressed ? #121214 : (touch.has-hover ? #202023 : #18181b)))));
+    border-width: 1px;
+    border-color: root.is_disabled ? #27272a : (root.is_danger ? #991b1b : (root.is_accent ? #ffffff : #3f3f46));
+    animate background { duration: 140ms; easing: ease-out; }
+    animate border-color { duration: 140ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        txt_el := Text {
+            text: root.text;
+            font-size: 11px;
+            font-weight: 700;
+            color: root.is_disabled ? #52525b : (root.is_danger ? #fca5a5 : (root.is_accent ? #09090b : #fafafa));
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            animate color { duration: 140ms; easing: ease-out; }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.is_disabled ? default : pointer;
+        clicked => {
+            if !root.is_disabled {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled;
+
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? #f4f4f5 : #27272a;
+    border-width: 1px;
+    border-color: #3f3f46;
+    animate background { duration: 150ms; }
+
+    Rectangle {
+        x: root.checked ? 22px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? #09090b : #71717a;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+}
+
+export component StatCard inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <string> subtext;
+
+    background: #18181b;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: #27272a;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        alignment: space-between;
+
+        Text {
+            text: root.title;
+            font-size: 10px;
+            font-weight: 700;
+            color: #71717a;
+            letter-spacing: 0.5px;
+        }
+        Text {
+            text: root.value;
+            font-size: 20px;
+            font-weight: 800;
+            color: #fafafa;
+        }
+        Text {
+            text: root.subtext;
+            font-size: 10px;
+            color: #a1a1aa;
+        }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> is_green: false;
+    in property <bool> is_amber: false;
+    in property <bool> is_danger: false;
+
+    height: 20px;
+    border-radius: 4px;
+    background: root.is_green ? #14281e : (root.is_amber ? #291c10 : (root.is_danger ? #291212 : #27272a));
+    border-width: 1px;
+    border-color: root.is_green ? #1e4a34 : (root.is_amber ? #4e3518 : (root.is_danger ? #4a1c1c : #3f3f46));
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.text;
+                font-size: 10px;
+                font-weight: 700;
+                color: root.is_green ? #4ade80 : (root.is_amber ? #fbbf24 : (root.is_danger ? #f87171 : #d4d4d8));
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
