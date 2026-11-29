@@ -384,6 +384,19 @@ export struct I18nData {
     btn_reasoning_low: string,
     btn_reasoning_medium: string,
     btn_reasoning_high: string,
+    lbl_show_connectors_desc: string,
+    dash_nearest_reset_title: string,
+    dash_nearest_claude: string,
+    dash_nearest_gemini: string,
+    dash_pool_status: string,
+    lbl_dash_show_metrics: string,
+    lbl_dash_show_metrics_desc: string,
+    lbl_dash_show_claude: string,
+    lbl_dash_show_claude_desc: string,
+    lbl_dash_show_gemini: string,
+    lbl_dash_show_gemini_desc: string,
+    lbl_dash_show_reset: string,
+    lbl_dash_show_reset_desc: string,
 }
 
 component NavItem inherits Rectangle {
@@ -653,6 +666,17 @@ export component MainWindow inherits Window {
     // Master API Key & Extra Dashboard Metrics
     in-out property <string> master_api_key: "";
     in-out property <bool> show_connectors_tab: true;
+    in-out property <bool> dash_show_metrics: true;
+    in-out property <bool> dash_show_claude_quota: true;
+    in-out property <bool> dash_show_gemini_quota: true;
+    in-out property <bool> dash_show_nearest_reset: true;
+    in-out property <string> dash_nearest_claude_account: "";
+    in-out property <string> dash_nearest_gemini_account: "";
+    in-out property <string> dash_pool_summary: "0 active";
+    callback toggle_dash_show_metrics();
+    callback toggle_dash_show_claude_quota();
+    callback toggle_dash_show_gemini_quota();
+    callback toggle_dash_show_nearest_reset();
     in-out property <bool> show_mcp_test_dialog: false;
     in-out property <string> conn_sync_flash_id: "";
     in-out property <string> conn_syncing_id: "";
@@ -1012,7 +1036,7 @@ export component MainWindow inherits Window {
                         spacing: 14px;
 
                         // 3 Clean, Focused Metric Cards
-                        HorizontalLayout {
+                        if root.dash_show_metrics: HorizontalLayout {
                             spacing: 12px;
                             StatCard {
                                 title: root.i18n.stat_requests;
@@ -1032,7 +1056,7 @@ export component MainWindow inherits Window {
                         }
 
                         // Claude & GPT Models Quota Card
-                        Rectangle {
+                        if root.dash_show_claude_quota: Rectangle {
                             background: #18181b;
                             border-radius: 8px;
                             border-width: 1px;
@@ -1107,7 +1131,7 @@ export component MainWindow inherits Window {
                         }
 
                         // Gemini Models Quota Card
-                        Rectangle {
+                        if root.dash_show_gemini_quota: Rectangle {
                             background: #18181b;
                             border-radius: 8px;
                             border-width: 1px;
@@ -1175,6 +1199,76 @@ export component MainWindow inherits Window {
                                             border-radius: 3px;
                                             width: parent.width * (root.global_gemini_weekly_percent / 100.0);
                                             background: root.global_gemini_weekly_percent <= 0 ? #ef4444 : (root.global_gemini_weekly_percent <= 20 ? #eab308 : #4ade80);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Nearest Quota Reset & Account Pool Card
+                        if root.dash_show_nearest_reset: Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 12px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.i18n.dash_nearest_reset_title;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        color: #ffffff;
+                                        vertical-alignment: center;
+                                    }
+                                    Badge {
+                                        text: root.i18n.dash_pool_status + ": " + root.dash_pool_summary;
+                                        is_green: true;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: #09090b;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #27272a;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 4px;
+                                            Text { text: root.i18n.dash_nearest_claude; font-size: 10px; font-weight: 700; color: #a1a1aa; }
+                                            Text { text: root.global_claude_reset; font-size: 16px; font-weight: 800; color: #f4f4f5; }
+                                            if root.dash_nearest_claude_account != "": Text {
+                                                text: root.dash_nearest_claude_account;
+                                                font-size: 11px;
+                                                color: #71717a;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: #09090b;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #27272a;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 4px;
+                                            Text { text: root.i18n.dash_nearest_gemini; font-size: 10px; font-weight: 700; color: #a1a1aa; }
+                                            Text { text: root.global_gemini_reset; font-size: 16px; font-weight: 800; color: #f4f4f5; }
+                                            if root.dash_nearest_gemini_account != "": Text {
+                                                text: root.dash_nearest_gemini_account;
+                                                font-size: 11px;
+                                                color: #71717a;
+                                                overflow: elide;
+                                            }
                                         }
                                     }
                                 }
@@ -3435,15 +3529,14 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                Rectangle { height: 1px; background: #27272a; }
-
+                                // Show Connectors in Sidebar Toggle
                                 HorizontalLayout {
                                     alignment: space-between;
-                                    spacing: 12px;
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 2px;
                                         Text { text: root.i18n.lbl_show_connectors; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_show_connectors_desc; font-size: 11px; color: #71717a; }
                                     }
                                     VerticalLayout {
                                         alignment: center;
@@ -3452,6 +3545,87 @@ export component MainWindow inherits Window {
                                             toggled => {
                                                 root.show_connectors_tab = !root.show_connectors_tab;
                                                 root.toggle_show_connectors();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Dashboard Block Visibility Toggles
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_metrics; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_metrics_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_metrics;
+                                            toggled => {
+                                                root.dash_show_metrics = !root.dash_show_metrics;
+                                                root.toggle_dash_show_metrics();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_claude; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_claude_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_claude_quota;
+                                            toggled => {
+                                                root.dash_show_claude_quota = !root.dash_show_claude_quota;
+                                                root.toggle_dash_show_claude_quota();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_gemini; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_gemini_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_gemini_quota;
+                                            toggled => {
+                                                root.dash_show_gemini_quota = !root.dash_show_gemini_quota;
+                                                root.toggle_dash_show_gemini_quota();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_reset; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_reset_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_nearest_reset;
+                                            toggled => {
+                                                root.dash_show_nearest_reset = !root.dash_show_nearest_reset;
+                                                root.toggle_dash_show_nearest_reset();
                                             }
                                         }
                                     }

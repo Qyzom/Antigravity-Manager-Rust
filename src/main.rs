@@ -776,6 +776,19 @@ fn apply_translations(ui: &MainWindow, lang: Language) {
         btn_reasoning_low: t.btn_reasoning_low.into(),
         btn_reasoning_medium: t.btn_reasoning_medium.into(),
         btn_reasoning_high: t.btn_reasoning_high.into(),
+        lbl_show_connectors_desc: t.lbl_show_connectors_desc.into(),
+        dash_nearest_reset_title: t.dash_nearest_reset_title.into(),
+        dash_nearest_claude: t.dash_nearest_claude.into(),
+        dash_nearest_gemini: t.dash_nearest_gemini.into(),
+        dash_pool_status: t.dash_pool_status.into(),
+        lbl_dash_show_metrics: t.lbl_dash_show_metrics.into(),
+        lbl_dash_show_metrics_desc: t.lbl_dash_show_metrics_desc.into(),
+        lbl_dash_show_claude: t.lbl_dash_show_claude.into(),
+        lbl_dash_show_claude_desc: t.lbl_dash_show_claude_desc.into(),
+        lbl_dash_show_gemini: t.lbl_dash_show_gemini.into(),
+        lbl_dash_show_gemini_desc: t.lbl_dash_show_gemini_desc.into(),
+        lbl_dash_show_reset: t.lbl_dash_show_reset.into(),
+        lbl_dash_show_reset_desc: t.lbl_dash_show_reset_desc.into(),
     };
     ui.set_github_update_status(t.btn_check_updates.clone().into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
@@ -1763,6 +1776,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_standardized_error_handling(cfg.standardized_error_handling);
         main_window.set_hide_unavailable_models(cfg.hide_unavailable_models);
         main_window.set_show_experimental_models(cfg.show_experimental_models);
+        main_window.set_dash_show_metrics(cfg.dash_show_metrics);
+        main_window.set_dash_show_claude_quota(cfg.dash_show_claude_quota);
+        main_window.set_dash_show_gemini_quota(cfg.dash_show_gemini_quota);
+        main_window.set_dash_show_nearest_reset(cfg.dash_show_nearest_reset);
         main_window.set_enable_billing_emulation(cfg.enable_billing_emulation);
         main_window.set_cadence_jitter_percent(cfg.cadence_jitter_percent as i32);
         main_window.set_setting_check_updates(cfg.check_updates_startup);
@@ -1863,18 +1880,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             models_model.push(m);
         }
 
+        let (nearest_cl_time, nearest_cl_acc) = cfg.nearest_reset_details(true, false);
+        let (nearest_gm_time, nearest_gm_acc) = cfg.nearest_reset_details(false, false);
+        let (pool_act, pool_exh, pool_dis) = cfg.pool_status_counts();
         main_window.set_global_claude_percent(cfg.aggregate_claude_percent());
         main_window.set_global_claude_label(cfg.format_claude_quota().into());
-        main_window.set_global_claude_reset(cfg.nearest_claude_reset().into());
+        main_window.set_global_claude_reset(nearest_cl_time.into());
+        main_window.set_dash_nearest_claude_account(nearest_cl_acc.into());
         main_window.set_global_claude_weekly_percent(cfg.aggregate_claude_weekly_percent());
         main_window.set_global_claude_weekly_label(cfg.format_claude_weekly_quota().into());
         main_window.set_global_claude_weekly_reset(cfg.nearest_claude_weekly_reset().into());
         main_window.set_global_gemini_percent(cfg.aggregate_gemini_percent());
         main_window.set_global_gemini_label(cfg.format_gemini_quota().into());
-        main_window.set_global_gemini_reset(cfg.nearest_gemini_reset().into());
+        main_window.set_global_gemini_reset(nearest_gm_time.into());
+        main_window.set_dash_nearest_gemini_account(nearest_gm_acc.into());
         main_window.set_global_gemini_weekly_percent(cfg.aggregate_gemini_weekly_percent());
         main_window.set_global_gemini_weekly_label(cfg.format_gemini_weekly_quota().into());
         main_window.set_global_gemini_weekly_reset(cfg.nearest_gemini_weekly_reset().into());
+        main_window.set_dash_pool_summary(
+            format!("{} active | {} exhausted | {} off", pool_act, pool_exh, pool_dis).into(),
+        );
         main_window
             .set_healthy_accounts_count(cfg.accounts.iter().filter(|a| a.is_active).count() as i32);
         main_window.set_app_memory(get_process_memory_string().into());
@@ -3184,6 +3209,62 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
 
+    let c_dm = Arc::clone(&config_arc);
+    let h_dm = window_handle.clone();
+    main_window.on_toggle_dash_show_metrics(move || {
+        let next_val = {
+            let mut cfg = c_dm.write();
+            cfg.dash_show_metrics = !cfg.dash_show_metrics;
+            let _ = cfg.save();
+            cfg.dash_show_metrics
+        };
+        if let Some(h) = h_dm.upgrade() {
+            h.set_dash_show_metrics(next_val);
+        }
+    });
+
+    let c_dc = Arc::clone(&config_arc);
+    let h_dc = window_handle.clone();
+    main_window.on_toggle_dash_show_claude_quota(move || {
+        let next_val = {
+            let mut cfg = c_dc.write();
+            cfg.dash_show_claude_quota = !cfg.dash_show_claude_quota;
+            let _ = cfg.save();
+            cfg.dash_show_claude_quota
+        };
+        if let Some(h) = h_dc.upgrade() {
+            h.set_dash_show_claude_quota(next_val);
+        }
+    });
+
+    let c_dg = Arc::clone(&config_arc);
+    let h_dg = window_handle.clone();
+    main_window.on_toggle_dash_show_gemini_quota(move || {
+        let next_val = {
+            let mut cfg = c_dg.write();
+            cfg.dash_show_gemini_quota = !cfg.dash_show_gemini_quota;
+            let _ = cfg.save();
+            cfg.dash_show_gemini_quota
+        };
+        if let Some(h) = h_dg.upgrade() {
+            h.set_dash_show_gemini_quota(next_val);
+        }
+    });
+
+    let c_dr = Arc::clone(&config_arc);
+    let h_dr = window_handle.clone();
+    main_window.on_toggle_dash_show_nearest_reset(move || {
+        let next_val = {
+            let mut cfg = c_dr.write();
+            cfg.dash_show_nearest_reset = !cfg.dash_show_nearest_reset;
+            let _ = cfg.save();
+            cfg.dash_show_nearest_reset
+        };
+        if let Some(h) = h_dr.upgrade() {
+            h.set_dash_show_nearest_reset(next_val);
+        }
+    });
+
     let c_bill = Arc::clone(&config_arc);
     let h_bill = window_handle.clone();
     main_window.on_toggle_billing_emulation(move || {
@@ -3556,8 +3637,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let (p_pct, c_pct, t_pct) = if total_tok > 0 {
                     let p = ((prompt_tok as f64 / total_tok as f64) * 100.0).round() as i32;
                     let c = ((comp_tok as f64 / total_tok as f64) * 100.0).round() as i32;
-                    let t = 100 - p - c;
-                    (p.max(1), c.max(1), t.max(1))
+                    let t = if think_tok > 0 {
+                        (100 - p - c).max(1)
+                    } else {
+                        0
+                    };
+                    (
+                        if prompt_tok > 0 { p.max(1) } else { 0 },
+                        if comp_tok > 0 { c.max(1) } else { 0 },
+                        t,
+                    )
                 } else {
                     (0, 0, 0)
                 };
@@ -3729,18 +3818,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     refresh_connectors_ui(&w, &cfg);
                     let cfg_for_sync = cfg.clone();
 
+                    let (nearest_cl_time, nearest_cl_acc) = cfg.nearest_reset_details(true, false);
+                    let (nearest_gm_time, nearest_gm_acc) = cfg.nearest_reset_details(false, false);
+                    let (pool_act, pool_exh, pool_dis) = cfg.pool_status_counts();
                     w.set_global_claude_percent(cfg.aggregate_claude_percent());
                     w.set_global_claude_label(cfg.format_claude_quota().into());
-                    w.set_global_claude_reset(cfg.nearest_claude_reset().into());
+                    w.set_global_claude_reset(nearest_cl_time.into());
+                    w.set_dash_nearest_claude_account(nearest_cl_acc.into());
                     w.set_global_claude_weekly_percent(cfg.aggregate_claude_weekly_percent());
                     w.set_global_claude_weekly_label(cfg.format_claude_weekly_quota().into());
                     w.set_global_claude_weekly_reset(cfg.nearest_claude_weekly_reset().into());
                     w.set_global_gemini_percent(cfg.aggregate_gemini_percent());
                     w.set_global_gemini_label(cfg.format_gemini_quota().into());
-                    w.set_global_gemini_reset(cfg.nearest_gemini_reset().into());
+                    w.set_global_gemini_reset(nearest_gm_time.into());
+                    w.set_dash_nearest_gemini_account(nearest_gm_acc.into());
                     w.set_global_gemini_weekly_percent(cfg.aggregate_gemini_weekly_percent());
                     w.set_global_gemini_weekly_label(cfg.format_gemini_weekly_quota().into());
                     w.set_global_gemini_weekly_reset(cfg.nearest_gemini_weekly_reset().into());
+                    w.set_dash_pool_summary(
+                        format!("{} active | {} exhausted | {} off", pool_act, pool_exh, pool_dis).into(),
+                    );
                     w.set_healthy_accounts_count(
                         cfg.accounts.iter().filter(|a| a.is_active).count() as i32,
                     );
