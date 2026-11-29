@@ -741,6 +741,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let c_add = Arc::clone(&config_arc);
     let v_add = Arc::clone(&cfg_version);
     let h_add = window_handle.clone();
+    let s_add = Arc::clone(&shared_app_state);
     main_window.on_add_account(move || {
         if let Some(h) = h_add.upgrade() {
             let token = h.get_new_acc_token().to_string().trim().to_string();
@@ -759,6 +760,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let c_clone = Arc::clone(&c_add);
             let v_clone = Arc::clone(&v_add);
+            let state_add = Arc::clone(&s_add);
 
             tokio::spawn(async move {
                 let mut builder = wreq::Client::builder()
@@ -872,6 +874,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     available_models: acc_models,
                 };
 
+                let new_acc_id = new_acc.id.clone();
                 {
                     let mut cfg = c_clone.write();
                     cfg.accounts.push(new_acc);
@@ -880,6 +883,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
 
                 v_clone.fetch_add(1, Ordering::SeqCst);
+                let _ = amr::proxy::server::run_account_health_check(&state_add, &new_acc_id).await;
             });
         }
     });
@@ -1017,7 +1021,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 h.set_info_account_added_at(
                     format_elapsed_time(acc.added_at.unwrap_or(0), lang).into(),
                 );
-                h.set_info_account_error(acc.error_message.clone().unwrap_or_default().into());
+                let err_str = acc.error_message.clone().unwrap_or_default();
+                h.set_info_account_error(err_str.clone().into());
+                h.set_account_test_is_running(false);
+                h.set_account_test_status("".into());
+                if err_str.is_empty() {
+                    h.set_info_account_error_summary("".into());
+                    h.set_info_account_error_action("relogin".into());
+                    h.set_info_account_error_url("".into());
+                } else {
+                    let cls = amr::proxy::server::classify_account_error(&err_str, &cfg.language);
+                    h.set_info_account_error_summary(cls.localized_summary.into());
+                    h.set_info_account_error_action(cls.kind.into());
+                    h.set_info_account_error_url(cls.action_url.into());
+                }
 
                 // Health & Quarantine diagnosis
                 let health = b_info.get_detailed_health(&acc.id);
@@ -1110,6 +1127,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = cfg.save();
         }
         v_save_proxy.fetch_add(1, Ordering::SeqCst);
+    });
+
+    main_window.on_open_external_url(move |url_slint| {
+        let url = url_slint.to_string();
+        if url.starts_with("https://") || url.starts_with("http://") {
+            open_in_system(&url);
+        }
+    });
+
+    let s_test_acc = Arc::clone(&shared_app_state);
+    let c_test_acc = Arc::clone(&config_arc);
+    let h_test_acc = window_handle.clone();
+    main_window.on_test_account_connection(move |acc_id_slint| {
+        let acc_id = acc_id_slint.to_string();
+        if let Some(h) = h_test_acc.upgrade() {
+            h.set_account_test_is_running(true);
+            h.set_account_test_status("".into());
+        }
+        let state_bg = Arc::clone(&s_test_acc);
+        let cfg_bg = Arc::clone(&c_test_acc);
+        let h_ui = h_test_acc.clone();
+        tokio::spawn(async move {
+            let (ok, _lat, status_msg, err_opt) =
+                amr::proxy::server::run_account_health_check(&state_bg, &acc_id).await;
+            let lang = cfg_bg.read().language.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(h) = h_ui.upgrade() {
+                    h.set_account_test_is_running(false);
+                    h.set_account_test_status(status_msg.into());
+                    if ok {
+                        h.set_info_account_status("ACTIVE".into());
+                        h.set_info_account_error("".into());
+                        h.set_info_account_error_summary("".into());
+                        h.set_info_account_error_action("relogin".into());
+                        h.set_info_account_error_url("".into());
+                    } else if let Some(err_str) = err_opt {
+                        h.set_info_account_status("ERROR".into());
+                        h.set_info_account_error(err_str.clone().into());
+                        let cls = amr::proxy::server::classify_account_error(&err_str, &lang);
+                        h.set_info_account_error_summary(cls.localized_summary.into());
+                        h.set_info_account_error_action(cls.kind.into());
+                        h.set_info_account_error_url(cls.action_url.into());
+                    }
+                }
+            });
+        });
     });
 
     // Test account proxy connection callback

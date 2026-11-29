@@ -339,6 +339,10 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_dash_show_reset_desc: t.lbl_dash_show_reset_desc.into(),
         lbl_quota_show_hundredths: t.lbl_quota_show_hundredths.into(),
         lbl_quota_show_hundredths_desc: t.lbl_quota_show_hundredths_desc.into(),
+        btn_test_account: t.btn_test_account.into(),
+        lbl_testing_account: t.lbl_testing_account.into(),
+        btn_verify_account: t.btn_verify_account.into(),
+        btn_submit_appeal: t.btn_submit_appeal.into(),
     };
     ui.set_github_update_status(t.btn_check_updates.clone().into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());

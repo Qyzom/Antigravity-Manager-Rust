@@ -345,5 +345,9 @@
     "lbl_dash_show_reset": "Показывать ближайший сброс и пул",
     "lbl_dash_show_reset_desc": "Отображать таймеры ближайшего сброса квот и статус пула на главной",
     "lbl_quota_show_hundredths": "Отображать сотые процентов",
-    "lbl_quota_show_hundredths_desc": "Показывать квоты с точностью до сотых (например, 85.42%)"
+    "lbl_quota_show_hundredths_desc": "Показывать квоты с точностью до сотых (например, 85.42%)",
+    "btn_test_account": "Тест аккаунта",
+    "lbl_testing_account": "Проверка...",
+    "btn_verify_account": "Подтвердить личность",
+    "btn_submit_appeal": "Подать апелляцию"
 }

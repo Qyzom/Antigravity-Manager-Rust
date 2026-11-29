@@ -4,6 +4,246 @@ use super::{
 };
 use axum::http::StatusCode;
 
+#[derive(Debug, Clone)]
+pub struct AccountErrorClassification {
+    pub kind: &'static str, // "verify", "appeal", "relogin", "quota", "other"
+    pub action_url: String,
+    pub localized_summary: String,
+}
+
+fn extract_first_https_url(text: &str) -> Option<String> {
+    let idx = text.find("https://")?;
+    let slice = &text[idx..];
+    let end = slice
+        .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ')' || c == ']' || c == '>')
+        .unwrap_or(slice.len());
+    let url = slice[..end].trim_end_matches(['.', ',', ';']);
+    if url.len() > "https://".len() {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}
+
+pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassification {
+    let lower = raw.to_ascii_lowercase();
+    let lang_norm = lang.to_ascii_lowercase();
+    let extracted_url = extract_first_https_url(raw);
+
+    if lower.contains("validation_required")
+        || lower.contains("validation_url")
+        || lower.contains("verify your account")
+        || lower.contains("account verification")
+    {
+        let summary = match lang_norm.as_str() {
+            "ru" => "Требуется подтверждение личности (верификация Google-аккаунта). Перейдите по ссылке ниже и подтвердите аккаунт, затем нажмите «Тест аккаунта».".to_string(),
+            "zh" => "需要验证 Google 账号身份 (VALIDATION_REQUIRED)。请点击下方链接完成验证后再次测试账号。".to_string(),
+            _ => "Google account verification required (VALIDATION_REQUIRED). Open the verification link below, complete verification, then re-test the account.".to_string(),
+        };
+        return AccountErrorClassification {
+            kind: "verify",
+            action_url: extracted_url.unwrap_or_else(|| "https://accounts.google.com/".to_string()),
+            localized_summary: summary,
+        };
+    }
+
+    if lower.contains("terms of service")
+        || lower.contains("tos_violation")
+        || lower.contains("account_disabled")
+        || lower.contains("submit an appeal")
+        || lower.contains("service has been disabled")
+    {
+        let summary = match lang_norm.as_str() {
+            "ru" => "Доступ к сервису для этого аккаунта отключён Google (нарушение Terms of Service). Можно подать апелляцию по ссылке или заменить аккаунт.".to_string(),
+            "zh" => "Google 已停用该账号的此项服务（违反 Terms of Service）。可点击下方链接提交申诉或更换账号。".to_string(),
+            _ => "Service disabled by Google for this account (Terms of Service violation). Submit an appeal via the link below or switch to another account.".to_string(),
+        };
+        return AccountErrorClassification {
+            kind: "appeal",
+            action_url: extracted_url
+                .unwrap_or_else(|| "https://support.google.com/accounts/contact/suspended".to_string()),
+            localized_summary: summary,
+        };
+    }
+
+    if lower.contains("invalid_grant")
+        || lower.contains("token expired")
+        || lower.contains("401")
+        || lower.contains("unauthenticated")
+        || lower.contains("re-login")
+    {
+        let summary = match lang_norm.as_str() {
+            "ru" => "OAuth-сессия истекла или токен отозван. Требуется повторный вход через браузер (Browser Login).".to_string(),
+            "zh" => "OAuth 会话已过期或被吊销，请重新通过浏览器登录授权。".to_string(),
+            _ => "OAuth session expired or revoked. Please re-authenticate using Browser Login (OAuth).".to_string(),
+        };
+        return AccountErrorClassification {
+            kind: "relogin",
+            action_url: String::new(),
+            localized_summary: summary,
+        };
+    }
+
+    if lower.contains("429") || lower.contains("quota") || lower.contains("resource_exhausted") {
+        let summary = match lang_norm.as_str() {
+            "ru" => "Временное ограничение или исчерпание квоты запросов (HTTP 429).".to_string(),
+            "zh" => "请求配额已耗尽或触发速率限制 (HTTP 429)。".to_string(),
+            _ => "Temporary rate limit or quota exhaustion (HTTP 429).".to_string(),
+        };
+        return AccountErrorClassification {
+            kind: "quota",
+            action_url: String::new(),
+            localized_summary: summary,
+        };
+    }
+
+    AccountErrorClassification {
+        kind: "relogin",
+        action_url: extracted_url.unwrap_or_default(),
+        localized_summary: raw.to_string(),
+    }
+}
+
+pub async fn run_account_health_check(
+    state: &AppState,
+    account_id: &str,
+) -> (bool, u64, String, Option<String>) {
+    let t0 = std::time::Instant::now();
+    let (mut account, platform, ide_ver, spoof_arch, lang) = {
+        let cfg = state.config.read();
+        let Some(acc) = cfg.accounts.iter().find(|a| a.id == account_id).cloned() else {
+            return (false, 0, "Account not found".to_string(), None);
+        };
+        (
+            acc,
+            cfg.resolved_platform().to_string(),
+            cfg.spoof_ide_version.clone(),
+            cfg.spoof_arch.clone(),
+            cfg.language.clone(),
+        )
+    };
+
+    let client = state.get_client_for_account(&account);
+    let mut token = account.api_key.clone();
+    if token.trim().is_empty() || token.trim() == "demo" {
+        if let Some(fresh) = refresh_account_token_and_save(state, &account).await {
+            token = fresh;
+            account.api_key = token.clone();
+        }
+    }
+
+    let test_model = account
+        .available_models
+        .iter()
+        .find(|m| !m.disabled && m.modality != "image")
+        .map(|m| m.id.clone())
+        .unwrap_or_else(|| "gemini-2.5-flash".to_string());
+
+    let project_id = account
+        .project_id
+        .as_deref()
+        .unwrap_or("aicode-consumers");
+    let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, 1);
+    let mut payload = serde_json::json!({
+        "project": project_id,
+        "requestId": request_id,
+        "request": {
+            "contents": [{ "role": "user", "parts": [{ "text": "ping" }] }],
+            "generationConfig": { "maxOutputTokens": 4, "temperature": 0.0 }
+        },
+        "model": crate::proxy::antigravity::normalize_antigravity_upstream_model(&test_model),
+        "userAgent": "antigravity",
+        "requestType": "agent",
+    });
+    crate::proxy::antigravity::align_official_envelope(&mut payload);
+
+    let mut last_err = "No response from upstream".to_string();
+    let mut ok = false;
+
+    for attempt in 0..2 {
+        let mut req_headers = build_upstream_headers_json(
+            &token,
+            &platform,
+            &ide_ver,
+            &spoof_arch,
+            &test_model,
+        );
+        apply_fingerprint(&mut req_headers, &account.fingerprint);
+        super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
+
+        let endpoint = crate::proxy::antigravity::GENERATE_ENDPOINTS[0];
+        match client
+            .post(endpoint)
+            .headers(req_headers)
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(resp) => {
+                let status = resp.status();
+                if status.is_success() {
+                    ok = true;
+                    break;
+                }
+                let body = resp.text().await.unwrap_or_default();
+                if status == StatusCode::UNAUTHORIZED && attempt == 0 {
+                    if let Some(fresh) = refresh_account_token_and_save(state, &account).await {
+                        token = fresh;
+                        account.api_key = token.clone();
+                        continue;
+                    }
+                }
+                let clean = crate::proxy::antigravity::extract_clean_error_message(&body);
+                last_err = format!("HTTP {}: {}", status.as_u16(), clean);
+                // If upstream returned a validation_url in raw JSON, preserve it in last_err
+                if let Some(raw_url) = extract_first_https_url(&body) {
+                    if !last_err.contains(&raw_url) {
+                        last_err.push_str(&format!(" ({})", raw_url));
+                    }
+                }
+                break;
+            }
+            Err(e) => {
+                last_err = format!("Network error: {}", e);
+                break;
+            }
+        }
+    }
+
+    let elapsed_ms = t0.elapsed().as_millis() as u64;
+    {
+        let mut cfg = state.config.write();
+        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account_id) {
+            if ok {
+                acc.status = if acc.is_active {
+                    "ACTIVE".to_string()
+                } else {
+                    "DISABLED".to_string()
+                };
+                acc.error_message = None;
+            } else {
+                acc.status = "ERROR".to_string();
+                acc.error_message = Some(last_err.clone());
+            }
+            let _ = cfg.save();
+        }
+    }
+    state
+        .cfg_version
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+    if ok {
+        let ok_msg = match lang.to_ascii_lowercase().as_str() {
+            "ru" => format!("Аккаунт работает ({} мс)", elapsed_ms),
+            "zh" => format!("账号正常可用 ({} ms)", elapsed_ms),
+            _ => format!("Account healthy ({} ms)", elapsed_ms),
+        };
+        (true, elapsed_ms, ok_msg, None)
+    } else {
+        (false, elapsed_ms, last_err.clone(), Some(last_err))
+    }
+}
+
 pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, standardized: bool) -> String {
     if !standardized {
         return raw.to_string();

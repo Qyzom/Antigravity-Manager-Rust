@@ -700,4 +700,31 @@ mod tests {
         assert!(params["properties"]["mode"].get("const").is_none());
         assert_eq!(params["properties"]["mode"]["enum"], serde_json::json!(["fast"]));
     }
+
+    #[test]
+    fn test_classify_account_error_verify_appeal_relogin_quota() {
+        use amr::proxy::server::classify_account_error;
+
+        let v = classify_account_error(
+            "HTTP 403: VALIDATION_REQUIRED https://accounts.google.com/v3/signin/challenge",
+            "ru",
+        );
+        assert_eq!(v.kind, "verify");
+        assert_eq!(v.action_url, "https://accounts.google.com/v3/signin/challenge");
+        assert!(v.localized_summary.contains("верификация"));
+
+        let a = classify_account_error(
+            "HTTP 403: This service has been disabled in this account for violation of Terms of Service. Please submit an appeal.",
+            "ru",
+        );
+        assert_eq!(a.kind, "appeal");
+        assert!(a.action_url.starts_with("https://"));
+        assert!(a.localized_summary.contains("Terms of Service"));
+
+        let r = classify_account_error("HTTP 401: invalid_grant", "en");
+        assert_eq!(r.kind, "relogin");
+
+        let q = classify_account_error("HTTP 429: RESOURCE_EXHAUSTED", "zh");
+        assert_eq!(q.kind, "quota");
+    }
 }

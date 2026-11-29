@@ -562,7 +562,7 @@ async fn oauth_callback(
                 proxy_url: None,
                 available_models: acc_models,
             });
-            cfg.active_account_id = Some(new_id);
+            cfg.active_account_id = Some(new_id.clone());
         }
         if !cfg.accounts.iter().all(|a| a.available_models.is_empty()) {
             cfg.rebuild_models_from_accounts();
@@ -575,6 +575,15 @@ async fn oauth_callback(
     state
         .cfg_version
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+    if let Some(acc_id) = {
+        state.config.read().accounts.iter().find(|a| a.name == email).map(|a| a.id.clone())
+    } {
+        let state_bg = state.clone();
+        tokio::spawn(async move {
+            let _ = run_account_health_check(&state_bg, &acc_id).await;
+        });
+    }
 
     axum::response::Html(format!(
         r#"
