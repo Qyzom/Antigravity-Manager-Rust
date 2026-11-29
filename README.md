@@ -42,44 +42,6 @@
 
 ---
 
-### What's New in `v1.1.1`
-
-- **Обход WAF 429 на системные промпты агентов (`PR #6`):** при получении HTTP 429 на `request.systemInstruction` (например, от DeepSeek Harness / OpenCode) AMR автоматически сворачивает `systemInstruction` в `request.contents` и повторяет запрос без ложного ухода аккаунтов в карантин.
-- **Фикс `loadCodeAssist` на Windows (`PR #6`):** `metadata.platform` исправлен на `PLATFORM_UNSPECIFIED`, устраняя `400 INVALID_ARGUMENT` и восстанавливая корректное определение личного `project_id` аккаунта.
-- **Полировка UI и коннекторов:** выровнена высота поля Master API Key и кнопок (`34px`), добавлена индикация загрузки (`Updating...` / `Обновление...`) на кнопке `Sync Now` в **Connectors**, а в релизах GitHub ссылки сгруппированы по форматам (`DEB`, `RPM`, `AppImage`, `EXE` для `x86_64` и `ARM64`).
-
----
-
-### What's New in `v1.1.0` — Full Legacy Purge & BoringSSL Rewrite
-
-> [!IMPORTANT]
-> **Масштаб релиза `v1.1.0` (`v1.0.0..HEAD`):** переписано и очищено **24 файла (+4,139 / -2,614 строк)**.  
-> Выполнена **полная очистка легаси**, полный переезд HTTP-стека на **BoringSSL** (без фоллбэков на `reqwest`/`rustls`), добавлена вкладка **Connectors** и закрыты все выявленные уязвимости и гонки.
-
-- **Полная очистка легаси и дедупликация (Full Legacy Purge):**
-  - Выпилено **116 мёртвых i18n-ключей**, **140 неиспользуемых полей `I18nData`**, **22 неиспользуемых Slint-свойства**, **9 мёртвых коллбэков**, **7 неиспользуемых SVG-графиков**, мёртвые структуры Gemini и остатки `image_generation_models`.
-  - Дедуплицирована синхронизация квот и моделей аккаунтов (`sync_account_quota_and_models`), а тяжёлый дисковый/сетевой I/O вынесен с async-рантайма в `spawn_blocking` (логи, статистика, массовый sync).
-- **BoringSSL TLS/HTTP2 Имперсонация (`wreq` + `wreq-util`):**
-  - Полный отказ от `reqwest`/`rustls` без каких-либо фоллбэков: весь исходящий трафик идёт через `wreq` на базе **BoringSSL** с нативной подменой TLS JA3/JA4 и HTTP/2 `SETTINGS` профилей Chrome (`Chrome134`/`135`/`136` детерминированно на аккаунт).
-  - Изолированные пулы соединений и TLS-сессий на каждую пару `account.id | proxy_url`.
-- **Протокольная привязка `DeviceProfile`:**
-  - `loadCodeAssist` теперь передаёт корректную ОС `platform` (`WINDOWS` / `MACOS` / `LINUX`) в `metadata`.
-  - Префикс `conv` в `payload["requestId"]` детерминированно привязан к `machine_id` аккаунта — полная консистентность устройства на уровне протокола без утечки синтетических HTTP-заголовков (`x-machine-id`, `x-client-id`).
-- **Split API & MCP Connectors (`connectors.rs`):**
-  - Новая вкладка **Connectors** с раздельной синхронизацией API и MCP конфигов для **OpenCode**, **Claude Code**, **Codex CLI**, **Cursor**, **Windsurf**, **Cline**, **Roo Code** и **Continue.dev**.
-  - Поддержка автосинхронизации при смене порта/ключа, очистка UTF-8 BOM и JSONC-комментариев (`strip_jsonc`), безопасная замена managed-блоков в TOML/JSON.
-- **Усиление безопасности и изоляции:**
-  - Жёсткая проверка `require_master_api_key` на защищённых роутах, CSRF-валидация `state` и `escape_html` от XSS в OAuth-коллбэке, строгий локальный CORS.
-  - Singleflight + `SAVE_LOCK` при обновлении OAuth-токенов (исключены гонки и порча `config.json`).
-  - Per-hop SSRF/DNS-pinning в MCP `fetch_web_page` (`Policy::none()` + `tokio::net::lookup_host` + проверка каждого редиректа).
-- **Точность квот, балансировщика и стриминга:**
-  - Atomic single-probe защита (`probing_in_flight` + `clear_probing`) от одновременного прощупывания аккаунта.
-  - Честные `0%` квот при отсутствии доступных моделей или бакетов Claude/Gemini (без ложных 100%).
-  - Разделение не-повторяемых `403 VALIDATION_REQUIRED` / `SUBSCRIPTION_REQUIRED` без лишнего карантина соседних аккаунтов.
-  - UTF-8 безопасный `SseByteBuffer` (лимит 4 MiB, не рвёт многобайтные символы), удаление `temperature` при активном `thinkingConfig`, и полная трансляция `tool_use` / `input_json_delta` + parallel tool calls между OpenAI и Claude.
-
----
-
 ### Overview & Philosophy
 
 **AMR (Antigravity Manager Rust)** is a cross-platform local AI protocol proxy and load balancer written in pure Rust. It transforms multiple upstream accounts into unified local endpoints compatible with **OpenAI** (`/v1/*`), **Anthropic Claude** (`/v1/messages`), **Google Gemini Native** (`/v1beta/models/*`), and **Model Context Protocol (MCP)** (`/mcp`), supporting modern AI coding tools and agents including **OpenCode**, **Claude Code**, **Codex CLI**, **Roo Code**, **Cline**, **Cursor**, **Windsurf**, and **Continue.dev**.
@@ -121,7 +83,7 @@
 - **Embedded MCP Server & Tooling:** Built-in `/mcp` HTTP endpoint providing `google_web_search` and `fetch_web_page` tools with interactive testing in the UI.
 - **Model Status & Diagnostics:** Instant diagnostic dialog showing model metadata, provider, per-account availability breakdown, last failure reason, and a single "Run Diagnostics" button.
 - **Hard Proxy Blocking on Disabled Models:** Strips `-disabled` from model identifiers; disabled models return strict HTTP 403 on all proxy routes.
-- **Default Thinking Grouping:** Base models grouped by default with inverted toggle (*«Разгруппировать модели по уровню мышления»* / Ungroup thinking models), mapping `reasoning_effort` / `thinking` cleanly.
+- **Default Thinking Grouping:** Base models grouped by default with inverted toggle (Ungroup thinking models), mapping `reasoning_effort` / `thinking` cleanly.
 - **Quota-Aware Load Balancing:** Dynamic Claude/Gemini quota calculus, single-probe guard (`probing_in_flight`), automatic 429 failover ladder, sticky session affinity, and emergency reserve thresholds.
 - **Hardware Isolation Profiles:** Distinct `DeviceProfile` (`machine_id`, `dev_device_id`) and isolated BoringSSL Chrome TLS/HTTP2 pools per account, with optional randomized jitter (±15%).
 - **Request Inspector & Disk Logging:** Searchable HTTP traffic log with per-request latency, token counts (Prompt, Completion, Thinking), status codes, and payload inspector.
