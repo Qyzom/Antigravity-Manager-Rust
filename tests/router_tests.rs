@@ -2609,4 +2609,27 @@ mod tests {
         assert_eq!(time, "in 1h 15m");
         assert_eq!(who, "sooner@example.com");
     }
+
+    #[test]
+    fn test_config_migration_and_hundredths_percent() {
+        let legacy_json = serde_json::json!({
+            "port": 8045,
+            "host": "127.0.0.1",
+            "minimize_to_tray": true,
+            "portable_mode": false,
+            "expose_reasoning_variants": false,
+            "quota_display_mode": "fraction",
+            "accounts": [],
+            "models": []
+        });
+        let mut cfg: AppConfig = serde_json::from_value(legacy_json).unwrap();
+        assert!(!cfg.quota_show_hundredths);
+        let migrated = cfg.migrate_if_needed();
+        assert!(migrated);
+        assert!(cfg.quota_show_hundredths);
+        assert_eq!(cfg.config_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(cfg.format_percent_num(85.424), "85.42%");
+        cfg.quota_show_hundredths = false;
+        assert_eq!(cfg.format_percent_num(85.424), "85%");
+    }
 }

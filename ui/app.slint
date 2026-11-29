@@ -28,7 +28,7 @@ export component MainWindow inherits Window {
     in-out property <bool> group_reasoning_clones: true;
 
     // Visual Preferences
-    in-out property <string> quota_display_mode: "percent"; // "percent" or "fraction"
+    in-out property <bool> quota_show_hundredths: false;
     in-out property <bool> hide_sidebar_brand: false;
 
     // Dashboard Overview Metrics
@@ -288,7 +288,7 @@ export component MainWindow inherits Window {
     callback toggle_autostart();
     callback toggle_portable_mode();
     callback set_language(int);
-    callback set_quota_display_mode(string);
+    callback toggle_quota_show_hundredths();
     callback set_quota_view_mode(string);
     callback open_config_folder();
     callback open_github_releases();
@@ -914,9 +914,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: space-between;
                                         Text {
-                                            text: root.quota_display_mode == "fraction" 
-                                                ? root.i18n.lbl_acc_claude_5h + ((acc.claude_percent / 100.0) + "") + " " + root.i18n.lbl_remaining
-                                                : root.i18n.lbl_acc_claude_5h + acc.claude_percent + "% " + root.i18n.lbl_available;
+                                            text: root.i18n.lbl_acc_claude_5h + acc.claude_pct_text + " " + root.i18n.lbl_available;
                                             font-size: 11px;
                                             font-weight: 700;
                                             color: acc.claude_percent <= 0 ? #f87171 : (acc.claude_percent <= 20 ? #fbbf24 : #4ade80);
@@ -948,9 +946,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: space-between;
                                         Text {
-                                            text: root.quota_display_mode == "fraction" 
-                                                ? root.i18n.lbl_acc_claude_week + ((acc.claude_weekly_percent / 100.0) + "") + " " + root.i18n.lbl_remaining
-                                                : root.i18n.lbl_acc_claude_week + acc.claude_weekly_percent + "% " + root.i18n.lbl_available;
+                                            text: root.i18n.lbl_acc_claude_week + acc.claude_weekly_pct_text + " " + root.i18n.lbl_available;
                                             font-size: 11px;
                                             font-weight: 700;
                                             color: acc.claude_weekly_percent <= 0 ? #f87171 : (acc.claude_weekly_percent <= 20 ? #fbbf24 : #4ade80);
@@ -982,9 +978,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: space-between;
                                         Text {
-                                            text: root.quota_display_mode == "fraction" 
-                                                ? root.i18n.lbl_acc_gemini_5h + ((acc.gemini_percent / 100.0) + "") + " " + root.i18n.lbl_remaining
-                                                : root.i18n.lbl_acc_gemini_5h + acc.gemini_percent + "% " + root.i18n.lbl_available;
+                                            text: root.i18n.lbl_acc_gemini_5h + acc.gemini_pct_text + " " + root.i18n.lbl_available;
                                             font-size: 11px;
                                             font-weight: 700;
                                             color: acc.gemini_percent <= 0 ? #f87171 : (acc.gemini_percent <= 20 ? #fbbf24 : #4ade80);
@@ -1016,9 +1010,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: space-between;
                                         Text {
-                                            text: root.quota_display_mode == "fraction" 
-                                                ? root.i18n.lbl_acc_gemini_week + ((acc.gemini_weekly_percent / 100.0) + "") + " " + root.i18n.lbl_remaining
-                                                : root.i18n.lbl_acc_gemini_week + acc.gemini_weekly_percent + "% " + root.i18n.lbl_available;
+                                            text: root.i18n.lbl_acc_gemini_week + acc.gemini_weekly_pct_text + " " + root.i18n.lbl_available;
                                             font-size: 11px;
                                             font-weight: 700;
                                             color: acc.gemini_weekly_percent <= 0 ? #f87171 : (acc.gemini_weekly_percent <= 20 ? #fbbf24 : #4ade80);
@@ -2836,28 +2828,23 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // Quota Display Mode (Percentage vs Fraction)
+                                // Show Hundredths of Percent
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 2px;
-                                        Text { text: root.i18n.lbl_quota_mode; font-size: 12px; color: #e4e4e7; }
-                                        Text { text: root.i18n.lbl_quota_mode_desc; font-size: 11px; color: #71717a; }
+                                        Text { text: root.i18n.lbl_quota_show_hundredths; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_quota_show_hundredths_desc; font-size: 11px; color: #71717a; }
                                     }
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        ActionButton {
-                                            text: root.i18n.opt_percent;
-                                            is_primary: root.quota_display_mode == "percent";
-                                            is_accent: root.quota_display_mode == "percent";
-                                            clicked => { root.set_quota_display_mode("percent"); }
-                                        }
-                                        ActionButton {
-                                            text: root.i18n.opt_fraction;
-                                            is_primary: root.quota_display_mode == "fraction";
-                                            is_accent: root.quota_display_mode == "fraction";
-                                            clicked => { root.set_quota_display_mode("fraction"); }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.quota_show_hundredths;
+                                            toggled => {
+                                                root.quota_show_hundredths = !root.quota_show_hundredths;
+                                                root.toggle_quota_show_hundredths();
+                                            }
                                         }
                                     }
                                 }

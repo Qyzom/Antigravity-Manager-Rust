@@ -789,6 +789,8 @@ fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_dash_show_gemini_desc: t.lbl_dash_show_gemini_desc.into(),
         lbl_dash_show_reset: t.lbl_dash_show_reset.into(),
         lbl_dash_show_reset_desc: t.lbl_dash_show_reset_desc.into(),
+        lbl_quota_show_hundredths: t.lbl_quota_show_hundredths.into(),
+        lbl_quota_show_hundredths_desc: t.lbl_quota_show_hundredths_desc.into(),
     };
     ui.set_github_update_status(t.btn_check_updates.clone().into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
@@ -954,12 +956,16 @@ fn capture_and_save_screenshots(target_dir: &str) -> Result<(), Box<dyn std::err
             quota_percent: 82,
             quota_reset: "in 4h 08m".into(),
             claude_percent: 100,
+            claude_pct_text: "100%".into(),
             claude_reset: "in 2h 44m".into(),
             claude_weekly_percent: 100,
+            claude_weekly_pct_text: "100%".into(),
             claude_weekly_reset: "in 4d 21h".into(),
             gemini_percent: 82,
+            gemini_pct_text: "82%".into(),
             gemini_reset: "in 4h 08m".into(),
             gemini_weekly_percent: 48,
+            gemini_weekly_pct_text: "48%".into(),
             gemini_weekly_reset: "in 4d 21h".into(),
             status: "ACTIVE".into(),
             is_active: true,
@@ -982,12 +988,16 @@ fn capture_and_save_screenshots(target_dir: &str) -> Result<(), Box<dyn std::err
             quota_percent: 8,
             quota_reset: "in 49h 50m".into(),
             claude_percent: 100,
+            claude_pct_text: "100%".into(),
             claude_reset: "in 4h 00m".into(),
             claude_weekly_percent: 62,
+            claude_weekly_pct_text: "62%".into(),
             claude_weekly_reset: "in 1d 02h".into(),
             gemini_percent: 100,
+            gemini_pct_text: "100%".into(),
             gemini_reset: "in 4h 00m".into(),
             gemini_weekly_percent: 8,
+            gemini_weekly_pct_text: "8%".into(),
             gemini_weekly_reset: "in 2d 01h".into(),
             status: "ACTIVE".into(),
             is_active: true,
@@ -1764,7 +1774,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_setting_timeout_str(cfg.request_timeout_secs.to_string().into());
         main_window.set_setting_heartbeat_str(cfg.heartbeat_interval_secs.to_string().into());
         main_window.set_group_reasoning_clones(cfg.group_reasoning_clones);
-        main_window.set_quota_display_mode(cfg.quota_display_mode.clone().into());
+        main_window.set_quota_show_hundredths(cfg.quota_show_hundredths);
         main_window.set_quota_view_mode(cfg.quota_view_mode.clone().into());
         main_window.set_hide_sidebar_brand(cfg.hide_sidebar_brand);
         main_window.set_show_logs_tab(cfg.show_logs_tab);
@@ -1840,6 +1850,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 quota_reset: AppConfig::localize_reset_str(&acc.claude_reset, is_ru, is_zh)
                     .into(),
                 claude_percent: acc.claude_percent,
+                claude_pct_text: cfg.format_percent_num(AppConfig::exact_account_claude_pct(acc)).into(),
                 claude_reset: AppConfig::localize_reset_str(
                     &acc.claude_reset,
                     is_ru,
@@ -1847,6 +1858,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
                 .into(),
                 claude_weekly_percent: acc.claude_weekly_percent,
+                claude_weekly_pct_text: cfg.format_percent_num(acc.claude_weekly_percent as f64).into(),
                 claude_weekly_reset: AppConfig::localize_reset_str(
                     &acc.claude_weekly_reset,
                     is_ru,
@@ -1854,8 +1866,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
                 .into(),
                 gemini_percent: acc.gemini_percent,
+                gemini_pct_text: cfg.format_percent_num(AppConfig::exact_account_gemini_pct(acc)).into(),
                 gemini_reset: AppConfig::localize_reset_str(&acc.gemini_reset, is_ru, is_zh).into(),
                 gemini_weekly_percent: acc.gemini_weekly_percent,
+                gemini_weekly_pct_text: cfg.format_percent_num(acc.gemini_weekly_percent as f64).into(),
                 gemini_weekly_reset: AppConfig::localize_reset_str(
                     &acc.gemini_weekly_reset,
                     is_ru,
@@ -2932,19 +2946,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Quota display mode callback
+    // Quota hundredths display callback
     let c_qdm = Arc::clone(&config_arc);
     let h_qdm = window_handle.clone();
     let v_qdm = Arc::clone(&cfg_version);
-    main_window.on_set_quota_display_mode(move |mode_slint| {
-        let mode_str = mode_slint.to_string();
-        {
+    main_window.on_toggle_quota_show_hundredths(move || {
+        let next_val = {
             let mut cfg = c_qdm.write();
-            cfg.quota_display_mode = mode_str.clone();
+            cfg.quota_show_hundredths = !cfg.quota_show_hundredths;
             let _ = cfg.save();
-        }
+            cfg.quota_show_hundredths
+        };
         if let Some(h) = h_qdm.upgrade() {
-            h.set_quota_display_mode(mode_str.into());
+            h.set_quota_show_hundredths(next_val);
         }
         v_qdm.fetch_add(1, Ordering::SeqCst);
     });
@@ -3747,6 +3761,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .into(),
                             claude_percent: acc.claude_percent,
+                            claude_pct_text: cfg.format_percent_num(AppConfig::exact_account_claude_pct(acc)).into(),
                             claude_reset: AppConfig::localize_reset_str(
                                 &acc.claude_reset,
                                 is_ru,
@@ -3754,6 +3769,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .into(),
                             claude_weekly_percent: acc.claude_weekly_percent,
+                            claude_weekly_pct_text: cfg.format_percent_num(acc.claude_weekly_percent as f64).into(),
                             claude_weekly_reset: AppConfig::localize_reset_str(
                                 &acc.claude_weekly_reset,
                                 is_ru,
@@ -3761,6 +3777,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .into(),
                             gemini_percent: acc.gemini_percent,
+                            gemini_pct_text: cfg.format_percent_num(AppConfig::exact_account_gemini_pct(acc)).into(),
                             gemini_reset: AppConfig::localize_reset_str(
                                 &acc.gemini_reset,
                                 is_ru,
@@ -3768,6 +3785,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                             .into(),
                             gemini_weekly_percent: acc.gemini_weekly_percent,
+                            gemini_weekly_pct_text: cfg.format_percent_num(acc.gemini_weekly_percent as f64).into(),
                             gemini_weekly_reset: AppConfig::localize_reset_str(
                                 &acc.gemini_weekly_reset,
                                 is_ru,

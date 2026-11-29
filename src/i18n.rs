@@ -393,6 +393,8 @@ pub struct TranslationBundle {
     pub lbl_dash_show_gemini_desc: String,
     pub lbl_dash_show_reset: String,
     pub lbl_dash_show_reset_desc: String,
+    pub lbl_quota_show_hundredths: String,
+    pub lbl_quota_show_hundredths_desc: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {
