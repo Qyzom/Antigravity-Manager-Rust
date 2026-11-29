@@ -894,8 +894,8 @@ async fn gemini_content(
         };
 
         let mut req_token = account.api_key.clone();
-        let client_id_str = client_id.clone();
-        let machine_id_str = machine_id.clone();
+        let _client_id_str = client_id.clone();
+        let _machine_id_str = machine_id.clone();
         let mut res_opt = None;
         let mut hit_429 = false;
         let mut hit_auth = false;
@@ -903,30 +903,20 @@ async fn gemini_content(
         for &endpoint_url in endpoints {
             let headers_to_use = if use_stream_endpoint {
                 build_upstream_headers(
-                    &req_token,
-                    &client_id_str,
-                    &machine_id_str,
-                    platform_str,
-                    &ide_ver,
-                    "AUTO",
-                    "stable",
-                    true,
-                    true,
-                    &target_model,
-                )
+&req_token,
+platform_str,
+&ide_ver,
+"AUTO",
+&target_model,
+)
             } else {
                 build_upstream_headers_json(
-                    &req_token,
-                    &client_id_str,
-                    &machine_id_str,
-                    platform_str,
-                    &ide_ver,
-                    "AUTO",
-                    "stable",
-                    true,
-                    true,
-                    &target_model,
-                )
+&req_token,
+platform_str,
+&ide_ver,
+"AUTO",
+&target_model,
+)
             };
 
             match post_upstream_with_waf_retry(
@@ -994,30 +984,20 @@ async fn gemini_content(
 
                                 let retry_headers = if use_stream_endpoint {
                                     build_upstream_headers(
-                                        &req_token,
-                                        &client_id,
-                                        &machine_id,
-                                        platform_str,
-                                        &ide_ver,
-                                        "AUTO",
-                                        "stable",
-                                        true,
-                                        true,
-                                        &target_model,
-                                    )
+&req_token,
+platform_str,
+&ide_ver,
+"AUTO",
+&target_model,
+)
                                 } else {
                                     build_upstream_headers_json(
-                                        &req_token,
-                                        &client_id,
-                                        &machine_id,
-                                        platform_str,
-                                        &ide_ver,
-                                        "AUTO",
-                                        "stable",
-                                        true,
-                                        true,
-                                        &target_model,
-                                    )
+&req_token,
+platform_str,
+&ide_ver,
+"AUTO",
+&target_model,
+)
                                 };
 
                                 if let Ok(retry_res) = client

@@ -1449,17 +1449,12 @@ mod tests {
 
         // 2. Verify Claude upstream headers
         let headers_claude = build_upstream_headers(
-            " ya29.test_token_with_whitespace \n",
-            "dummy_client_id",
-            "dummy_machine_id",
-            "LINUX",
-            "2.29.1",
-            "x86_64",
-            "stable",
-            true,
-            true,
-            "claude-sonnet-4-6",
-        );
+" ya29.test_token_with_whitespace \n",
+"LINUX",
+"2.29.1",
+"x86_64",
+"claude-sonnet-4-6",
+);
 
         assert_eq!(
             headers_claude.get("authorization").unwrap(),
@@ -1490,17 +1485,12 @@ mod tests {
 
         // 3. Verify Gemini upstream headers (must not attach anthropic-beta) & JSON non-stream accept
         let headers_gemini = build_upstream_headers_json(
-            "ya29.gemini_token",
-            "dummy_client_id",
-            "dummy_machine_id",
-            "WINDOWS",
-            "2.29.1",
-            "arm64",
-            "stable",
-            false,
-            false,
-            "gemini-3.8-flash-medium",
-        );
+"ya29.gemini_token",
+"WINDOWS",
+"2.29.1",
+"arm64",
+"gemini-3.8-flash-medium",
+);
         assert!(!headers_gemini.contains_key("anthropic-beta"));
         assert_eq!(headers_gemini.get("accept").unwrap(), "application/json");
         let ua_win = headers_gemini.get("user-agent").unwrap().to_str().unwrap();

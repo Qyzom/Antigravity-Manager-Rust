@@ -163,9 +163,9 @@ pub(crate) async fn execute_generate_content(
             platform_str,
             ide_ver,
             spoof_arch,
-            spoof_channel,
-            spoof_go,
-            inject_app_meta,
+            _spoof_channel,
+            _spoof_go,
+            _inject_app_meta,
             lock_prod,
             cooldown_429,
             cooldown_secs,
@@ -189,7 +189,7 @@ pub(crate) async fn execute_generate_content(
         };
 
         let client = state.get_client_for_account(&account);
-        let (client_id, machine_id) = if let Some(ref dp) = account.device_profile {
+        let (_client_id, _machine_id) = if let Some(ref dp) = account.device_profile {
             (dp.dev_device_id.clone(), dp.machine_id.clone())
         } else {
             (
@@ -213,17 +213,12 @@ pub(crate) async fn execute_generate_content(
 
         for endpoint_url in endpoints {
             let headers = build_upstream_headers_json(
-                &account.api_key,
-                &client_id,
-                &machine_id,
-                platform_str,
-                &ide_ver,
-                &spoof_arch,
-                &spoof_channel,
-                spoof_go,
-                inject_app_meta,
-                target_model_for_headers,
-            );
+&account.api_key,
+platform_str,
+&ide_ver,
+&spoof_arch,
+target_model_for_headers,
+);
 
             match client
                 .post(*endpoint_url)
@@ -264,17 +259,12 @@ pub(crate) async fn execute_generate_content(
 
                         for endpoint_url in endpoints {
                             let headers = build_upstream_headers_json(
-                                &account.api_key,
-                                &client_id,
-                                &machine_id,
-                                platform_str,
-                                &ide_ver,
-                                &spoof_arch,
-                                &spoof_channel,
-                                spoof_go,
-                                inject_app_meta,
-                                target_model_for_headers,
-                            );
+&account.api_key,
+platform_str,
+&ide_ver,
+&spoof_arch,
+target_model_for_headers,
+);
                             if let Ok(retry_res) = client
                                 .post(*endpoint_url)
                                 .headers(headers)
