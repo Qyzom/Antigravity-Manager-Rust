@@ -244,16 +244,16 @@ pub async fn fetch_user_quota_summary_with_ua(
             if resp.status().is_success() {
                 if let Ok(data) = resp.json::<QuotaSummaryResponse>().await {
                     let mut claude_5h_frac = 1.0f64;
-                    let mut claude_5h_reset = "in 4h 00m".to_string();
+                    let mut claude_5h_reset = "4h 00m".to_string();
                     let mut claude_week_frac = 1.0f64;
-                    let mut claude_week_reset = "in 7d 00h".to_string();
+                    let mut claude_week_reset = "7d 00h".to_string();
                     let mut seen_claude_5h = false;
                     let mut seen_claude_week = false;
 
                     let mut gemini_5h_frac = 1.0f64;
-                    let mut gemini_5h_reset = "in 4h 00m".to_string();
+                    let mut gemini_5h_reset = "4h 00m".to_string();
                     let mut gemini_week_frac = 1.0f64;
-                    let mut gemini_week_reset = "in 7d 00h".to_string();
+                    let mut gemini_week_reset = "7d 00h".to_string();
                     let mut seen_gemini_5h = false;
                     let mut seen_gemini_week = false;
 
@@ -274,7 +274,7 @@ pub async fn fetch_user_quota_summary_with_ua(
                             let win = bucket.window.as_deref().unwrap_or("").to_lowercase();
 
                             let mut total_hours = 4;
-                            let mut formatted_reset = "in 4h 00m".to_string();
+                            let mut formatted_reset = "4h 00m".to_string();
                             if let Some(rt) = bucket.reset_time {
                                 if let Ok(parsed_time) = DateTime::parse_from_rfc3339(&rt) {
                                     let now = Utc::now();
@@ -286,11 +286,11 @@ pub async fn fetch_user_quota_summary_with_ua(
                                     let h = total_hours % 24;
                                     let m = total_min % 60;
                                     formatted_reset = if days > 0 {
-                                        format!("in {}d {:02}h", days, h)
+                                        format!("{}d {:02}h", days, h)
                                     } else if h > 0 {
-                                        format!("in {}h {:02}m", h, m)
+                                        format!("{}h {:02}m", h, m)
                                     } else {
-                                        format!("in {}m", m)
+                                        format!("{}m", m)
                                     };
                                 }
                             }
@@ -374,13 +374,13 @@ pub async fn fetch_user_quota_summary_with_ua(
 
     DetailedQuotaInfo {
         claude_percent: 100,
-        claude_reset: "in 4h 00m".to_string(),
+        claude_reset: "4h 00m".to_string(),
         claude_weekly_percent: 100,
-        claude_weekly_reset: "in 7d 00h".to_string(),
+        claude_weekly_reset: "7d 00h".to_string(),
         gemini_percent: 100,
-        gemini_reset: "in 4h 00m".to_string(),
+        gemini_reset: "4h 00m".to_string(),
         gemini_weekly_percent: 100,
-        gemini_weekly_reset: "in 7d 00h".to_string(),
+        gemini_weekly_reset: "7d 00h".to_string(),
     }
 }
 
@@ -478,7 +478,7 @@ pub async fn fetch_account_models_and_quota_with_ua(
 
                     let mut account_models: Vec<AccountModelStatus> = Vec::new();
                     let mut min_fraction: f64 = 1.0;
-                    let mut nearest_reset = "in 4h 00m".to_string();
+                    let mut nearest_reset = "4h 00m".to_string();
 
                     for (id, entry) in data.models {
                         let is_internal = entry.is_internal.unwrap_or(false)
@@ -535,7 +535,7 @@ pub async fn fetch_account_models_and_quota_with_ua(
                                 let minutes = dur.num_minutes().max(0);
                                 let hours = minutes / 60;
                                 let rem_min = minutes % 60;
-                                nearest_reset = format!("in {}h {:02}m", hours, rem_min);
+                                nearest_reset = format!("{}h {:02}m", hours, rem_min);
                             }
                         }
 
