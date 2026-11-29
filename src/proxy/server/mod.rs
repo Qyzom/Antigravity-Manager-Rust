@@ -182,6 +182,7 @@ async fn post_upstream_with_waf_retry(
         .send()
         .await?;
     if resp.status() == StatusCode::TOO_MANY_REQUESTS
+        && !resp.headers().contains_key("retry-after")
         && crate::proxy::antigravity::fold_system_instruction_into_contents(payload_json)
     {
         log::info!(
