@@ -44,31 +44,9 @@ impl AppState {
                 return c.clone();
             }
         }
-        let emulation_profiles = [
-            wreq_util::Emulation::Chrome134,
-            wreq_util::Emulation::Chrome135,
-            wreq_util::Emulation::Chrome136,
-        ];
         let hash = account.id.bytes().fold(0usize, |acc, b| acc.wrapping_mul(31).wrapping_add(b as usize));
-        let emulation = emulation_profiles[hash % emulation_profiles.len()];
 
-        let mut builder = wreq::Client::builder()
-            .emulation(emulation)
-            .tcp_nodelay(true)
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .tcp_keepalive(Some(std::time::Duration::from_secs(30)))
-            // Google GFE silently drops idle TCP connections after 20-30s
-            .pool_idle_timeout(Some(std::time::Duration::from_secs(15)))
-            .pool_max_idle_per_host(10)
-            .timeout(std::time::Duration::from_secs(600));
-
-        if !p_trim.is_empty() {
-            if let Ok(proxy) = wreq::Proxy::all(p_trim) {
-                builder = builder.proxy(proxy);
-            }
-        }
-
-        if let Ok(c) = builder.build() {
+        if let Ok(c) = build_gfe_wreq_client(hash % 3, account.proxy_url.as_deref()) {
             let mut w = self.proxy_clients.write();
             if w.len() >= 64 {
                 w.clear();
@@ -78,6 +56,34 @@ impl AppState {
         }
         self.http_client.clone()
     }
+}
+
+pub fn build_gfe_wreq_client(
+    profile_idx: usize,
+    proxy_url: Option<&str>,
+) -> Result<wreq::Client, wreq::Error> {
+    let emulation = match profile_idx % 3 {
+        0 => wreq_util::Emulation::Chrome134,
+        1 => wreq_util::Emulation::Chrome135,
+        _ => wreq_util::Emulation::Chrome136,
+    };
+    let mut builder = wreq::Client::builder()
+        .emulation(emulation)
+        .tcp_nodelay(true)
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .tcp_keepalive(Some(std::time::Duration::from_secs(30)))
+        // Google GFE silently drops idle TCP connections after 20-30s
+        .pool_idle_timeout(Some(std::time::Duration::from_secs(15)))
+        .pool_max_idle_per_host(10)
+        // Allow long thinking/reasoning streams (1h) while connect_timeout catches dead endpoints in 10s
+        .timeout(std::time::Duration::from_secs(3600));
+
+    if let Some(p) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(proxy) = wreq::Proxy::all(p) {
+            builder = builder.proxy(proxy);
+        }
+    }
+    builder.build()
 }
 
 fn refresh_singleflight_lock(account_id: &str) -> Arc<tokio::sync::Mutex<()>> {

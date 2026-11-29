@@ -1331,15 +1331,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let proxy_running = Arc::new(AtomicBool::new(false));
 
     // Shared AppState for server and direct UI actions (diagnostics, MCP, proxy testing)
-    let shared_http_client = wreq::Client::builder()
-        .emulation(wreq_util::Emulation::Chrome136)
-        .tcp_nodelay(true)
-        .tcp_keepalive(Some(Duration::from_secs(30)))
-        .pool_idle_timeout(Some(Duration::from_secs(90)))
-        .pool_max_idle_per_host(32)
-        .timeout(Duration::from_secs(120))
-        .build()
-        .unwrap_or_default();
+    let shared_http_client = amr::proxy::server::build_gfe_wreq_client(2, None).unwrap_or_default();
 
     let shared_app_state = Arc::new(AppState {
         config: Arc::clone(&config_arc),

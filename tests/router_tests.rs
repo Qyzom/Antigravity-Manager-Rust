@@ -1509,8 +1509,8 @@ mod tests {
 
         // 4. Verify get_official_hub_user_agent
         let official_ua = get_official_hub_user_agent();
-        assert!(official_ua.starts_with("antigravity/hub/2.32.1"));
-        assert!(official_ua.contains("cl=1021296516"));
+        assert!(official_ua.starts_with("antigravity/hub/2.33.0"));
+        assert!(official_ua.contains("os_type=windows; arch=amd64; cl=1023160026"));
     }
 
     #[test]
