@@ -399,6 +399,16 @@ pub fn process_antigravity_to_openai_stream(
                                                 accumulated_response.clone()
                                             };
                                             record_stream_completion(&log_ctx, in_tok, out_tok, total_cached_tokens, &resp_display);
+                                            let think_tok = if total_thinking_tokens > 0 {
+                                                total_thinking_tokens
+                                            } else if !accumulated_reasoning.is_empty() {
+                                                (accumulated_reasoning.chars().count() as u64).div_ceil(4)
+                                            } else {
+                                                0
+                                            };
+                                            if let Some(ref ctx) = log_ctx {
+                                                ctx.stats.record_thinking_tokens(think_tok);
+                                            }
                                             return;
                                         }
 
@@ -563,8 +573,15 @@ pub fn process_antigravity_to_openai_stream(
                                                             total_cached_tokens,
                                                         );
                                                         record_stream_completion(&log_ctx, in_tok, out_tok, total_cached_tokens, &resp_display);
+                                                        let think_tok = if total_thinking_tokens > 0 {
+                                                            total_thinking_tokens
+                                                        } else if !accumulated_reasoning.is_empty() {
+                                                            (accumulated_reasoning.chars().count() as u64).div_ceil(4)
+                                                        } else {
+                                                            0
+                                                        };
                                                         if let Some(ref ctx) = log_ctx {
-                                                            ctx.stats.record_thinking_tokens(total_thinking_tokens);
+                                                            ctx.stats.record_thinking_tokens(think_tok);
                                                         }
                                                         return;
                                                     }
@@ -601,6 +618,16 @@ pub fn process_antigravity_to_openai_stream(
             total_cached_tokens,
         );
         record_stream_completion(&log_ctx, in_tok, out_tok, total_cached_tokens, &resp_display);
+        let think_tok = if total_thinking_tokens > 0 {
+            total_thinking_tokens
+        } else if !accumulated_reasoning.is_empty() {
+            (accumulated_reasoning.chars().count() as u64).div_ceil(4)
+        } else {
+            0
+        };
+        if let Some(ref ctx) = log_ctx {
+            ctx.stats.record_thinking_tokens(think_tok);
+        }
     }
 }
 
@@ -641,6 +668,7 @@ pub fn process_antigravity_to_claude_stream(
         let mut total_input_tokens: u64 = resolve_input_tokens(0, &log_ctx);
         let mut total_cached_tokens: u64 = 0;
         let mut total_thinking_tokens: u64 = 0;
+        let mut estimated_thinking_tokens: u64 = 0;
         let mut accumulated_response = String::new();
         let mut has_emitted_tools = false;
 
@@ -674,6 +702,14 @@ pub fn process_antigravity_to_claude_stream(
                                                 accumulated_response.as_str()
                                             };
                                             record_stream_completion(&log_ctx, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display);
+                                            let think_tok = if total_thinking_tokens > 0 {
+                                                total_thinking_tokens
+                                            } else {
+                                                estimated_thinking_tokens
+                                            };
+                                            if let Some(ref ctx) = log_ctx {
+                                                ctx.stats.record_thinking_tokens(think_tok);
+                                            }
                                             return;
                                         }
 
@@ -786,6 +822,7 @@ pub fn process_antigravity_to_claude_stream(
                                                                 }
 
                                                                 if is_thought {
+                                                                    estimated_thinking_tokens += (txt.chars().count() as u64).div_ceil(4);
                                                                     if active_block == Some("text") {
                                                                         yield Ok(claude_block_stop_sse(block_index));
                                                                         block_index += 1;
@@ -902,8 +939,13 @@ pub fn process_antigravity_to_claude_stream(
                                                             accumulated_response.as_str()
                                                         };
                                                         record_stream_completion(&log_ctx, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display);
+                                                        let think_tok = if total_thinking_tokens > 0 {
+                                                            total_thinking_tokens
+                                                        } else {
+                                                            estimated_thinking_tokens
+                                                        };
                                                         if let Some(ref ctx) = log_ctx {
-                                                            ctx.stats.record_thinking_tokens(total_thinking_tokens);
+                                                            ctx.stats.record_thinking_tokens(think_tok);
                                                         }
                                                         return;
                                                     }
@@ -938,6 +980,14 @@ pub fn process_antigravity_to_claude_stream(
             accumulated_response.as_str()
         };
         record_stream_completion(&log_ctx, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display);
+        let think_tok = if total_thinking_tokens > 0 {
+            total_thinking_tokens
+        } else {
+            estimated_thinking_tokens
+        };
+        if let Some(ref ctx) = log_ctx {
+            ctx.stats.record_thinking_tokens(think_tok);
+        }
     }
 }
 

@@ -42,13 +42,13 @@ export component MainWindow inherits Window {
     in-out property <string> global_claude_reset: "in 4h 00m";
     in-out property <int> global_claude_weekly_percent: 100;
     in-out property <string> global_claude_weekly_label: "100% Available";
-    in-out property <string> global_claude_weekly_reset: "in 7d 00h";
+    in-out property <string> global_claude_weekly_reset: "7d 00h";
     in-out property <int> global_gemini_percent: 100;
     in-out property <string> global_gemini_label: "100% Available";
     in-out property <string> global_gemini_reset: "in 4h 00m";
     in-out property <int> global_gemini_weekly_percent: 100;
     in-out property <string> global_gemini_weekly_label: "100% Available";
-    in-out property <string> global_gemini_weekly_reset: "in 7d 00h";
+    in-out property <string> global_gemini_weekly_reset: "7d 00h";
     in-out property <int> healthy_accounts_count: 0;
 
     // Config Folder
@@ -1569,6 +1569,24 @@ export component MainWindow inherits Window {
                                             ToggleSwitch {
                                                 checked: root.failover_on_429;
                                                 toggled => { root.toggle_failover_429(); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 1px;
+                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: root.hide_unavailable_models;
+                                                toggled => { root.toggle_hide_unavailable_models(); }
                                             }
                                         }
                                     }
