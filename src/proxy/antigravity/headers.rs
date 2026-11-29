@@ -1,0 +1,109 @@
+pub const OFFICIAL_HUB_VERSION: &str = "2.32.1";
+pub const OFFICIAL_HUB_CL: &str = "1021296516";
+
+pub fn get_official_hub_user_agent_with_meta(
+    platform: Option<&str>,
+    ide_version: Option<&str>,
+    arch_override: Option<&str>,
+) -> String {
+    let os_type = match platform.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
+        Some(p) => match p.to_uppercase().as_str() {
+            "WINDOWS" => "windows",
+            "MACOS" | "DARWIN" => "darwin",
+            _ => "linux",
+        },
+        None => match std::env::consts::OS {
+            "windows" => "windows",
+            "macos" => "darwin",
+            "linux" => "linux",
+            other => other,
+        },
+    };
+    let arch = match arch_override.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
+        Some(a) => match a.to_lowercase().as_str() {
+            "arm64" | "aarch64" => "arm64",
+            "x86_64" | "amd64" | "x64" => "amd64",
+            _ => match std::env::consts::ARCH {
+                "aarch64" => "arm64",
+                _ => "amd64",
+            },
+        },
+        None => match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            _ => "amd64",
+        },
+    };
+    let env_ver = std::env::var("AMR_HUB_VERSION").ok().filter(|s| !s.trim().is_empty());
+    let ver = ide_version
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(env_ver.as_deref())
+        .unwrap_or(OFFICIAL_HUB_VERSION);
+    let env_cl = std::env::var("AMR_HUB_CL").ok().filter(|s| !s.trim().is_empty());
+    let cl_default = match ver {
+        "2.23.1" => "998881661",
+        "2.28.1" => "1000353293",
+        "2.29.1" => "1015941558",
+        "2.32.1" => "1021296516",
+        "2.33.0" => "1023160026",
+        "1.107.0" => "987654321",
+        _ => OFFICIAL_HUB_CL,
+    };
+    let cl = env_cl.as_deref().unwrap_or(cl_default);
+    format!(
+        "antigravity/hub/{} (aidev_client; os_type={}; arch={}; cl={})",
+        ver, os_type, arch, cl
+    )
+}
+
+pub fn get_official_hub_user_agent() -> String {
+    get_official_hub_user_agent_with_meta(None, None, None)
+}
+
+/// Ensures any custom egress User-Agent retains the required `antigravity` client identity
+/// so Google Cloud Code Pa does not reject it with HTTP 403.
+pub fn sanitize_egress_user_agent(custom_ua: &str) -> String {
+    let trimmed = custom_ua.trim();
+    if trimmed.is_empty() || !trimmed.to_ascii_lowercase().contains("antigravity") {
+        return get_official_hub_user_agent();
+    }
+    trimmed.to_string()
+}
+
+pub fn get_google_client_id() -> String {
+    let p1 = "1071006060591-tmhss";
+    let p2 = "in2h21lcre235vtolojh";
+    let p3 = "4g403ep.apps.googleusercontent.com";
+    format!("{}{}{}", p1, p2, p3)
+}
+
+pub fn get_google_client_secret() -> String {
+    let p1 = "GOC";
+    let p2 = "SPX-K58";
+    let p3 = "FWR486LdLJ1mLB8sXC4z6qDAf";
+    format!("{}{}{}", p1, p2, p3)
+}
+
+pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+pub const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
+pub const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+
+pub const LOAD_PROJECT_ENDPOINTS: [&str; 2] = [
+    "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+    "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:loadCodeAssist",
+];
+
+pub const FETCH_MODELS_ENDPOINTS: [&str; 2] = [
+    "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
+    "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels",
+];
+
+pub const STREAM_ENDPOINTS: [&str; 2] = [
+    "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+    "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+];
+
+pub const GENERATE_ENDPOINTS: [&str; 2] = [
+    "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent",
+    "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:generateContent",
+];
