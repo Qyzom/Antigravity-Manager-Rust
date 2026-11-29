@@ -756,6 +756,8 @@ fn apply_translations(ui: &MainWindow, lang: Language) {
         sec_error_spoofing_desc: t.sec_error_spoofing_desc.into(),
         lbl_hide_unavailable_models: t.lbl_hide_unavailable_models.into(),
         lbl_hide_unavailable_models_desc: t.lbl_hide_unavailable_models_desc.into(),
+        lbl_show_experimental_models: t.lbl_show_experimental_models.into(),
+        lbl_show_experimental_models_desc: t.lbl_show_experimental_models_desc.into(),
         lbl_diag_quota_notice: t.lbl_diag_quota_notice.into(),
         btn_show_key: t.btn_show_key.into(),
         btn_hide_key: t.btn_hide_key.into(),
@@ -1760,6 +1762,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_mcp_search_max_results(cfg.mcp_search_max_results as i32);
         main_window.set_standardized_error_handling(cfg.standardized_error_handling);
         main_window.set_hide_unavailable_models(cfg.hide_unavailable_models);
+        main_window.set_show_experimental_models(cfg.show_experimental_models);
         main_window.set_enable_billing_emulation(cfg.enable_billing_emulation);
         main_window.set_cadence_jitter_percent(cfg.cadence_jitter_percent as i32);
         main_window.set_setting_check_updates(cfg.check_updates_startup);
@@ -3154,6 +3157,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cfg = c_hide_unavail.read();
             refresh_connectors_ui(&h, &cfg);
         }
+    });
+
+    let c_show_exp = Arc::clone(&config_arc);
+    let h_show_exp = window_handle.clone();
+    let m_show_exp = models_model.clone();
+    main_window.on_toggle_show_experimental_models(move || {
+        let (next_val, display_models, cfg_snapshot) = {
+            let mut cfg = c_show_exp.write();
+            cfg.show_experimental_models = !cfg.show_experimental_models;
+            cfg.rebuild_models_from_accounts();
+            let _ = cfg.save();
+            (
+                cfg.show_experimental_models,
+                get_display_models(&cfg),
+                cfg.clone(),
+            )
+        };
+        m_show_exp.set_vec(display_models);
+        if let Some(h) = h_show_exp.upgrade() {
+            h.set_show_experimental_models(next_val);
+            refresh_connectors_ui(&h, &cfg_snapshot);
+        }
+        tokio::task::spawn_blocking(move || {
+            amr::connectors::sync_all_enabled(&cfg_snapshot);
+        });
     });
 
     let c_bill = Arc::clone(&config_arc);
