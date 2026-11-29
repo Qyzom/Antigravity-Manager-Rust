@@ -1,4 +1,4 @@
-use wreq::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
+// Upstream HTTP header builders for Google Cloud Code Pa.
 
 pub fn build_upstream_headers_with_accept(
     token: &str,
