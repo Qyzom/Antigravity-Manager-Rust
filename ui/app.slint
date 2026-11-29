@@ -2306,53 +2306,6 @@ export component MainWindow inherits Window {
                                 }
                             }
 
-                            // Hide Unavailable Models Card
-                            Rectangle {
-                                background: #18181b;
-                                border-radius: 8px;
-                                border-width: 1px;
-                                border-color: #27272a;
-
-                                VerticalLayout {
-                                    padding: 10px;
-                                    spacing: 6px;
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        VerticalLayout {
-                                            spacing: 2px;
-                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 700; color: #ffffff; }
-                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            ToggleSwitch {
-                                                checked: root.hide_unavailable_models;
-                                                toggled => { root.toggle_hide_unavailable_models(); }
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle { height: 1px; background: #27272a; }
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        VerticalLayout {
-                                            spacing: 2px;
-                                            Text { text: root.i18n.lbl_show_experimental_models; font-size: 11px; font-weight: 700; color: #ffffff; }
-                                            Text { text: root.i18n.lbl_show_experimental_models_desc; font-size: 10px; color: #71717a; }
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            ToggleSwitch {
-                                                checked: root.show_experimental_models;
-                                                toggled => { root.toggle_show_experimental_models(); }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
                             // Billing & Quota Emulation Card
                             Rectangle {
                                 background: #18181b;
