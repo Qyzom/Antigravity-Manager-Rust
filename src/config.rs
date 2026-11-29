@@ -325,7 +325,7 @@ fn default_max_log_entries() -> usize {
 }
 
 pub const VERSION_AMR_RELEASE: &str = "2.23.1";
-pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.32.1";
+pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.33.0";
 
 fn default_spoof_platform() -> String {
     "AUTO".to_string()
@@ -613,11 +613,8 @@ impl AppConfig {
             "LINUX" => "LINUX",
             "WINDOWS" => "WINDOWS",
             "MACOS" | "DARWIN" => "MACOS",
-            _ => match std::env::consts::OS {
-                "windows" => "WINDOWS",
-                "macos" => "MACOS",
-                _ => "LINUX",
-            },
+            // Default AUTO to WINDOWS so User-Agent matches the captured Windows x64 Hub CL
+            _ => "WINDOWS",
         }
     }
     pub fn config_path() -> PathBuf {
@@ -988,7 +985,9 @@ impl AppConfig {
 
         if self.config_version.trim() != current_ver {
             if self.config_version.trim().is_empty()
-                && (self.spoof_ide_version == "2.29.1" || self.spoof_ide_version == "2.23.1")
+                && (self.spoof_ide_version == "2.32.1"
+                    || self.spoof_ide_version == "2.29.1"
+                    || self.spoof_ide_version == "2.23.1")
             {
                 self.spoof_ide_version = VERSION_ANTIGRAVITY_LATEST.to_string();
             }

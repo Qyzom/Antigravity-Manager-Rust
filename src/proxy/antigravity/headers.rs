@@ -1,37 +1,27 @@
-pub const OFFICIAL_HUB_VERSION: &str = "2.32.1";
-pub const OFFICIAL_HUB_CL: &str = "1021296516";
+pub const OFFICIAL_HUB_VERSION: &str = "2.33.0";
+pub const OFFICIAL_HUB_CL: &str = "1023160026";
 
 pub fn get_official_hub_user_agent_with_meta(
     platform: Option<&str>,
     ide_version: Option<&str>,
     arch_override: Option<&str>,
 ) -> String {
+    // Default to the captured official Windows x64 client pair (os_type=windows; arch=amd64)
+    // when AUTO/None so version + CL + platform remain consistent and never splice host OS.
     let os_type = match platform.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
         Some(p) => match p.to_uppercase().as_str() {
             "WINDOWS" => "windows",
             "MACOS" | "DARWIN" => "darwin",
             _ => "linux",
         },
-        None => match std::env::consts::OS {
-            "windows" => "windows",
-            "macos" => "darwin",
-            "linux" => "linux",
-            other => other,
-        },
+        None => "windows",
     };
     let arch = match arch_override.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
         Some(a) => match a.to_lowercase().as_str() {
             "arm64" | "aarch64" => "arm64",
-            "x86_64" | "amd64" | "x64" => "amd64",
-            _ => match std::env::consts::ARCH {
-                "aarch64" => "arm64",
-                _ => "amd64",
-            },
-        },
-        None => match std::env::consts::ARCH {
-            "aarch64" => "arm64",
             _ => "amd64",
         },
+        None => "amd64",
     };
     let env_ver = std::env::var("AMR_HUB_VERSION").ok().filter(|s| !s.trim().is_empty());
     let ver = ide_version
