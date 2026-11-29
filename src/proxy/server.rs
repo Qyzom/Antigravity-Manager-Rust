@@ -52,10 +52,12 @@ impl AppState {
         let mut builder = wreq::Client::builder()
             .emulation(emulation)
             .tcp_nodelay(true)
+            .connect_timeout(std::time::Duration::from_secs(10))
             .tcp_keepalive(Some(std::time::Duration::from_secs(30)))
-            .pool_idle_timeout(Some(std::time::Duration::from_secs(90)))
-            .pool_max_idle_per_host(32)
-            .timeout(std::time::Duration::from_secs(120));
+            // Google GFE silently drops idle TCP connections after 20-30s
+            .pool_idle_timeout(Some(std::time::Duration::from_secs(15)))
+            .pool_max_idle_per_host(10)
+            .timeout(std::time::Duration::from_secs(600));
 
         if !p_trim.is_empty() {
             if let Ok(proxy) = wreq::Proxy::all(p_trim) {
@@ -3439,9 +3441,10 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
                 .project_id
                 .clone()
                 .unwrap_or_else(|| "aicode-consumers".to_string());
+            let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, 1);
             serde_json::json!({
                 "project": project_id,
-                "requestId": format!("stt-diag-{}", uuid::Uuid::new_v4()),
+                "requestId": request_id,
                 "userAgent": "antigravity",
                 "requestType": "agent",
                 "model": gemini_model,
