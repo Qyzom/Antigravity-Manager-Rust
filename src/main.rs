@@ -2478,6 +2478,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let states_timer = Arc::clone(&account_update_states);
     let p_running_timer = Arc::clone(&proxy_running);
     let mut last_seen_version: u64 = 0;
+    let mut last_stats_key: Option<(i32, u64, u64, u64)> = None;
     let w_timer = window_handle.clone();
 
     timer.start(
@@ -2487,13 +2488,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(w) = w_timer.upgrade() {
                 w.set_proxy_running(p_running_timer.load(Ordering::SeqCst));
                 let range_idx = w.get_stat_time_range_index();
-                let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
-                let rs = s_timer.get_stats_for_range(range_idx, balancer_hit_rate);
-                let (all_reqs, _, _) = s_timer.get_metrics();
-                w.set_total_requests(amr::proxy::stats::format_with_commas(all_reqs).into());
-                w.set_total_tokens(amr::proxy::stats::format_with_commas(rs.total_tokens).into());
-                w.set_avg_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.avg_latency_ms)).into());
-                w.set_app_memory(get_process_memory_string().into());
+                let (all_reqs, all_toks, _) = s_timer.get_metrics();
+                let all_think = s_timer.thinking_tokens.load(Ordering::Relaxed);
+                let stats_key = (range_idx, all_reqs, all_toks, all_think);
+                if last_stats_key != Some(stats_key) {
+                    last_stats_key = Some(stats_key);
+                    let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
+                    let rs = s_timer.get_stats_for_range(range_idx, balancer_hit_rate);
+                    w.set_total_requests(amr::proxy::stats::format_with_commas(all_reqs).into());
+                    w.set_total_tokens(amr::proxy::stats::format_with_commas(rs.total_tokens).into());
+                    w.set_avg_latency(format!("{} ms", amr::proxy::stats::format_with_commas(rs.avg_latency_ms)).into());
+                    w.set_app_memory(get_process_memory_string().into());
 
                 // Detailed stats for selected time range
                 let prompt_tok = rs.prompt_tokens;
@@ -2554,6 +2559,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 w.set_stat_mcp_search(s_timer.mcp_search_calls.load(Ordering::Relaxed).to_string().into());
                 w.set_stat_mcp_fetch(s_timer.mcp_fetch_calls.load(Ordering::Relaxed).to_string().into());
                 w.set_stat_catalog_refreshes(s_timer.catalog_refreshes.load(Ordering::Relaxed).to_string().into());
+                }
 
                 // Sync accounts & models if changed
                 let current_version = v_timer.load(Ordering::Relaxed);

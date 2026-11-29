@@ -223,6 +223,10 @@ mod tests {
             if let Some(last) = logs.back_mut() {
                 last.timestamp_ms -= 48 * 3600 * 1000;
             }
+            let mut hist = stats.history.write();
+            if let Some(last) = hist.back_mut() {
+                last.ts -= 48 * 3600 * 1000;
+            }
         }
         let today_after = stats.get_stats_for_range(0, 0.0);
         let week_after = stats.get_stats_for_range(1, 0.0);

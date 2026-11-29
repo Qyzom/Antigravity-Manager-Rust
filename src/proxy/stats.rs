@@ -55,6 +55,19 @@ pub struct LogItem {
     pub error_msg: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StatSample {
+    pub ts: i64,
+    pub ok: bool,
+    pub p: u64,
+    pub c: u64,
+    pub t: u64,
+    pub ch: u64,
+    pub tot: u64,
+    pub lat: u64,
+    pub fam: u8, // 1 = claude, 2 = gemini, 0 = other
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PersistentStats {
     pub total_requests: u64,
@@ -72,6 +85,8 @@ pub struct PersistentStats {
     pub gemini_requests: u64,
     pub total_latency_ms: u64,
     pub max_latency_ms: u64,
+    #[serde(default)]
+    pub history: Vec<StatSample>,
 }
 
 pub fn format_with_commas(n: u64) -> String {
@@ -107,6 +122,7 @@ pub struct ProxyStats {
     pub logging_enabled: AtomicBool,
     pub max_log_capacity: AtomicUsize,
     pub recent_logs: RwLock<VecDeque<LogItem>>,
+    pub history: RwLock<VecDeque<StatSample>>,
 }
 
 impl Default for ProxyStats {
@@ -138,6 +154,7 @@ impl ProxyStats {
             logging_enabled: AtomicBool::new(true),
             max_log_capacity: AtomicUsize::new(100),
             recent_logs: RwLock::new(VecDeque::with_capacity(500)),
+            history: RwLock::new(VecDeque::with_capacity(5000)),
         };
 
         // Try load previous stats from stats.json
@@ -178,6 +195,9 @@ impl ProxyStats {
             stats
                 .max_latency_ms
                 .store(loaded.max_latency_ms, Ordering::Relaxed);
+            if !loaded.history.is_empty() {
+                *stats.history.write() = loaded.history.into_iter().collect();
+            }
         }
 
         stats
@@ -225,6 +245,7 @@ impl ProxyStats {
             gemini_requests: self.gemini_requests.load(Ordering::Relaxed),
             total_latency_ms: self.total_latency_ms.load(Ordering::Relaxed),
             max_latency_ms: self.max_latency_ms.load(Ordering::Relaxed),
+            history: self.history.read().iter().cloned().collect(),
         };
         let path = Self::stats_file_path();
         if let Ok(json) = serde_json::to_string_pretty(&s) {
@@ -259,6 +280,7 @@ impl ProxyStats {
         self.gemini_requests.store(0, Ordering::Relaxed);
         self.total_latency_ms.store(0, Ordering::Relaxed);
         self.max_latency_ms.store(0, Ordering::Relaxed);
+        self.history.write().clear();
         self.save_persistent_stats();
     }
 
@@ -268,6 +290,9 @@ impl ProxyStats {
                 .fetch_add(thinking_tokens, Ordering::Relaxed);
             if let Some(latest) = self.recent_logs.write().front_mut() {
                 latest.thinking_tokens = latest.thinking_tokens.saturating_add(thinking_tokens);
+            }
+            if let Some(latest) = self.history.write().front_mut() {
+                latest.t = latest.t.saturating_add(thinking_tokens);
             }
             self.save_persistent_stats();
         }
@@ -408,17 +433,40 @@ impl ProxyStats {
         self.thinking_tokens
             .fetch_add(thinking_est, Ordering::Relaxed);
         let lower_model = model.to_lowercase();
-        if lower_model.contains("claude") {
+        let fam = if lower_model.contains("claude") {
             self.claude_requests.fetch_add(1, Ordering::Relaxed);
+            1u8
         } else if lower_model.contains("gemini") {
             self.gemini_requests.fetch_add(1, Ordering::Relaxed);
-        }
+            2u8
+        } else {
+            0u8
+        };
 
         self.total_latency_ms
             .fetch_add(latency_ms, Ordering::Relaxed);
         let current_max = self.max_latency_ms.load(Ordering::Relaxed);
         if latency_ms > current_max {
             self.max_latency_ms.store(latency_ms, Ordering::Relaxed);
+        }
+
+        let now_ts = chrono::Utc::now().timestamp_millis();
+        {
+            let mut hist = self.history.write();
+            if hist.len() >= 5000 {
+                hist.pop_back();
+            }
+            hist.push_front(StatSample {
+                ts: now_ts,
+                ok: (200..300).contains(&status),
+                p: prompt_tokens,
+                c: completion_tokens,
+                t: thinking_est,
+                ch: cached_tokens,
+                tot: tokens,
+                lat: latency_ms,
+                fam,
+            });
         }
 
         // Atomically persist stats to stats.json so recent requests are never lost on exit
@@ -509,11 +557,18 @@ impl ProxyStats {
 
     /// Returns real latency percentiles (p50, p95, p99) in milliseconds computed from recent requests
     pub fn get_latency_percentiles(&self) -> (u64, u64, u64) {
-        let logs = self.recent_logs.read();
-        if logs.is_empty() {
+        let mut latencies: Vec<u64> = {
+            let hist = self.history.read();
+            if !hist.is_empty() {
+                hist.iter().map(|s| s.lat).collect()
+            } else {
+                let logs = self.recent_logs.read();
+                logs.iter().map(|l| l.latency_ms).collect()
+            }
+        };
+        if latencies.is_empty() {
             return (0, 0, 0);
         }
-        let mut latencies: Vec<u64> = logs.iter().map(|l| l.latency_ms).collect();
         latencies.sort_unstable();
         let len = latencies.len();
         let p50 = latencies[len * 50 / 100];
@@ -605,7 +660,6 @@ impl ProxyStats {
         };
         let cutoff_ms = now_ms - window_ms;
 
-        let logs = self.recent_logs.read();
         let mut reqs = 0u64;
         let mut success = 0u64;
         let mut errors = 0u64;
@@ -620,32 +674,62 @@ impl ProxyStats {
         let mut cl = 0u64;
         let mut gm = 0u64;
 
-        for l in logs.iter() {
-            // If timestamp_ms == 0 (legacy log), treat it as within Today/recent session
-            if l.timestamp_ms > 0 && l.timestamp_ms < cutoff_ms {
-                continue;
+        let hist = self.history.read();
+        if !hist.is_empty() {
+            for s in hist.iter() {
+                if s.ts > 0 && s.ts < cutoff_ms {
+                    continue;
+                }
+                reqs += 1;
+                if s.ok {
+                    success += 1;
+                } else {
+                    errors += 1;
+                }
+                prompt += s.p;
+                comp += s.c;
+                think += s.t;
+                cached += s.ch;
+                total_tok += s.tot;
+                total_lat += s.lat;
+                if s.lat > max_lat {
+                    max_lat = s.lat;
+                }
+                latencies.push(s.lat);
+                if s.fam == 1 {
+                    cl += 1;
+                } else if s.fam == 2 {
+                    gm += 1;
+                }
             }
-            reqs += 1;
-            if (200..300).contains(&l.status) {
-                success += 1;
-            } else {
-                errors += 1;
-            }
-            prompt += l.prompt_tokens;
-            comp += l.completion_tokens;
-            think += l.thinking_tokens;
-            cached += l.cached_tokens;
-            total_tok += l.tokens;
-            total_lat += l.latency_ms;
-            if l.latency_ms > max_lat {
-                max_lat = l.latency_ms;
-            }
-            latencies.push(l.latency_ms);
-            let m = l.model.to_lowercase();
-            if m.contains("claude") {
-                cl += 1;
-            } else if m.contains("gemini") {
-                gm += 1;
+        } else {
+            let logs = self.recent_logs.read();
+            for l in logs.iter() {
+                if l.timestamp_ms > 0 && l.timestamp_ms < cutoff_ms {
+                    continue;
+                }
+                reqs += 1;
+                if (200..300).contains(&l.status) {
+                    success += 1;
+                } else {
+                    errors += 1;
+                }
+                prompt += l.prompt_tokens;
+                comp += l.completion_tokens;
+                think += l.thinking_tokens;
+                cached += l.cached_tokens;
+                total_tok += l.tokens;
+                total_lat += l.latency_ms;
+                if l.latency_ms > max_lat {
+                    max_lat = l.latency_ms;
+                }
+                latencies.push(l.latency_ms);
+                let m = l.model.to_lowercase();
+                if m.contains("claude") {
+                    cl += 1;
+                } else if m.contains("gemini") {
+                    gm += 1;
+                }
             }
         }
 
