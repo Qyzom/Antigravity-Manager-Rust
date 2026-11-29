@@ -217,7 +217,7 @@ fn atomic_write(path: &Path, content: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn strip_jsonc(input: &str) -> String {
+pub fn strip_jsonc(input: &str) -> String {
     let input = input.trim_start_matches('\u{FEFF}');
     let mut out = String::with_capacity(input.len());
     let chars: Vec<char> = input.chars().collect();
