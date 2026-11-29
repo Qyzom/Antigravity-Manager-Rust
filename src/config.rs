@@ -434,6 +434,8 @@ pub struct AppConfig {
     pub clear_logs_on_exit: bool,
     #[serde(default)]
     pub hide_unavailable_models: bool,
+    #[serde(default)]
+    pub show_experimental_models: bool,
     #[serde(default = "default_master_api_key")]
     pub master_api_key: String,
     pub accounts: Vec<UpstreamAccount>,
@@ -574,6 +576,7 @@ impl Default for AppConfig {
             check_updates_startup: true,
             clear_logs_on_exit: false,
             hide_unavailable_models: false,
+            show_experimental_models: false,
             master_api_key: default_master_api_key(),
             accounts: Vec::new(),
             active_account_id: None,
@@ -730,7 +733,12 @@ impl AppConfig {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
                 }
-                if has_curated && !am.is_recommended_agent {
+                if has_curated
+                    && !am.is_recommended_agent
+                    && (!self.show_experimental_models
+                        || am.modality == "image"
+                        || !am.recommended)
+                {
                     continue;
                 }
                 let (base, _) = Self::strip_effort_suffix(&am.id);
@@ -765,7 +773,12 @@ impl AppConfig {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
                 }
-                if has_curated && !am.is_recommended_agent {
+                if has_curated
+                    && !am.is_recommended_agent
+                    && (!self.show_experimental_models
+                        || am.modality == "image"
+                        || !am.recommended)
+                {
                     continue;
                 }
 

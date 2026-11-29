@@ -350,6 +350,8 @@ pub struct TranslationBundle {
     pub sec_error_spoofing_desc: String,
     pub lbl_hide_unavailable_models: String,
     pub lbl_hide_unavailable_models_desc: String,
+    pub lbl_show_experimental_models: String,
+    pub lbl_show_experimental_models_desc: String,
     pub lbl_diag_quota_notice: String,
     pub btn_show_key: String,
     pub btn_hide_key: String,
