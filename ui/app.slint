@@ -3344,7 +3344,7 @@ export component MainWindow inherits Window {
 
         modal_card1 := Rectangle {
             width: 680px;
-            height: min(modal_inner1.min-height, parent.height - 40px);
+            height: min(parent.height - 48px, 680px);
             background: #141416;
             border-radius: 12px;
             border-width: 1px;
@@ -3362,8 +3362,10 @@ export component MainWindow inherits Window {
                 content-width: self.visible-width;
 
                 modal_inner1 := VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
+                    alignment: start;
+                    padding: 16px;
+                    padding-bottom: 24px;
+                    spacing: 10px;
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -3569,9 +3571,9 @@ export component MainWindow inherits Window {
                             }
                             Badge {
                                 text: root.info_account_health_stage != "" ? root.info_account_health_stage : root.i18n.lbl_stage_healthy;
-                                is_green: !root.info_account_is_cooling && root.info_account_health_level == 0;
-                                is_amber: root.info_account_is_cooling && root.info_account_health_level < 4;
-                                is_danger: root.info_account_is_cooling && root.info_account_health_level >= 4;
+                                is_green: !root.info_account_is_cooling && root.info_account_health_level == 0 && root.info_account_status == "ACTIVE";
+                                is_amber: (root.info_account_is_cooling && root.info_account_health_level < 4) || root.info_account_status == "DISABLED";
+                                is_danger: (root.info_account_is_cooling && root.info_account_health_level >= 4) || root.info_account_status == "ERROR";
                             }
                         }
 
@@ -3579,11 +3581,11 @@ export component MainWindow inherits Window {
                             spacing: 8px;
                             Text { text: root.i18n.lbl_modal_quarantine_remaining + ":"; width: 140px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
                             Text {
-                                text: root.info_account_is_cooling ? root.info_account_health_remaining : root.i18n.lbl_modal_quarantine_active;
+                                text: root.info_account_status == "ERROR" ? root.i18n.lbl_status_error : (root.info_account_status == "DISABLED" ? root.i18n.lbl_status_disabled : (root.info_account_is_cooling ? root.info_account_health_remaining : root.i18n.lbl_modal_quarantine_active));
                                 horizontal-stretch: 1;
                                 font-size: 10px;
                                 font-weight: 600;
-                                color: root.info_account_is_cooling ? #fbbf24 : #4ade80;
+                                color: root.info_account_status == "ERROR" ? #f87171 : (root.info_account_status == "DISABLED" ? #fbbf24 : (root.info_account_is_cooling ? #fbbf24 : #4ade80));
                                 horizontal-alignment: right;
                                 vertical-alignment: center;
                             }
