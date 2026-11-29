@@ -484,12 +484,10 @@ pub async fn handle_audio_transcriptions(
             .project_id
             .clone()
             .unwrap_or_else(|| "aicode-consumers".to_string());
-        json!({
+        let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, 1);
+        let mut payload = json!({
             "project": project_id,
-            "requestId": format!("stt-{}", uuid::Uuid::new_v4()),
-            "userAgent": "antigravity",
-            "requestType": "agent",
-            "model": gemini_model,
+            "requestId": request_id,
             "request": {
                 "contents": [{
                     "role": "user",
@@ -506,8 +504,13 @@ pub async fn handle_audio_transcriptions(
                 "generationConfig": {
                     "temperature": 0.0
                 }
-            }
-        })
+            },
+            "model": gemini_model,
+            "userAgent": "antigravity",
+            "requestType": "agent",
+        });
+        crate::proxy::antigravity::align_official_envelope(&mut payload);
+        payload
     })
     .await;
 
