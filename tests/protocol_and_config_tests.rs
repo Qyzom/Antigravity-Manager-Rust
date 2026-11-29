@@ -597,4 +597,20 @@ mod tests {
         assert_eq!(time, "in 3h 10m");
         assert_eq!(who, "active@example.com");
     }
+
+    #[test]
+    fn test_sanitizer_preserves_markdown_code_fences_and_detects_quota_429() {
+        use amr::proxy::antigravity::{is_quota_or_capacity_429, sanitize_prompt_text};
+
+        let prompt = "x-anthropic-billing-header: cc_version=2.0; cch=1\n```\nx-anthropic-billing-header: example\n```\nreal instruction";
+        let cleaned = sanitize_prompt_text(prompt);
+        assert_eq!(
+            cleaned,
+            "```\nx-anthropic-billing-header: example\n```\nreal instruction"
+        );
+
+        assert!(is_quota_or_capacity_429(r#"{"error":{"status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED"}]}}"#));
+        assert!(is_quota_or_capacity_429("MODEL_CAPACITY_EXHAUSTED"));
+        assert!(!is_quota_or_capacity_429("WAF blocked request"));
+    }
 }

@@ -1,20 +1,33 @@
 use serde_json::Value;
 
 /// Strips third-party CLI agent billing/telemetry markers (e.g. `x-anthropic-billing-header`,
-/// `cc_version=...`, `cch=...`) from prompt text so Google Cloud Code Pa WAF does not
-/// trigger false-positive 429 rejections on third-party coding agents.
+/// `cc_version=...`, `cch=...`, `claude-agent-sdk` telemetry lines) from prompt text so
+/// Google Cloud Code Pa WAF does not trigger false-positive 429 rejections.
+///
+/// Markdown fenced code blocks (```` ``` ```` / `~~~`) are strictly preserved untouched.
 pub fn sanitize_prompt_text(text: &str) -> String {
     let mut kept_lines: Vec<&str> = Vec::new();
     let mut changed = false;
+    let mut in_code_fence = false;
 
     for line in text.lines() {
         let trimmed = line.trim();
-        let lower = trimmed.to_ascii_lowercase();
-        if lower.starts_with("x-anthropic-billing-header:")
-            || lower.contains("cc_version=") && lower.contains("cch=")
-        {
-            changed = true;
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_code_fence = !in_code_fence;
+            kept_lines.push(line);
             continue;
+        }
+
+        if !in_code_fence {
+            let lower = trimmed.to_ascii_lowercase();
+            let is_billing_marker = lower.starts_with("x-anthropic-billing-header:")
+                || (lower.contains("cc_version=") && lower.contains("cch="))
+                || lower.starts_with("x-claude-code-session:")
+                || (lower.starts_with("user-agent:") && lower.contains("claude-agent-sdk"));
+            if is_billing_marker {
+                changed = true;
+                continue;
+            }
         }
         kept_lines.push(line);
     }
@@ -23,6 +36,17 @@ pub fn sanitize_prompt_text(text: &str) -> String {
         return text.to_string();
     }
     kept_lines.join("\n").trim_start_matches('\n').to_string()
+}
+
+/// Returns `true` if an HTTP 429 error body indicates a real quota or capacity limit
+/// rather than a WAF rejection of third-party system instructions.
+pub fn is_quota_or_capacity_429(body: &str) -> bool {
+    let upper = body.to_ascii_uppercase();
+    upper.contains("QUOTA_EXHAUSTED")
+        || upper.contains("MODEL_CAPACITY_EXHAUSTED")
+        || upper.contains("INSUFFICIENT_QUOTA")
+        || upper.contains("RESETTIME")
+        || upper.contains("RETRYDELAY")
 }
 
 /// Sanitizes `systemInstruction` and `contents` text parts inside an Antigravity payload.
