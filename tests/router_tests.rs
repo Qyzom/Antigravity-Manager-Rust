@@ -1478,7 +1478,7 @@ mod tests {
         assert!(ua.starts_with("antigravity/hub/2.29.1"));
         assert!(ua.contains("cl=1015941558"));
         assert!(ua.contains("os_type=linux"));
-        assert!(ua.contains("arch=x86_64"));
+        assert!(ua.contains("arch=amd64"));
 
         // Critical anti-leak check: ensure synthetic headers are NEVER attached to upstream requests
         assert!(!headers_claude.contains_key("x-goog-api-client"));
@@ -1509,8 +1509,8 @@ mod tests {
 
         // 4. Verify get_official_hub_user_agent
         let official_ua = get_official_hub_user_agent();
-        assert!(official_ua.starts_with("antigravity/hub/2.29.1"));
-        assert!(official_ua.contains("cl=1015941558"));
+        assert!(official_ua.starts_with("antigravity/hub/2.32.1"));
+        assert!(official_ua.contains("cl=1021296516"));
     }
 
     #[test]
@@ -2472,5 +2472,141 @@ mod tests {
 
         // Second call is a no-op since systemInstruction was already removed
         assert!(!amr::proxy::antigravity::fold_system_instruction_into_contents(&mut payload));
+    }
+
+    #[test]
+    fn test_official_envelope_alignment_and_key_order() {
+        use amr::proxy::antigravity::build_antigravity_payload_from_claude;
+        let req = serde_json::json!({
+            "model": "claude-sonnet-4-6",
+            "messages": [
+                { "role": "user", "content": "hello" }
+            ]
+        });
+        let payload = build_antigravity_payload_from_claude(&req, "claude-sonnet-4-6", Some("proj-1"), None);
+        let top_keys: Vec<&str> = payload.as_object().unwrap().keys().map(|s| s.as_str()).collect();
+        assert_eq!(
+            top_keys,
+            vec!["project", "requestId", "request", "model", "userAgent", "requestType"]
+        );
+
+        let req_id = payload["requestId"].as_str().unwrap();
+        let parts: Vec<&str> = req_id.split('/').collect();
+        assert_eq!(parts.len(), 5);
+        assert_eq!(parts[0], "agent");
+        assert!(uuid::Uuid::parse_str(parts[1]).is_ok(), "conv must be valid UUIDv4");
+        assert!(uuid::Uuid::parse_str(parts[3]).is_ok(), "traj must be valid UUIDv4");
+        assert_eq!(parts[4], "1");
+
+        let labels = &payload["request"]["labels"];
+        assert_eq!(labels["model_enum"], "MODEL_PLACEHOLDER_M35");
+        assert_eq!(labels["used_claude"], "true");
+        assert_eq!(labels["used_claude_conservative"], "true");
+        assert_eq!(labels["used_non_gemini_model"], "true");
+        assert_eq!(labels["trajectory_id"], parts[3]);
+        assert_eq!(labels["request_id"], format!("{}-0", parts[3]));
+        assert_eq!(payload["request"]["generationConfig"]["maxOutputTokens"], 64000);
+    }
+
+    #[test]
+    fn test_thinking_model_effort_sort_order() {
+        let mut ids = vec![
+            "gemini-4-hydrogen-xhigh",
+            "gemini-4-hydrogen-high",
+            "gemini-4-hydrogen-low",
+            "gemini-4-hydrogen-medium",
+            "gemini-4-hydrogen-max",
+            "gemini-4-hydrogen-minimal",
+        ];
+        ids.sort_by(|a, b| AppConfig::compare_model_ids_by_effort(a, b));
+        assert_eq!(
+            ids,
+            vec![
+                "gemini-4-hydrogen-minimal",
+                "gemini-4-hydrogen-low",
+                "gemini-4-hydrogen-medium",
+                "gemini-4-hydrogen-high",
+                "gemini-4-hydrogen-xhigh",
+                "gemini-4-hydrogen-max",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_experimental_models_preserved_during_rebuild() {
+        use amr::config::AccountModelStatus;
+        let mut cfg = AppConfig::default();
+        cfg.show_experimental_models = true;
+        cfg.group_reasoning_clones = false;
+
+        let mut acc = UpstreamAccount::default();
+        acc.id = "acc1".into();
+        acc.is_active = true;
+        acc.available_models = vec![
+            AccountModelStatus {
+                id: "claude-sonnet-4-6".into(),
+                display_name: "Claude Sonnet 4.6".into(),
+                provider: "anthropic".into(),
+                disabled: false,
+                remaining_fraction: 1.0,
+                reset_time: Some("in 2h".into()),
+                supports_thinking: true,
+                supports_images: false,
+                is_internal: false,
+                recommended: true,
+                notice: None,
+                max_tokens: 200000,
+                max_output_tokens: 64000,
+                modality: "chat".into(),
+                is_recommended_agent: true,
+                sort_order: 0,
+            },
+            AccountModelStatus {
+                id: "gemini-4-hydrogen".into(),
+                display_name: "Gemini 4 Hydrogen".into(),
+                provider: "google".into(),
+                disabled: false,
+                remaining_fraction: 1.0,
+                reset_time: Some("in 2h".into()),
+                supports_thinking: true,
+                supports_images: false,
+                is_internal: false,
+                recommended: false,
+                notice: None,
+                max_tokens: 1000000,
+                max_output_tokens: 65536,
+                modality: "chat".into(),
+                is_recommended_agent: false,
+                sort_order: usize::MAX,
+            },
+        ];
+        cfg.accounts.push(acc);
+        cfg.rebuild_models_from_accounts();
+
+        assert!(
+            cfg.models.iter().any(|m| m.id == "gemini-4-hydrogen"),
+            "Experimental model gemini-4-hydrogen must be preserved when show_experimental_models is true"
+        );
+    }
+
+    #[test]
+    fn test_nearest_reset_details_picks_earliest() {
+        let mut cfg = AppConfig::default();
+        let mut a1 = UpstreamAccount::default();
+        a1.id = "1".into();
+        a1.name = "later@example.com".into();
+        a1.is_active = true;
+        a1.claude_reset = "in 4h 30m".into();
+
+        let mut a2 = UpstreamAccount::default();
+        a2.id = "2".into();
+        a2.name = "sooner@example.com".into();
+        a2.is_active = true;
+        a2.claude_reset = "in 1h 15m".into();
+
+        cfg.accounts = vec![a1, a2];
+        let (time, who) = cfg.nearest_reset_details(true, false);
+        assert_eq!(time, "in 1h 15m");
+        assert_eq!(who, "sooner@example.com");
     }
 }
