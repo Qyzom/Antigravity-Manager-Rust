@@ -301,6 +301,8 @@
     "sec_error_spoofing_desc": "Intercepts upstream errors and returns standardized diagnostic JSON with localized explanations",
     "lbl_hide_unavailable_models": "Hide Unavailable Models",
     "lbl_hide_unavailable_models_desc": "Omit exhausted and disabled models from /v1/models and /v1beta/models broadcast",
+    "lbl_thinking_off_to_low": "Treat 'No Thinking' as Low",
+    "lbl_thinking_off_to_low_desc": "Send low-level thinking instead of none (official Antigravity has no off level) — optional spoofing aid",
     "lbl_show_experimental_models": "Show Experimental Models",
     "lbl_show_experimental_models_desc": "Include non-curated and experimental upstream models (e.g. sonar, legacy 2.5/3.x)",
     "lbl_diag_quota_notice": "Notice: Running diagnostics performs a live request to the model and consumes account quota.",

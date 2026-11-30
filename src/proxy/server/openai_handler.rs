@@ -267,6 +267,11 @@ async fn execute_chat_request(
 
     // If upstream is Antigravity (Google Cloud Code Pa), convert and forward
     if account.provider == "antigravity" {
+        if state.config.read().thinking_off_to_low
+            && effective_effort == Some(crate::proxy::router::ReasoningEffort::Off)
+        {
+            effective_effort = Some(crate::proxy::router::ReasoningEffort::Low);
+        }
         let (platform_str, ide_ver) = {
             let cfg = state.config.read();
             (cfg.resolved_platform(), cfg.spoof_ide_version.clone())

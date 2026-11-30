@@ -510,6 +510,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_mcp_search_max_results(cfg.mcp_search_max_results as i32);
         main_window.set_standardized_error_handling(cfg.standardized_error_handling);
         main_window.set_hide_unavailable_models(cfg.hide_unavailable_models);
+        main_window.set_thinking_off_to_low(cfg.thinking_off_to_low);
         main_window.set_show_experimental_models(cfg.show_experimental_models);
         main_window.set_dash_show_metrics(cfg.dash_show_metrics);
         main_window.set_dash_show_claude_quota(cfg.dash_show_claude_quota);
@@ -2061,22 +2062,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let c_hide_unavail = Arc::clone(&config_arc);
-    let h_hide_unavail = window_handle.clone();
-    let m_hide_unavail = models_model.clone();
-    main_window.on_toggle_hide_unavailable_models(move || {
-        let (next_val, display_models) = {
-            let mut cfg = c_hide_unavail.write();
-            cfg.hide_unavailable_models = !cfg.hide_unavailable_models;
+    let c_to_low = Arc::clone(&config_arc);
+    let h_to_low = window_handle.clone();
+    main_window.on_toggle_thinking_off_to_low(move || {
+        let next_val = {
+            let mut cfg = c_to_low.write();
+            cfg.thinking_off_to_low = !cfg.thinking_off_to_low;
             let _ = cfg.save();
-            amr::connectors::sync_all_enabled(&cfg);
-            (cfg.hide_unavailable_models, get_display_models(&cfg))
+            cfg.thinking_off_to_low
         };
-        m_hide_unavail.set_vec(display_models);
-        if let Some(h) = h_hide_unavail.upgrade() {
-            h.set_hide_unavailable_models(next_val);
-            let cfg = c_hide_unavail.read();
-            refresh_connectors_ui(&h, &cfg);
+        if let Some(h) = h_to_low.upgrade() {
+            h.set_thinking_off_to_low(next_val);
         }
     });
 
