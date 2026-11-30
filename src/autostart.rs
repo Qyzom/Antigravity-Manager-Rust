@@ -2,6 +2,18 @@
 
 use std::path::PathBuf;
 
+pub fn current_executable_path() -> PathBuf {
+    // AppImage sets APPIMAGE to the real .AppImage path; std::env::current_exe()
+    // returns the (temporary) mounted binary which vanishes after exit.
+    if let Ok(appimage) = std::env::var("APPIMAGE") {
+        let p = PathBuf::from(appimage);
+        if p.exists() {
+            return p;
+        }
+    }
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("amr"))
+}
+
 pub fn set_autostart(enable: bool) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
@@ -11,10 +23,10 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
 
             if enable {
                 let _ = std::fs::create_dir_all(&autostart_dir);
-                let current_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("amr"));
+                let current_exe = current_executable_path();
                 let exe_str = current_exe.to_string_lossy();
                 let entry_content = format!(
-                    "[Desktop Entry]\nType=Application\nVersion=1.0\nName=AMR\nComment=AMR (Antigravity Manager Rust) AI Protocol Proxy Daemon\nExec=\"{}\" --start-minimized\nTerminal=false\nCategories=Utility;Development;\n",
+                    "[Desktop Entry]\nType=Application\nVersion=1.0\nName=AMR\nComment=AMR (Antigravity Manager Rust) AI Protocol Proxy Daemon\nExec=\"{}\" --start-minimized\nTerminal=false\nIcon=amr\nCategories=Utility;Development;\n",
                     exe_str
                 );
                 std::fs::write(&desktop_file, entry_content)
@@ -28,7 +40,7 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        let current_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("amr.exe"));
+        let current_exe = current_executable_path();
         let exe_raw = current_exe.to_string_lossy();
         let quoted_exe = if exe_raw.starts_with('"') {
             exe_raw.to_string()
