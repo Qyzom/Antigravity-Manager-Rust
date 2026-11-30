@@ -3360,6 +3360,7 @@ export component MainWindow inherits Window {
                 width: 100%;
                 height: 100%;
                 content-width: self.visible-width;
+                content-height: modal_inner1.preferred-height;
 
                 modal_inner1 := VerticalLayout {
                     alignment: start;
@@ -3549,8 +3550,9 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Health & Quarantine Status Card
-                Rectangle {
+                // Health & Quarantine Status Card (429 backoff only; ERROR/DISABLED are
+                // shown by the top status badge + the error card below)
+                if root.info_account_status == "ACTIVE": Rectangle {
                     background: root.info_account_is_cooling ? #251414 : #1a1a1e;
                     border-radius: 8px;
                     border-width: 1px;
@@ -3581,11 +3583,11 @@ export component MainWindow inherits Window {
                             spacing: 8px;
                             Text { text: root.i18n.lbl_modal_quarantine_remaining + ":"; width: 140px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
                             Text {
-                                text: root.info_account_status == "ERROR" ? root.i18n.lbl_status_error : (root.info_account_status == "DISABLED" ? root.i18n.lbl_status_disabled : (root.info_account_is_cooling ? root.info_account_health_remaining : root.i18n.lbl_modal_quarantine_active));
+                                text: root.info_account_is_cooling ? root.info_account_health_remaining : root.i18n.lbl_modal_quarantine_active;
                                 horizontal-stretch: 1;
                                 font-size: 10px;
                                 font-weight: 600;
-                                color: root.info_account_status == "ERROR" ? #f87171 : (root.info_account_status == "DISABLED" ? #fbbf24 : (root.info_account_is_cooling ? #fbbf24 : #4ade80));
+                                color: root.info_account_is_cooling ? #fbbf24 : #4ade80;
                                 horizontal-alignment: right;
                                 vertical-alignment: center;
                             }
@@ -3744,7 +3746,7 @@ export component MainWindow inherits Window {
                         spacing: 8px;
                         Text { text: root.i18n.lbl_modal_error_details; font-size: 10px; font-weight: 700; color: #f87171; }
                         if root.info_account_error_summary != "": Text { text: root.info_account_error_summary; font-size: 11px; font-weight: 600; color: #fecaca; wrap: word-wrap; }
-                        Text { text: root.info_account_error; font-size: 10px; color: #fca5a5; wrap: word-wrap; }
+                        if root.info_account_error_summary == "": Text { text: root.info_account_error; font-size: 10px; color: #fca5a5; wrap: word-wrap; }
                         HorizontalLayout {
                             alignment: start;
                             spacing: 8px;

@@ -14,10 +14,10 @@ pub fn get_profile(name: &str) -> FingerprintProfile {
             FingerprintProfile {
                 name: "Antigravity IDE",
                 user_agent: "",
-                extra_headers: vec![
-                    ("x-goog-api-client", "gl-go/1.21.0 gdcl/0.1.0"),
-                    ("x-client-vendor", "Google-Antigravity"),
-                ],
+                // The official Antigravity Hub sends only Authorization / Content-Type /
+                // Accept / User-Agent. Synthetic `x-goog-api-client` / `x-client-vendor`
+                // headers are a third-party tell and must never be added to egress.
+                extra_headers: vec![],
             }
         }
         "Claude Code 2.x" => FingerprintProfile {
@@ -54,7 +54,7 @@ pub fn get_profile(name: &str) -> FingerprintProfile {
         _ => FingerprintProfile {
             name: "Antigravity IDE",
             user_agent: "",
-            extra_headers: vec![("x-goog-api-client", "gl-go/1.21.0 gdcl/0.1.0")],
+            extra_headers: vec![],
         },
     }
 }

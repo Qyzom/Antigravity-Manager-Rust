@@ -280,23 +280,67 @@ pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
     false
 }
 
-/// Binds the `conv` segment of `payload["requestId"]` deterministically to the account's
-/// `machine_id` (first 8 hex chars) so upstream telemetry sees a consistent device-to-account
-/// correlation without exposing synthetic HTTP headers.
-pub fn bind_request_id_to_device(payload: &mut Value, machine_id: &str) {
-    let hex_prefix: String = machine_id
-        .chars()
-        .filter(|c| c.is_ascii_hexdigit())
-        .take(8)
-        .collect();
-    if hex_prefix.len() < 8 {
+/// Binds the `conv` segment of `payload["requestId"]` deterministically to the chat
+/// identity (system instruction + first user turn) so a multi-turn conversation keeps
+/// one stable `conversationId`, matching official client semantics. The official sample
+/// never changes the conversation UUID between turns of the same chat.
+///
+/// The derived value is formatted as a syntactically valid UUIDv4 so it is
+/// indistinguishable from a randomly generated conversation id.
+pub fn bind_request_id_to_session(payload: &mut Value) {
+    let Some(req_obj) = payload.get("request").and_then(|v| v.as_object()) else {
+        return;
+    };
+
+    let mut seed = String::new();
+    if let Some(parts) = req_obj
+        .get("systemInstruction")
+        .and_then(|s| s.get("parts"))
+        .and_then(|p| p.as_array())
+    {
+        for part in parts {
+            if let Some(txt) = part.get("text").and_then(|v| v.as_str()) {
+                seed.push_str(txt);
+                seed.push('\n');
+            }
+        }
+    }
+    if let Some(contents) = req_obj.get("contents").and_then(|c| c.as_array()) {
+        for msg in contents {
+            if msg.get("role").and_then(|r| r.as_str()) != Some("user") {
+                continue;
+            }
+            if let Some(parts) = msg.get("parts").and_then(|p| p.as_array()) {
+                for part in parts {
+                    if let Some(txt) = part.get("text").and_then(|v| v.as_str()) {
+                        seed.push_str(txt);
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+    }
+
+    if seed.trim().is_empty() {
         return;
     }
+
+    // UUIDv5 is deterministic per chat; rewrite the version/variant nibbles so the
+    // result looks exactly like a UUIDv4 (the shape the official client emits).
+    let raw = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, seed.as_bytes()).to_string();
+    let mut chars: Vec<char> = raw.chars().collect();
+    if chars.len() == 36 {
+        chars[14] = '4';
+        chars[19] = ['8', '9', 'a', 'b'][(chars[19] as usize) % 4];
+    }
+    let conv: String = chars.into_iter().collect();
+
     if let Some(req_id) = payload.get("requestId").and_then(|v| v.as_str()).map(str::to_string) {
         let mut parts: Vec<&str> = req_id.split('/').collect();
-        if parts.len() == 5 && parts[1].len() >= 8 {
-            let bound_conv = format!("{}{}", hex_prefix.to_ascii_lowercase(), &parts[1][8..]);
-            parts[1] = &bound_conv;
+        if parts.len() == 5 {
+            let conv_ref: &str = &conv;
+            parts[1] = conv_ref;
             payload["requestId"] = Value::String(parts.join("/"));
         }
     }

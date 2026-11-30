@@ -271,19 +271,7 @@ async fn execute_claude_request(
         let mut res_opt = None;
         let req_token = account.api_key.clone();
 
-        let (_client_id, machine_id) = if let Some(ref dp) = account.device_profile {
-            (dp.dev_device_id.clone(), dp.machine_id.clone())
-        } else {
-            (
-                uuid::Uuid::new_v4().to_string(),
-                format!(
-                    "{}{}",
-                    uuid::Uuid::new_v4().simple(),
-                    uuid::Uuid::new_v4().simple()
-                ),
-            )
-        };
-        crate::proxy::antigravity::bind_request_id_to_device(&mut payload_json, &machine_id);
+        crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json);
 
         let (
             _spoof_go,
