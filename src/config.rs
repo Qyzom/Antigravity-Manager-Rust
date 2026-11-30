@@ -556,7 +556,7 @@ impl Default for AppConfig {
             log_enabled: true,
             max_log_entries: 100,
             group_reasoning_clones: true,
-            routing_strategy: RoutingStrategy::QuotaAware,
+            routing_strategy: RoutingStrategy::Failover,
             cache_affinity_mode: CacheAffinityMode::Balanced,
             session_sticky_ttl_secs: 900,
             quota_imbalance_threshold: 25,
