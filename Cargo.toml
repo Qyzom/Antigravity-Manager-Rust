@@ -34,7 +34,7 @@ clap = { version = "4.5", features = ["derive"] }
 chrono = "0.4"
 log = "0.4"
 env_logger = "0.11"
-uuid = { version = "1.10", features = ["v4"] }
+uuid = { version = "1.10", features = ["v4", "v5"] }
 fastrand = "2.3"
 tempfile = "3"
 

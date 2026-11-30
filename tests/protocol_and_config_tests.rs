@@ -290,8 +290,8 @@ mod tests {
     }
 
     #[test]
-    fn test_envelope_device_binding_and_gemini_alignment() {
-        use amr::proxy::antigravity::{bind_request_id_to_device, build_web_search_payload};
+    fn test_envelope_session_binding_and_gemini_alignment() {
+        use amr::proxy::antigravity::{bind_request_id_to_session, build_web_search_payload};
         use amr::proxy::mappers::gemini::build_antigravity_from_gemini;
 
         let gemini_req = serde_json::json!({
@@ -302,11 +302,26 @@ mod tests {
         assert_eq!(keys, vec!["project", "requestId", "request", "model", "userAgent", "requestType"]);
         assert!(payload["request"]["labels"]["trajectory_id"].as_str().is_some());
 
-        bind_request_id_to_device(&mut payload, "deadbeef12345678");
-        let bound_id = payload["requestId"].as_str().unwrap();
-        let conv_seg = bound_id.split('/').nth(1).unwrap();
-        assert!(conv_seg.starts_with("deadbeef"));
-        assert!(uuid::Uuid::parse_str(conv_seg).is_ok(), "Bound conv segment must remain valid UUIDv4");
+        bind_request_id_to_session(&mut payload);
+        let bound_id = payload["requestId"].as_str().unwrap().to_string();
+        let conv_seg = bound_id.split('/').nth(1).unwrap().to_string();
+        let parsed = uuid::Uuid::parse_str(&conv_seg).expect("conv segment must be a valid UUID");
+        assert_eq!(parsed.get_version_num(), 4, "conv segment must look like a UUIDv4");
+
+        // Same conversation content across turns keeps one stable conversationId.
+        let mut second = build_antigravity_from_gemini(&gemini_req, "gemini-3.8-flash", Some("proj-g"));
+        bind_request_id_to_session(&mut second);
+        let second_conv = second["requestId"].as_str().unwrap().split('/').nth(1).unwrap().to_string();
+        assert_eq!(conv_seg, second_conv, "conversationId must stay stable within a chat");
+
+        // A different chat gets a different conversationId.
+        let other_req = serde_json::json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "another chat" }] }]
+        });
+        let mut other = build_antigravity_from_gemini(&other_req, "gemini-3.8-flash", Some("proj-g"));
+        bind_request_id_to_session(&mut other);
+        let other_conv = other["requestId"].as_str().unwrap().split('/').nth(1).unwrap().to_string();
+        assert_ne!(conv_seg, other_conv);
 
         let ws = build_web_search_payload("rust 2026", None, "gemini-2.5-flash", Some("proj-ws"));
         assert_eq!(ws["requestType"], "web_search");

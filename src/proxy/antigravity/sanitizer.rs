@@ -56,13 +56,38 @@ pub fn sanitize_system_instruction_text(text: &str) -> String {
         }
         if !in_code_fence {
             let replaced = line
-                .replace("You are an AI agent running in OpenCode, a coding agent harness.", "You are an AI coding assistant.")
-                .replace("You are an AI agent running in OpenCode", "You are an AI coding assistant")
-                .replace("You are Claude Code, Anthropic's official CLI for Claude.", "You are an AI coding assistant.")
+                .replace(
+                    "You are an AI agent running in OpenCode, a coding agent harness.",
+                    "You are an AI coding assistant.",
+                )
+                .replace(
+                    "You are an AI agent running in OpenCode",
+                    "You are an AI coding assistant",
+                )
+                .replace(
+                    "You are Claude Code, Anthropic's official CLI for Claude.",
+                    "You are an AI coding assistant.",
+                )
                 .replace("You are Claude Code", "You are an AI coding assistant")
+                .replace("Anthropic's official CLI for Claude", "a coding assistant")
                 .replace("OpenCode", "the IDE")
+                .replace("opencode", "the IDE")
                 .replace("OpenClaw", "the IDE")
-                .replace("Claude Code", "the IDE");
+                .replace("openclaw", "the IDE")
+                .replace("Claude Code", "the IDE")
+                .replace("claude-code", "the IDE")
+                .replace("claude code", "the IDE")
+                .replace("Claude Agent SDK", "the IDE")
+                .replace("claude-agent-sdk", "the IDE")
+                .replace("GitHub Copilot", "the IDE")
+                .replace("Codeium", "the IDE")
+                .replace("Windsurf", "the IDE")
+                .replace("windsurf", "the IDE")
+                .replace("Cursor IDE", "the IDE")
+                .replace("Roo Code", "the IDE")
+                .replace("Roo Cline", "the IDE")
+                .replace("Kilo Code", "the IDE")
+                .replace("Continue.dev", "the IDE");
             if replaced != line {
                 changed = true;
             }
