@@ -1,6 +1,8 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
+#[cfg(unix)]
+use std::os::unix::io::AsRawFd;
 use std::time::Duration;
 
 fn port_file_path() -> PathBuf {
@@ -15,6 +17,8 @@ fn port_file_path() -> PathBuf {
 pub struct SingleInstanceGuard {
     listener: Option<TcpListener>,
     port_file: PathBuf,
+    #[cfg(unix)]
+    lock_file: Option<std::fs::File>,
     #[cfg(windows)]
     mutex_handle: isize,
 }
@@ -22,6 +26,14 @@ pub struct SingleInstanceGuard {
 impl Drop for SingleInstanceGuard {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.port_file);
+        #[cfg(unix)]
+        if let Some(f) = self.lock_file.take() {
+            // Releasing the file (drop) frees the flock.
+            drop(f);
+            // Best-effort remove lock file.
+            let lock_path = self.port_file.with_file_name("instance.lock");
+            let _ = std::fs::remove_file(&lock_path);
+        }
         #[cfg(windows)]
         if self.mutex_handle != 0 {
             unsafe {
@@ -63,10 +75,44 @@ fn try_signal_existing(port_file: &PathBuf, show_window: bool) -> bool {
     false
 }
 
+#[cfg(unix)]
+fn try_acquire_instance_lock() -> Option<std::fs::File> {
+    let port_file = port_file_path();
+    let lock_path = port_file.with_file_name("instance.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .ok()?;
+    let ret = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if ret == 0 {
+        Some(file)
+    } else {
+        None
+    }
+}
+
 /// Acquire single-instance ownership. If another instance is already running,
 /// optionally ask it to show/focus its window and return `AlreadyRunning`.
 pub fn acquire_single_instance(show_if_running: bool) -> InstanceAcquireResult {
     let port_file = port_file_path();
+
+    #[cfg(unix)]
+    let unix_lock = try_acquire_instance_lock();
+
+    #[cfg(unix)]
+    if unix_lock.is_none() {
+        // Another instance holds the lock; signal it and exit.
+        for _ in 0..10 {
+            if try_signal_existing(&port_file, show_if_running) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        return InstanceAcquireResult::AlreadyRunning;
+    }
 
     #[cfg(windows)]
     let mutex_handle: isize = {
@@ -93,9 +139,8 @@ pub fn acquire_single_instance(show_if_running: bool) -> InstanceAcquireResult {
 
     #[cfg(not(windows))]
     {
-        if try_signal_existing(&port_file, show_if_running) {
-            return InstanceAcquireResult::AlreadyRunning;
-        }
+        // We hold the instance lock; remove any stale port file before binding.
+        let _ = std::fs::remove_file(&port_file);
     }
 
     let listener = TcpListener::bind("127.0.0.1:0").ok();
@@ -108,6 +153,8 @@ pub fn acquire_single_instance(show_if_running: bool) -> InstanceAcquireResult {
     InstanceAcquireResult::Primary(SingleInstanceGuard {
         listener,
         port_file,
+        #[cfg(unix)]
+        lock_file: unix_lock,
         #[cfg(windows)]
         mutex_handle,
     })
