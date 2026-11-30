@@ -536,6 +536,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_pool_account_refresh_mins(cfg.pool_account_refresh_mins as i32);
         main_window.set_setting_minimize_tray(cfg.minimize_to_tray);
         main_window.set_setting_autostart(cfg.autostart);
+        if cfg.autostart {
+            let _ = set_autostart(true);
+        }
         main_window.set_setting_portable_mode(cfg.portable_mode);
         main_window.set_routing_strategy_index(cfg.routing_strategy.to_index());
         main_window.set_cache_affinity_mode_index(cfg.cache_affinity_mode.to_index());
