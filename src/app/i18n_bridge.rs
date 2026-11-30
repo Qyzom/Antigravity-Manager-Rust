@@ -304,6 +304,8 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         sec_error_spoofing_desc: t.sec_error_spoofing_desc.into(),
         lbl_hide_unavailable_models: t.lbl_hide_unavailable_models.into(),
         lbl_hide_unavailable_models_desc: t.lbl_hide_unavailable_models_desc.into(),
+        lbl_thinking_off_to_low: t.lbl_thinking_off_to_low.into(),
+        lbl_thinking_off_to_low_desc: t.lbl_thinking_off_to_low_desc.into(),
         lbl_show_experimental_models: t.lbl_show_experimental_models.into(),
         lbl_show_experimental_models_desc: t.lbl_show_experimental_models_desc.into(),
         lbl_diag_quota_notice: t.lbl_diag_quota_notice.into(),

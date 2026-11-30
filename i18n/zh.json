@@ -301,6 +301,8 @@
     "sec_error_spoofing_desc": "拦截上游错误并返回带有清晰多语言诊断信息的标准化响应",
     "lbl_hide_unavailable_models": "隐藏不可用模型",
     "lbl_hide_unavailable_models_desc": "从 /v1/models 和 /v1beta/models 列表中排除配额耗尽和不可用的模型",
+    "lbl_thinking_off_to_low": "将「无思考」视为低",
+    "lbl_thinking_off_to_low_desc": "发送低级别思考而非无思考（官方 Antigravity 没有 off 级别）— 可选的伪装辅助",
     "lbl_show_experimental_models": "显示实验性模型",
     "lbl_show_experimental_models_desc": "包含未精选和实验性上游模型（例如 sonar、2.5/3.x）",
     "lbl_diag_quota_notice": "注意：诊断检查会向模型发送实际请求并消耗账户配额。",

@@ -438,6 +438,10 @@ pub struct AppConfig {
     pub clear_logs_on_exit: bool,
     #[serde(default)]
     pub hide_unavailable_models: bool,
+    /// When enabled, requests with no thinking (off/none) are sent as "low" thinking
+    /// because the official Antigravity client has no "off" level. Optional spoofing aid.
+    #[serde(default)]
+    pub thinking_off_to_low: bool,
     #[serde(default)]
     pub show_experimental_models: bool,
     #[serde(default = "default_true")]
@@ -590,6 +594,7 @@ impl Default for AppConfig {
             check_updates_startup: true,
             clear_logs_on_exit: false,
             hide_unavailable_models: false,
+            thinking_off_to_low: false,
             show_experimental_models: false,
             dash_show_metrics: true,
             dash_show_claude_quota: true,
