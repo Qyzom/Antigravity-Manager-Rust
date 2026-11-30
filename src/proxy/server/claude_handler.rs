@@ -271,7 +271,7 @@ async fn execute_claude_request(
         let mut res_opt = None;
         let req_token = account.api_key.clone();
 
-        crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json);
+        crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
 
         let (
             _spoof_go,

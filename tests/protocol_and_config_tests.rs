@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(keys, vec!["project", "requestId", "request", "model", "userAgent", "requestType"]);
         assert!(payload["request"]["labels"]["trajectory_id"].as_str().is_some());
 
-        bind_request_id_to_session(&mut payload);
+        bind_request_id_to_session(&mut payload, "test-account");
         let bound_id = payload["requestId"].as_str().unwrap().to_string();
         let conv_seg = bound_id.split('/').nth(1).unwrap().to_string();
         let parsed = uuid::Uuid::parse_str(&conv_seg).expect("conv segment must be a valid UUID");
@@ -310,7 +310,7 @@ mod tests {
 
         // Same conversation content across turns keeps one stable conversationId.
         let mut second = build_antigravity_from_gemini(&gemini_req, "gemini-3.8-flash", Some("proj-g"));
-        bind_request_id_to_session(&mut second);
+        bind_request_id_to_session(&mut second, "test-account");
         let second_conv = second["requestId"].as_str().unwrap().split('/').nth(1).unwrap().to_string();
         assert_eq!(conv_seg, second_conv, "conversationId must stay stable within a chat");
 
@@ -319,7 +319,7 @@ mod tests {
             "contents": [{ "role": "user", "parts": [{ "text": "another chat" }] }]
         });
         let mut other = build_antigravity_from_gemini(&other_req, "gemini-3.8-flash", Some("proj-g"));
-        bind_request_id_to_session(&mut other);
+        bind_request_id_to_session(&mut other, "test-account");
         let other_conv = other["requestId"].as_str().unwrap().split('/').nth(1).unwrap().to_string();
         assert_ne!(conv_seg, other_conv);
 

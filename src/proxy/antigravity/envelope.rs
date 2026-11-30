@@ -280,14 +280,24 @@ pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
     false
 }
 
-/// Binds the `conv` segment of `payload["requestId"]` deterministically to the chat
+/// FNV-1a hash matching the official client behaviour of sending a large negative
+/// integer for the upstream `sessionId` field.
+pub fn derive_session_id(input: &str) -> String {
+    let mut hash: i64 = -3750763034362895579_i64; // FNV offset basis
+    for byte in input.bytes() {
+        hash = hash.wrapping_mul(1099511628211_i64);
+        hash ^= byte as i64;
+    }
+    hash.to_string()
+}
+
 /// identity (system instruction + first user turn) so a multi-turn conversation keeps
 /// one stable `conversationId`, matching official client semantics. The official sample
 /// never changes the conversation UUID between turns of the same chat.
 ///
 /// The derived value is formatted as a syntactically valid UUIDv4 so it is
 /// indistinguishable from a randomly generated conversation id.
-pub fn bind_request_id_to_session(payload: &mut Value) {
+pub fn bind_request_id_to_session(payload: &mut Value, account_id: &str) {
     let Some(req_obj) = payload.get("request").and_then(|v| v.as_object()) else {
         return;
     };
@@ -322,26 +332,36 @@ pub fn bind_request_id_to_session(payload: &mut Value) {
         }
     }
 
-    if seed.trim().is_empty() {
-        return;
-    }
-
-    // UUIDv5 is deterministic per chat; rewrite the version/variant nibbles so the
-    // result looks exactly like a UUIDv4 (the shape the official client emits).
-    let raw = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, seed.as_bytes()).to_string();
-    let mut chars: Vec<char> = raw.chars().collect();
-    if chars.len() == 36 {
-        chars[14] = '4';
-        chars[19] = ['8', '9', 'a', 'b'][(chars[19] as usize) % 4];
-    }
-    let conv: String = chars.into_iter().collect();
-
-    if let Some(req_id) = payload.get("requestId").and_then(|v| v.as_str()).map(str::to_string) {
-        let mut parts: Vec<&str> = req_id.split('/').collect();
-        if parts.len() == 5 {
-            let conv_ref: &str = &conv;
-            parts[1] = conv_ref;
-            payload["requestId"] = Value::String(parts.join("/"));
+    if !seed.trim().is_empty() {
+        // UUIDv5 is deterministic per chat; rewrite the version/variant nibbles so the
+        // result looks exactly like a UUIDv4 (the shape the official client emits).
+        let raw = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, seed.as_bytes()).to_string();
+        let mut chars: Vec<char> = raw.chars().collect();
+        if chars.len() == 36 {
+            chars[14] = '4';
+            chars[19] = ['8', '9', 'a', 'b'][(chars[19] as usize) % 4];
         }
+        let conv: String = chars.into_iter().collect();
+
+        if let Some(req_id) = payload.get("requestId").and_then(|v| v.as_str()).map(str::to_string) {
+            let mut parts: Vec<&str> = req_id.split('/').collect();
+            if parts.len() == 5 {
+                let conv_ref: &str = &conv;
+                parts[1] = conv_ref;
+                payload["requestId"] = Value::String(parts.join("/"));
+            }
+        }
+    }
+
+    // Upstream sessionId: large negative integer derived from account + conversation,
+    // matching the official client (keeps upstream server-side cache affinity).
+    let session_seed = if seed.trim().is_empty() {
+        account_id.to_string()
+    } else {
+        format!("{}|{}", account_id, seed)
+    };
+    let session_id_str = derive_session_id(&session_seed);
+    if let Some(req_obj) = payload.get_mut("request").and_then(|v| v.as_object_mut()) {
+        req_obj.insert("sessionId".to_string(), Value::String(session_id_str));
     }
 }

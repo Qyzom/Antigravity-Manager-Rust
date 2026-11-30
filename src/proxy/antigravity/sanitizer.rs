@@ -1,5 +1,15 @@
 use serde_json::Value;
 
+use regex::Regex;
+use std::sync::LazyLock;
+
+static RE_BILLING_MARKER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(x-[a-z0-9_-]*billing[a-z0-9_-]*:|cc_version=|cch=|cc_entrypoint=|claude-agent-sdk|x-claude-code-session:)",
+    )
+    .unwrap()
+});
+
 /// Strips third-party CLI agent billing/telemetry markers (e.g. `x-anthropic-billing-header`,
 /// `cc_version=...`, `cch=...`, `claude-agent-sdk` telemetry lines) from prompt text so
 /// Google Cloud Code Pa WAF does not trigger false-positive 429 rejections.
@@ -18,16 +28,9 @@ pub fn sanitize_prompt_text(text: &str) -> String {
             continue;
         }
 
-        if !in_code_fence {
-            let lower = trimmed.to_ascii_lowercase();
-            let is_billing_marker = lower.starts_with("x-anthropic-billing-header:")
-                || (lower.contains("cc_version=") && lower.contains("cch="))
-                || lower.starts_with("x-claude-code-session:")
-                || (lower.starts_with("user-agent:") && lower.contains("claude-agent-sdk"));
-            if is_billing_marker {
-                changed = true;
-                continue;
-            }
+        if !in_code_fence && RE_BILLING_MARKER.is_match(trimmed) {
+            changed = true;
+            continue;
         }
         kept_lines.push(line);
     }
