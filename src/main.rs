@@ -2849,10 +2849,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    if !args.start_minimized {
-        main_window.show()?;
-    } else {
-        hide_window_to_tray(&main_window);
+    main_window.show()?;
+    if args.start_minimized {
+        let w = main_window.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(60), move || {
+            if let Some(win) = w.upgrade() {
+                hide_window_to_tray(&win);
+            }
+        });
     }
 
     slint::run_event_loop_until_quit()?;

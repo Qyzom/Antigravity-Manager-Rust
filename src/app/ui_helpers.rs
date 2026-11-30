@@ -189,6 +189,14 @@ pub fn show_and_focus_window(w: &MainWindow) {
 pub fn hide_window_to_tray(w: &MainWindow) {
     w.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
     let _ = w.hide();
+    #[cfg(not(windows))]
+    {
+        use i_slint_backend_winit::WinitWindowAccessor;
+        w.window().with_winit_window(|win| {
+            win.set_minimized(true);
+            win.set_visible(false);
+        });
+    }
     #[cfg(target_os = "linux")]
     unsafe {
         libc::malloc_trim(0);
