@@ -1,45 +1,20 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
-#[cfg(unix)]
-use std::os::unix::io::AsRawFd;
 use std::time::Duration;
 
-fn port_file_path() -> PathBuf {
-    let base = dirs::cache_dir()
-        .or_else(dirs::data_local_dir)
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("amr");
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join("instance.port")
-}
+/// Well-known localhost port used as the single-instance lock. Binding succeeds
+/// only for the first AMR process; any later process fails to bind and becomes
+/// a secondary instance. This avoids file-path/env-var mismatches (e.g. systemd
+/// autostart vs. interactive launch) that plagued the previous file-based lock.
+const INSTANCE_PORT: u16 = 47832;
 
 pub struct SingleInstanceGuard {
     listener: Option<TcpListener>,
-    port_file: PathBuf,
-    #[cfg(unix)]
-    lock_file: Option<std::fs::File>,
-    #[cfg(windows)]
-    mutex_handle: isize,
 }
 
 impl Drop for SingleInstanceGuard {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.port_file);
-        #[cfg(unix)]
-        if let Some(f) = self.lock_file.take() {
-            // Releasing the file (drop) frees the flock.
-            drop(f);
-            // Best-effort remove lock file.
-            let lock_path = self.port_file.with_file_name("instance.lock");
-            let _ = std::fs::remove_file(&lock_path);
-        }
-        #[cfg(windows)]
-        if self.mutex_handle != 0 {
-            unsafe {
-                windows_sys::Win32::Foundation::CloseHandle(self.mutex_handle as _);
-            }
-        }
+        // Dropping the listener releases the port.
     }
 }
 
@@ -48,14 +23,8 @@ pub enum InstanceAcquireResult {
     AlreadyRunning,
 }
 
-fn try_signal_existing(port_file: &PathBuf, show_window: bool) -> bool {
-    let Ok(content) = std::fs::read_to_string(port_file) else {
-        return false;
-    };
-    let Ok(port) = content.trim().parse::<u16>() else {
-        return false;
-    };
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+fn signal_existing(show_window: bool) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], INSTANCE_PORT));
     if let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) {
         let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
         let _ = stream.set_write_timeout(Some(Duration::from_millis(400)));
@@ -75,89 +44,40 @@ fn try_signal_existing(port_file: &PathBuf, show_window: bool) -> bool {
     false
 }
 
-#[cfg(unix)]
-fn try_acquire_instance_lock() -> Option<std::fs::File> {
-    let port_file = port_file_path();
-    let lock_path = port_file.with_file_name("instance.lock");
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .read(true)
-        .write(true)
-        .truncate(false)
-        .open(&lock_path)
-        .ok()?;
-    let ret = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-    if ret == 0 {
-        Some(file)
-    } else {
-        None
-    }
-}
-
 /// Acquire single-instance ownership. If another instance is already running,
 /// optionally ask it to show/focus its window and return `AlreadyRunning`.
 pub fn acquire_single_instance(show_if_running: bool) -> InstanceAcquireResult {
-    let port_file = port_file_path();
-
-    #[cfg(unix)]
-    let unix_lock = try_acquire_instance_lock();
-
-    #[cfg(unix)]
-    if unix_lock.is_none() {
-        // Another instance holds the lock; signal it and exit.
-        for _ in 0..10 {
-            if try_signal_existing(&port_file, show_if_running) {
-                break;
+    // Retry a few times in case a previous instance is still releasing the port.
+    for attempt in 0..5 {
+        match TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) {
+            Ok(listener) => {
+                return InstanceAcquireResult::Primary(SingleInstanceGuard {
+                    listener: Some(listener),
+                });
             }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        return InstanceAcquireResult::AlreadyRunning;
-    }
-
-    #[cfg(windows)]
-    let mutex_handle: isize = {
-        use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
-        use windows_sys::Win32::System::Threading::CreateMutexW;
-
-        let name: Vec<u16> = "Local\\AMR_SingleInstance_Mutex\0".encode_utf16().collect();
-        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
-        if !handle.is_null() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-            // Another instance holds the mutex; signal it to raise its window
-            for _ in 0..5 {
-                if try_signal_existing(&port_file, show_if_running) {
-                    break;
+            Err(_) => {
+                // Port in use -> another instance is running (or TIME_WAIT).
+                // Try to signal it; if it responds, we're secondary.
+                if signal_existing(show_if_running) {
+                    return InstanceAcquireResult::AlreadyRunning;
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                // If signaling failed, maybe the port is in TIME_WAIT from a dead
+                // process. Wait briefly and retry binding.
+                std::thread::sleep(Duration::from_millis(200));
+                if attempt == 4 {
+                    // Last resort: try signaling once more.
+                    if signal_existing(show_if_running) {
+                        return InstanceAcquireResult::AlreadyRunning;
+                    }
+                }
             }
-            unsafe {
-                windows_sys::Win32::Foundation::CloseHandle(handle);
-            }
-            return InstanceAcquireResult::AlreadyRunning;
-        }
-        handle as isize
-    };
-
-    #[cfg(not(windows))]
-    {
-        // We hold the instance lock; remove any stale port file before binding.
-        let _ = std::fs::remove_file(&port_file);
-    }
-
-    let listener = TcpListener::bind("127.0.0.1:0").ok();
-    if let Some(ref l) = listener {
-        if let Ok(addr) = l.local_addr() {
-            let _ = std::fs::write(&port_file, addr.port().to_string());
         }
     }
 
-    InstanceAcquireResult::Primary(SingleInstanceGuard {
-        listener,
-        port_file,
-        #[cfg(unix)]
-        lock_file: unix_lock,
-        #[cfg(windows)]
-        mutex_handle,
-    })
+    // Could not bind and could not confirm an existing instance. To avoid running
+    // a duplicate, treat as already-running and attempt to signal.
+    let _ = signal_existing(show_if_running);
+    InstanceAcquireResult::AlreadyRunning
 }
 
 impl SingleInstanceGuard {
