@@ -2104,6 +2104,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
 
+    let c_hide_unavail = Arc::clone(&config_arc);
+    let h_hide_unavail = window_handle.clone();
+    let m_hide_unavail = models_model.clone();
+    main_window.on_toggle_hide_unavailable_models(move || {
+        let (next_val, display_models, cfg_snapshot) = {
+            let mut cfg = c_hide_unavail.write();
+            cfg.hide_unavailable_models = !cfg.hide_unavailable_models;
+            cfg.rebuild_models_from_accounts();
+            let _ = cfg.save();
+            (
+                cfg.hide_unavailable_models,
+                get_display_models(&cfg),
+                cfg.clone(),
+            )
+        };
+        m_hide_unavail.set_vec(display_models);
+        if let Some(h) = h_hide_unavail.upgrade() {
+            h.set_hide_unavailable_models(next_val);
+            refresh_connectors_ui(&h, &cfg_snapshot);
+        }
+        tokio::task::spawn_blocking(move || {
+            amr::connectors::sync_all_enabled(&cfg_snapshot);
+        });
+    });
+
     let c_dm = Arc::clone(&config_arc);
     let h_dm = window_handle.clone();
     main_window.on_toggle_dash_show_metrics(move || {
