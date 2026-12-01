@@ -7,7 +7,7 @@
 **Ultra-lightweight, 100% autonomous AI API gateway & multi-account quota manager.**  
 *Linux & Windows (`x86_64` & `ARM64`) • Pure Rust • BoringSSL TLS/HTTP2 (`wreq 6`) • Slint 1.9 Native GUI • Zero Telemetry*
 
-[![Version](https://img.shields.io/badge/Version-v1.2.0-0ea5e9.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases)
+[![Version](https://img.shields.io/badge/Version-v1.2.1-0ea5e9.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![TLS](https://img.shields.io/badge/TLS-BoringSSL_(wreq_6)-10b981.svg)](https://github.com/0x676e67/wreq)

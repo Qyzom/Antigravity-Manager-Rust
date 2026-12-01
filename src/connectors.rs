@@ -173,7 +173,7 @@ pub fn active_chat_models(config: &AppConfig) -> Vec<(String, String)> {
         .iter()
         .filter(|m| m.is_enabled && !m.id.is_empty() && !is_non_chat_model(&m.id))
         .filter(|m| {
-            !config.hide_unavailable_models || !is_model_unavailable(m)
+            !config.effective_hide_unavailable() || !is_model_unavailable(m)
         })
         .map(|m| {
             let name = if m.display_name.trim().is_empty() {

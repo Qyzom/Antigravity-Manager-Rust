@@ -686,7 +686,7 @@ async fn list_models(State(state): State<AppState>) -> impl IntoResponse {
 
 async fn list_gemini_models(State(state): State<AppState>) -> impl IntoResponse {
     let cfg = state.config.read();
-    let gemini_list = crate::proxy::mappers::gemini::build_gemini_models_list(&cfg.models, cfg.hide_unavailable_models);
+    let gemini_list = crate::proxy::mappers::gemini::build_gemini_models_list(&cfg.models, cfg.effective_hide_unavailable());
     Json(gemini_list)
 }
 
