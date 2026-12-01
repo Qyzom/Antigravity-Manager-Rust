@@ -595,7 +595,7 @@ impl Default for AppConfig {
             clear_logs_on_exit: false,
             hide_unavailable_models: false,
             thinking_off_to_low: false,
-            show_experimental_models: false,
+            show_experimental_models: true,
             dash_show_metrics: true,
             dash_show_claude_quota: true,
             dash_show_gemini_quota: true,
@@ -716,6 +716,10 @@ impl AppConfig {
     }
 
     /// Check if a model is currently enabled and allowed to answer incoming requests.
+    pub fn effective_hide_unavailable(&self) -> bool {
+        self.hide_unavailable_models
+    }
+
     pub fn is_model_enabled(&self, id: &str) -> bool {
         let (base, _) = Self::strip_effort_suffix(id);
         let clean_base = base.strip_suffix("-disabled").unwrap_or(base);
@@ -727,7 +731,7 @@ impl AppConfig {
             if !m.is_enabled {
                 return false;
             }
-            if self.hide_unavailable_models
+            if self.effective_hide_unavailable()
                 && (m.availability_status == "disabled"
                     || m.availability_status == "exhausted"
                     || (m.quota_percent <= 0 && m.available_accounts_count == 0))
@@ -1431,7 +1435,7 @@ impl AppConfig {
             if !m.is_enabled {
                 continue;
             }
-            if self.hide_unavailable_models
+            if self.effective_hide_unavailable()
                 && (m.availability_status == "disabled"
                     || m.availability_status == "exhausted"
                     || (m.quota_percent <= 0 && m.available_accounts_count == 0))
