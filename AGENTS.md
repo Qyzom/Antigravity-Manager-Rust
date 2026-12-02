@@ -115,6 +115,8 @@
 - Keep versions synchronized across `Cargo.toml`, `README.md`, `packaging/linux/amr.metainfo.xml`, and `packaging/linux/*.sh`.
 - Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`, `test(scope): ...`, `docs(scope): ...`).
 - Before pushing: `cargo test` must pass 100% and `cargo clippy --lib` must have zero new warnings.
+- `Cargo.lock` is tracked for reproducible builds; use `cargo test --locked` / `cargo clippy --locked` locally.
+- CI (`.github/workflows/ci.yml`) runs `cargo test --locked` and `cargo clippy --locked --lib -- -D warnings` on every push to `main` and on pull requests. Release artifacts are built by `.github/workflows/release.yml` on `v*` tags.
 
 ---
 
