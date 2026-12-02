@@ -45,6 +45,7 @@ impl SystemTray {
                 .with_menu(Box::new(tray_menu))
                 .with_tooltip(&tip_title)
                 .with_icon(icon)
+                .with_temp_dir_path(tray_temp_dir())
                 .build()
                 .map_err(|e| e.to_string())?;
 
@@ -118,6 +119,20 @@ impl SystemTray {
     }
 }
 
+/// Private icon directory for our AppIndicator.
+///
+/// `tray-icon` writes the RGBA icon into `$XDG_RUNTIME_DIR/tray-icon/tray-icon-{id}-{n}.png`,
+/// where `{id}` is a per-process counter that always starts at the same value. Any other
+/// application using the same crate (e.g. RustCooling) therefore picks the *exact same*
+/// file path, so the last writer wins and both tray icons end up showing one image.
+/// Pointing our indicator at an app-private directory makes the file name unique and
+/// stops other crates-based trays from hijacking our icon (and vice versa).
+fn tray_temp_dir() -> std::path::PathBuf {
+    dirs::runtime_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("amr-tray")
+}
+
 fn create_default_icon() -> Result<Icon, Box<dyn std::error::Error>> {
     #[cfg(windows)]
     {
@@ -129,4 +144,17 @@ fn create_default_icon() -> Result<Icon, Box<dyn std::error::Error>> {
     let rgba_bytes = include_bytes!("../../assets/icons/tray_32x32.rgba");
     let icon = Icon::from_rgba(rgba_bytes.to_vec(), 32, 32)?;
     Ok(icon)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_icon_dir_is_private_per_app() {
+        let dir = tray_temp_dir();
+        // Must not share the global `tray-icon` directory used by every other
+        // crate consumer, otherwise the icon file name collides.
+        assert_eq!(dir.file_name().and_then(|n| n.to_str()), Some("amr-tray"));
+    }
 }
