@@ -1324,21 +1324,25 @@ export component MainWindow inherits Window {
                                                 height: 18px;
                                                 border-radius: 4px;
                                                 background: model.availability_status == "disabled" ? #ef444420 :
-                                                            model.availability_status == "exhausted" ? #f59e0b20 : #3b82f620;
+                                                            model.availability_status == "exhausted" ? #f59e0b20 :
+                                                            model.availability_status == "unavailable" ? #a1a1aa20 : #3b82f620;
                                                 border-width: 1px;
                                                 border-color: model.availability_status == "disabled" ? #ef444460 :
-                                                            model.availability_status == "exhausted" ? #f59e0b60 : #3b82f660;
+                                                            model.availability_status == "exhausted" ? #f59e0b60 :
+                                                            model.availability_status == "unavailable" ? #a1a1aa60 : #3b82f660;
                                                 HorizontalLayout {
                                                     padding-left: 6px;
                                                     padding-right: 6px;
                                                     Text {
                                                         text: model.availability_status == "disabled" ? root.i18n.lbl_model_disabled :
                                                               model.availability_status == "exhausted" ? root.i18n.lbl_model_exhausted :
+                                                              model.availability_status == "unavailable" ? root.i18n.lbl_model_unavailable :
                                                               root.i18n.lbl_model_notice;
                                                         font-size: 9px;
                                                         font-weight: 700;
                                                         color: model.availability_status == "disabled" ? #f87171 :
-                                                               model.availability_status == "exhausted" ? #fbbf24 : #60a5fa;
+                                                               model.availability_status == "exhausted" ? #fbbf24 :
+                                                               model.availability_status == "unavailable" ? #d4d4d8 : #60a5fa;
                                                         vertical-alignment: center;
                                                     }
                                                 }
@@ -3766,7 +3770,7 @@ export component MainWindow inherits Window {
                             alignment: space-between;
                             spacing: 8px;
                             Text { text: root.i18n.lbl_account_models_header + ":"; font-size: 10px; font-weight: 700; color: #a1a1aa; vertical-alignment: center; }
-                            Text { text: root.info_account_models_summary; horizontal-stretch: 1; min-width: 0px; font-size: 10px; color: #4ade80; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+                            Text { text: root.info_account_models_summary; horizontal-stretch: 1; min-width: 0px; font-size: 10px; color: root.info_account_status == "ACTIVE" ? #4ade80 : #f87171; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
                         }
                     }
                 }

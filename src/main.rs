@@ -1087,8 +1087,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 h.set_info_account_gemini_week_reset(acc.gemini_weekly_reset.clone().into());
                 let lang = Language::from_str_code(&cfg.language);
                 let t = get_translations(lang);
+                let available_models_count = cfg
+                    .models
+                    .iter()
+                    .filter(|m| m.is_enabled && !m.is_unavailable())
+                    .count();
                 h.set_info_account_models(
-                    format!("{} {}", cfg.models.len(), t.lbl_upstream_models_suffix).into(),
+                    format!("{} {}", available_models_count, t.lbl_upstream_models_suffix).into(),
                 );
                 h.set_info_account_added_at(
                     format_elapsed_time(acc.added_at.unwrap_or(0), lang).into(),
@@ -1175,11 +1180,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
 
-                let active_models_count = acc
-                    .available_models
-                    .iter()
-                    .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
-                    .count();
+                // A banned/disabled account cannot serve any model: report `0 / N`
+                // instead of the cached per-model "healthy" flags.
+                let account_servable = acc.is_active && acc.status != "ERROR";
+                let active_models_count = if account_servable {
+                    acc.available_models
+                        .iter()
+                        .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
+                        .count()
+                } else {
+                    0
+                };
                 let total_models_count = acc.available_models.len();
                 h.set_info_account_models_summary(
                     format!("{} / {} models active & healthy", active_models_count, total_models_count).into(),

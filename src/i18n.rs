@@ -328,6 +328,7 @@ pub struct TranslationBundle {
     pub lbl_stage_probing: String,
     pub lbl_model_disabled: String,
     pub lbl_model_exhausted: String,
+    pub lbl_model_unavailable: String,
     pub lbl_model_notice: String,
     pub lbl_mcp_title: String,
     pub lbl_mcp_desc: String,

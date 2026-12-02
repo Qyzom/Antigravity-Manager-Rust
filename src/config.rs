@@ -94,6 +94,22 @@ pub struct ModelCatalogItem {
     pub max_output_tokens: u32,
 }
 
+impl ModelCatalogItem {
+    /// A model can serve a request only when it is not disabled upstream, at
+    /// least one *active* account provides it, and that account still has quota.
+    ///
+    /// Models whose sole provider is banned/inactive therefore report
+    /// `available_accounts_count == 0` and are treated as unavailable, while
+    /// staying in the catalog (so they reappear as soon as the account returns).
+    pub fn is_unavailable(&self) -> bool {
+        self.availability_status == "disabled"
+            || self.availability_status == "exhausted"
+            || self.availability_status == "unavailable"
+            || self.available_accounts_count == 0
+            || self.quota_percent <= 0
+    }
+}
+
 impl Default for ModelCatalogItem {
     fn default() -> Self {
         Self {
@@ -648,10 +664,13 @@ impl AppConfig {
     }
 
     pub fn sanitize_models(&mut self) {
+        // Rebuild whenever any account (active, disabled or banned) has a cached
+        // model list, so availability counters stay truthful instead of freezing
+        // at the last healthy snapshot.
         let has_account_models = self
             .accounts
             .iter()
-            .any(|a| a.is_active && !a.available_models.is_empty());
+            .any(|a| !a.available_models.is_empty());
 
         if has_account_models {
             self.rebuild_models_from_accounts();
@@ -731,11 +750,7 @@ impl AppConfig {
             if !m.is_enabled {
                 return false;
             }
-            if self.effective_hide_unavailable()
-                && (m.availability_status == "disabled"
-                    || m.availability_status == "exhausted"
-                    || (m.quota_percent <= 0 && m.available_accounts_count == 0))
-            {
+            if self.effective_hide_unavailable() && m.is_unavailable() {
                 return false;
             }
             return true;
@@ -757,18 +772,24 @@ impl AppConfig {
             .map(|m| (m.id.clone(), m.is_enabled))
             .collect();
 
-        let active_accounts: Vec<&UpstreamAccount> =
-            self.accounts.iter().filter(|a| a.is_active).collect();
-
-        if !active_accounts
+        // The catalog must be built from *every* account that has a cached model
+        // list, not only from active ones. A banned (ERROR) account still knows
+        // which models exist; dropping it would silently shrink the catalog to
+        // zero. Serving availability (counts/quota) is then derived from active
+        // accounts only, so a banned account reports `0 / N` models.
+        let model_accounts: Vec<&UpstreamAccount> = self
+            .accounts
             .iter()
-            .any(|a| !a.available_models.is_empty())
-        {
-            return;
-        }
+            .filter(|a| !a.available_models.is_empty())
+            .collect();
+
+        // No account has ever cached a model list (fresh install or a config that
+        // lost its accounts). Fall through with an empty aggregate so the catalog
+        // still holds the virtual endpoints, which report `unavailable` while no
+        // account is active instead of a stale `100%`.
 
         // Check whether upstream provided curated user-facing lists (agentModelSorts)
-        let has_curated = active_accounts.iter().any(|a| {
+        let has_curated = model_accounts.iter().any(|a| {
             a.available_models
                 .iter()
                 .any(|m| m.is_recommended_agent)
@@ -777,7 +798,7 @@ impl AppConfig {
         // Count how many distinct upstream IDs map to each stripped base (so singletons like gpt-oss-120b-medium keep their real ID)
         let mut base_variants: std::collections::HashMap<String, std::collections::HashSet<String>> =
             std::collections::HashMap::new();
-        for acc in &active_accounts {
+        for acc in &model_accounts {
             for am in &acc.available_models {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
@@ -804,6 +825,7 @@ impl AppConfig {
             supports_thinking: bool,
             any_enabled: bool,
             any_quota: bool,
+            has_active_provider: bool,
             best_pct: i32,
             accounts_ok: std::collections::HashSet<String>,
             notices: Vec<String>,
@@ -815,7 +837,7 @@ impl AppConfig {
 
         let mut agg: std::collections::BTreeMap<String, AggModel> = std::collections::BTreeMap::new();
 
-        for acc in &active_accounts {
+        for acc in &model_accounts {
             for am in &acc.available_models {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
@@ -867,7 +889,8 @@ impl AppConfig {
                 };
 
                 let pct = (am.remaining_fraction * 100.0).round().clamp(0.0, 100.0) as i32;
-                let ok_here = !am.disabled && am.remaining_fraction > 0.0;
+                // Only accounts that can actually serve requests count as healthy.
+                let ok_here = acc.is_active && !am.disabled && am.remaining_fraction > 0.0;
 
                 let entry = agg.entry(cid.clone()).or_insert_with(|| AggModel {
                     id: cid.clone(),
@@ -877,6 +900,7 @@ impl AppConfig {
                     supports_thinking: am.supports_thinking,
                     any_enabled: false,
                     any_quota: false,
+                    has_active_provider: false,
                     best_pct: 0,
                     accounts_ok: std::collections::HashSet::new(),
                     notices: Vec::new(),
@@ -892,7 +916,12 @@ impl AppConfig {
                 entry.max_output_tokens = entry.max_output_tokens.max(am.max_output_tokens);
                 if !am.disabled {
                     entry.any_enabled = true;
-                    entry.best_pct = entry.best_pct.max(pct);
+                    if acc.is_active {
+                        entry.best_pct = entry.best_pct.max(pct);
+                    }
+                }
+                if acc.is_active {
+                    entry.has_active_provider = true;
                 }
                 if ok_here {
                     entry.any_quota = true;
@@ -912,6 +941,8 @@ impl AppConfig {
                 let notice = a.notices.join(" | ");
                 let availability_status = if !a.any_enabled {
                     "disabled".to_string()
+                } else if !a.has_active_provider {
+                    "unavailable".to_string()
                 } else if !a.any_quota {
                     "exhausted".to_string()
                 } else if !notice.is_empty() {
@@ -946,7 +977,7 @@ impl AppConfig {
             .collect();
 
         // Append AMR virtual utility endpoints backed by active accounts (Audio STT / Gemini Transcribe)
-        let active_count = active_accounts.len();
+        let active_count = self.accounts.iter().filter(|a| a.is_active).count();
         for (idx, (vid, vname, vprov)) in [
             ("gemini-3.5-transcribe", "Gemini 3.5 Transcribe (Audio STT)", "google"),
         ]
@@ -963,8 +994,12 @@ impl AppConfig {
                     tier: "PRO".to_string(),
                     is_enabled,
                     supports_thinking: false,
-                    availability_status: "available".to_string(),
-                    quota_percent: 100,
+                    availability_status: if active_count > 0 {
+                        "available".to_string()
+                    } else {
+                        "unavailable".to_string()
+                    },
+                    quota_percent: if active_count > 0 { 100 } else { 0 },
                     notice: String::new(),
                     available_accounts_count: active_count,
                     max_tokens: 1_048_576,
@@ -1435,11 +1470,7 @@ impl AppConfig {
             if !m.is_enabled {
                 continue;
             }
-            if self.effective_hide_unavailable()
-                && (m.availability_status == "disabled"
-                    || m.availability_status == "exhausted"
-                    || (m.quota_percent <= 0 && m.available_accounts_count == 0))
-            {
+            if self.effective_hide_unavailable() && m.is_unavailable() {
                 continue;
             }
             let (base_id, _) = if self.group_reasoning_clones {

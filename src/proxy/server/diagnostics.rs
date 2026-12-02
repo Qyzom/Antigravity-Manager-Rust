@@ -257,6 +257,34 @@ pub async fn run_account_health_check(
     }
 }
 
+/// Build the 403 body when a model cannot be served. Distinguishes an explicit
+/// admin/upstream disable from "all accounts are banned or switched off", which
+/// otherwise looked like an administrator decision and confused users.
+pub fn model_rejection_message(cfg: &crate::config::AppConfig, model: &str) -> String {
+    let (base, _) = crate::config::AppConfig::strip_effort_suffix(model);
+    let clean_base = base.strip_suffix("-disabled").unwrap_or(base);
+    let entry = cfg.models.iter().find(|m| {
+        m.id.eq_ignore_ascii_case(model)
+            || m.id.eq_ignore_ascii_case(base)
+            || m.id.eq_ignore_ascii_case(clean_base)
+    });
+    if let Some(m) = entry {
+        if m.is_enabled && m.availability_status == "unavailable" {
+            return format!(
+                "Model '{}' is currently unavailable: no active account can serve it (all accounts are disabled, cooling down or banned). Re-enable an account or add a new one.",
+                model
+            );
+        }
+        if m.is_enabled && m.availability_status == "exhausted" {
+            return format!(
+                "Model '{}' is out of quota on every active account. Wait for the quota reset or add another account.",
+                model
+            );
+        }
+    }
+    format!("Model '{}' is disabled by administrator in settings.", model)
+}
+
 pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, standardized: bool) -> String {
     if !standardized {
         return raw.to_string();
@@ -453,7 +481,7 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
     let t0 = std::time::Instant::now();
     let cfg = state.config.read().clone();
     if !cfg.is_model_enabled(model_id) {
-        return (403, 0, "Model is disabled in settings".to_string());
+        return (403, 0, model_rejection_message(&cfg, model_id));
     }
 
     // 1. Audio STT (Gemini Transcribe) diagnostics

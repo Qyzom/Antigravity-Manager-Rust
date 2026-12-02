@@ -579,9 +579,15 @@ async fn oauth_callback(
         .cfg_version
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
-    if let Some(acc_id) = {
-        state.config.read().accounts.iter().find(|a| a.name == email).map(|a| a.id.clone())
-    } {
+    let synced_account_id = state
+        .config
+        .read()
+        .accounts
+        .iter()
+        .find(|a| a.name == email)
+        .map(|a| a.id.clone());
+
+    if let Some(acc_id) = synced_account_id {
         let state_bg = state.clone();
         tokio::spawn(async move {
             let _ = run_account_health_check(&state_bg, &acc_id).await;
@@ -711,11 +717,14 @@ async fn gemini_content(
     let requested_model = raw_model.trim_start_matches("models/").to_string();
 
     if !state.config.read().is_model_enabled(&requested_model) {
-        let (lang, standardized) = {
+        let (lang, standardized, raw) = {
             let c = state.config.read();
-            (c.language.clone(), c.standardized_error_handling)
+            (
+                c.language.clone(),
+                c.standardized_error_handling,
+                model_rejection_message(&c, &requested_model),
+            )
         };
-        let raw = format!("Model '{}' is disabled by administrator in settings.", requested_model);
         let msg = format_amr_error_message(&raw, StatusCode::FORBIDDEN, &lang, standardized);
         state.stats.record_detailed_request(
             "POST",

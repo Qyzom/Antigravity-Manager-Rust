@@ -150,10 +150,7 @@ fn is_non_chat_model(id: &str) -> bool {
 }
 
 pub fn is_model_unavailable(m: &crate::config::ModelCatalogItem) -> bool {
-    m.availability_status == "disabled"
-        || m.availability_status == "exhausted"
-        || m.quota_percent <= 0
-        || m.available_accounts_count == 0
+    m.is_unavailable()
 }
 
 fn model_has_xhigh_variant(config: &AppConfig, model_id: &str) -> bool {
