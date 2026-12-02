@@ -9,7 +9,9 @@ use amr::cli::CliArgs;
 use amr::config::{AppConfig, RoutingStrategy, UpstreamAccount};
 use amr::i18n::{get_translations, Language};
 mod app;
-use app::desktop::{capture_and_save_screenshots, setup_linux_desktop_integration};
+use app::desktop::capture_and_save_screenshots;
+#[cfg(target_os = "linux")]
+use app::desktop::setup_linux_desktop_integration;
 use app::i18n_bridge::apply_translations;
 use amr::proxy::antigravity;
 use amr::proxy::server::{create_proxy_router, AppState};
