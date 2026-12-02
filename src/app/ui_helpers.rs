@@ -172,6 +172,7 @@ pub fn show_and_focus_window(w: &MainWindow) {
     #[cfg(windows)]
     {
         use i_slint_backend_winit::WinitWindowAccessor;
+        use std::time::Duration;
         if w.window().has_winit_window() {
             focus_winit_hwnd_windows(w);
         } else {
