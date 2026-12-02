@@ -838,4 +838,113 @@ mod tests {
         assert!(!cleaned_sys.contains("OpenClaw"));
         assert!(cleaned_sys.contains("```\nOpenCode\n```"));
     }
+
+    #[test]
+    fn test_banned_account_keeps_catalog_but_reports_zero_servable_models() {
+        use amr::config::AccountModelStatus;
+
+        let mut cfg = AppConfig::default();
+        cfg.show_experimental_models = true;
+        cfg.group_reasoning_clones = false;
+        cfg.hide_unavailable_models = true;
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc_banned".into(),
+            name: "banned@example.com".into(),
+            status: "ERROR".into(),
+            is_active: false,
+            available_models: vec![AccountModelStatus {
+                id: "gemini-3.8-flash".into(),
+                display_name: "Gemini 3.8 Flash".into(),
+                provider: "gemini".into(),
+                remaining_fraction: 1.0,
+                modality: "chat".into(),
+                is_recommended_agent: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        cfg.rebuild_models_from_accounts();
+
+        let model = cfg
+            .models
+            .iter()
+            .find(|m| m.id == "gemini-3.8-flash")
+            .expect("model provided by a banned account must stay in the catalog");
+        assert_eq!(model.available_accounts_count, 0);
+        assert_eq!(model.quota_percent, 0);
+        assert_eq!(model.availability_status, "unavailable");
+        assert!(model.is_unavailable());
+
+        // No account can serve it, so nothing is broadcast and requests are rejected.
+        assert!(cfg.get_broadcast_models().is_empty());
+        assert!(!cfg.is_model_enabled("gemini-3.8-flash"));
+    }
+
+    #[test]
+    fn test_reactivated_account_restores_models() {
+        use amr::config::AccountModelStatus;
+
+        let mut cfg = AppConfig::default();
+        cfg.show_experimental_models = true;
+        cfg.hide_unavailable_models = true;
+        cfg.group_reasoning_clones = false;
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc_recover".into(),
+            name: "recover@example.com".into(),
+            status: "ERROR".into(),
+            is_active: false,
+            available_models: vec![AccountModelStatus {
+                id: "gemini-3.8-flash".into(),
+                display_name: "Gemini 3.8 Flash".into(),
+                provider: "gemini".into(),
+                remaining_fraction: 1.0,
+                modality: "chat".into(),
+                is_recommended_agent: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        cfg.rebuild_models_from_accounts();
+        assert!(cfg.get_broadcast_models().is_empty());
+
+        cfg.accounts[0].is_active = true;
+        cfg.accounts[0].status = "ACTIVE".into();
+        cfg.rebuild_models_from_accounts();
+
+        let model = cfg
+            .models
+            .iter()
+            .find(|m| m.id == "gemini-3.8-flash")
+            .expect("model must be present");
+        assert_eq!(model.available_accounts_count, 1);
+        assert_eq!(model.availability_status, "available");
+        assert!(cfg
+            .get_broadcast_models()
+            .iter()
+            .any(|m| m["id"] == "gemini-3.8-flash"));
+        assert!(cfg.is_model_enabled("gemini-3.8-flash"));
+    }
+
+    #[test]
+    fn test_virtual_stt_model_is_unavailable_without_active_accounts() {
+        let mut cfg = AppConfig::default();
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc_banned".into(),
+            status: "ERROR".into(),
+            is_active: false,
+            ..Default::default()
+        });
+        cfg.rebuild_models_from_accounts();
+
+        let stt = cfg
+            .models
+            .iter()
+            .find(|m| m.id == "gemini-3.5-transcribe")
+            .expect("virtual STT endpoint must always be listed");
+        assert_eq!(stt.availability_status, "unavailable");
+        assert_eq!(stt.quota_percent, 0);
+        assert_eq!(stt.available_accounts_count, 0);
+        assert!(stt.is_unavailable());
+    }
 }

@@ -283,6 +283,7 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_stage_healthy: t.lbl_stage_healthy.into(),
         lbl_model_disabled: t.lbl_model_disabled.into(),
         lbl_model_exhausted: t.lbl_model_exhausted.into(),
+        lbl_model_unavailable: t.lbl_model_unavailable.into(),
         lbl_model_notice: t.lbl_model_notice.into(),
         lbl_mcp_title: t.lbl_mcp_title.into(),
         lbl_mcp_desc: t.lbl_mcp_desc.into(),

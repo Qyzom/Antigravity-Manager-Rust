@@ -1,6 +1,7 @@
 use super::{
     apply_fingerprint, build_upstream_headers, build_upstream_headers_json,
-    format_amr_error_message, is_non_retryable_auth_block, post_upstream_with_waf_retry,
+    format_amr_error_message, is_non_retryable_auth_block, model_rejection_message,
+    post_upstream_with_waf_retry,
     refresh_account_token_and_save, AppState,
 };
 use crate::proxy::router::parse_model_and_reasoning;
@@ -65,11 +66,14 @@ pub(super) async fn claude_messages(
     };
 
     if !state.config.read().is_model_enabled(&model) {
-        let (lang, standardized) = {
+        let (lang, standardized, raw) = {
             let c = state.config.read();
-            (c.language.clone(), c.standardized_error_handling)
+            (
+                c.language.clone(),
+                c.standardized_error_handling,
+                model_rejection_message(&c, &model),
+            )
         };
-        let raw = format!("Model '{}' is disabled by administrator in settings.", model);
         let msg = format_amr_error_message(&raw, StatusCode::FORBIDDEN, &lang, standardized);
         state.stats.record_detailed_request(
             "POST",

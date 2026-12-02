@@ -46,11 +46,7 @@ pub fn build_gemini_models_list(
             if !m.is_enabled {
                 return false;
             }
-            if hide_unavailable
-                && (m.availability_status == "disabled"
-                    || m.availability_status == "exhausted"
-                    || (m.quota_percent <= 0 && m.available_accounts_count == 0))
-            {
+            if hide_unavailable && m.is_unavailable() {
                 return false;
             }
             true
