@@ -1,7 +1,7 @@
 // Upstream HTTP header builders for Google Cloud Code Pa.
 use std::sync::atomic::{AtomicBool, Ordering};
 
-static SPOOF_ANTHROPIC_BETA: AtomicBool = AtomicBool::new(true);
+static SPOOF_ANTHROPIC_BETA: AtomicBool = AtomicBool::new(false);
 
 pub fn set_spoof_anthropic_beta_enabled(enabled: bool) {
     SPOOF_ANTHROPIC_BETA.store(enabled, Ordering::Relaxed);

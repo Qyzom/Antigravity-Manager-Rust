@@ -27,8 +27,13 @@ impl SseByteBuffer {
 
     fn push_bytes(&mut self, bytes: &[u8]) {
         if self.buf.len() + bytes.len() > MAX_SSE_BUFFER_BYTES {
-            log::warn!("SSE buffer exceeded {} bytes without frame boundary; resetting buffer", MAX_SSE_BUFFER_BYTES);
-            self.buf.clear();
+            log::warn!("SSE buffer exceeded {} bytes without frame boundary; trimming oldest data", MAX_SSE_BUFFER_BYTES);
+            if let Some(pos) = self.buf.windows(2).rposition(|w| w == b"\n\n") {
+                self.buf.drain(..pos + 2);
+            } else {
+                let keep_from = self.buf.len().saturating_sub(64 * 1024);
+                self.buf.drain(..keep_from);
+            }
         }
         // Strip '\r' on the fly so frame boundaries are always normalized to "\n\n".
         for &b in bytes {
@@ -212,10 +217,11 @@ pub fn process_claude_to_openai_stream(
                         Some(Ok(bytes)) => {
                             sse_buf.push_bytes(&bytes);
                             while let Some(event_chunk) = sse_buf.next_frame() {
+                                current_event_type.clear();
                                 for line in event_chunk.lines() {
-                                    if let Some(event) = line.strip_prefix("event: ") {
+                                    if let Some(event) = line.strip_prefix("event:") {
                                         current_event_type = event.trim().to_string();
-                                    } else if let Some(data) = line.strip_prefix("data: ") {
+                                    } else if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
                                         if let Ok(val) = serde_json::from_str::<Value>(data.trim()) {
                                             if current_event_type == "message_start" {
                                                 if let Some(usage) = val.pointer("/message/usage") {
@@ -383,9 +389,20 @@ pub fn process_antigravity_to_openai_stream(
                             sse_buf.push_bytes(&bytes);
                             while let Some(event_chunk) = sse_buf.next_frame() {
                                 for line in event_chunk.lines() {
-                                    if let Some(data) = line.strip_prefix("data: ") {
+                                    if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
                                         let trimmed = data.trim();
                                         if trimmed == "[DONE]" {
+                                            if !accumulated_response.is_empty() || tool_call_index > 0 {
+                                                let reason = if tool_call_index > 0 { "tool_calls" } else { "stop" };
+                                                let fin_chunk = create_stream_chunk(
+                                                    &stream_id,
+                                                    &model_name,
+                                                    None,
+                                                    None,
+                                                    Some(reason),
+                                                );
+                                                yield Ok(Bytes::from(fin_chunk));
+                                            }
                                             let in_tok = resolve_input_tokens(total_input_tokens, &log_ctx);
                                             let out_tok = if total_output_tokens > 0 { total_output_tokens } else { estimated_output_tokens.max(1) };
                                             let usage_val = build_openai_usage(in_tok, out_tok, total_cached_tokens);
@@ -683,7 +700,7 @@ pub fn process_antigravity_to_claude_stream(
                             sse_buf.push_bytes(&bytes);
                             while let Some(event_chunk) = sse_buf.next_frame() {
                                 for line in event_chunk.lines() {
-                                    if let Some(data) = line.strip_prefix("data: ") {
+                                    if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
                                         let trimmed = data.trim();
                                         if trimmed == "[DONE]" {
                                             if let Some(active) = active_block {
@@ -817,7 +834,7 @@ pub fn process_antigravity_to_claude_stream(
                                                                 if txt.is_empty() {
                                                                     continue;
                                                                 }
-                                                                if accumulated_response.len() < 65536 {
+                                                                if !is_thought && accumulated_response.len() < 65536 {
                                                                     accumulated_response.push_str(txt);
                                                                 }
 

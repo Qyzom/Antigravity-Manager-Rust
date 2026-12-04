@@ -108,7 +108,7 @@
 
 1. **Palette & Surfaces:** Canvas `#09090b`, Card `#18181b` (`border-width: 1px; border-color: #27272a; border-radius: 8px`), Accents `#4ade80` / `#fbbf24` / `#f87171` / `#ef4444`.
 2. **Ergonomics:** Minimum `1140x740` canvas with `ScrollView { content-width: self.visible-width; }`. Every Settings toggle row uses title + description + `ToggleSwitch` with consistent spacing and no orphan dividers. No checkmark/cross emojis in action states.
-3. **Localization:** Every new UI string must be added simultaneously to `src/i18n.rs`, `ui/types.slint`, `src/app/i18n_bridge.rs`, and `i18n/{en,ru,zh}.json`.
+3. **Localization:** Every new UI string must be added simultaneously to `src/i18n.rs`, `ui/types.slint`, `src/app/i18n_bridge.rs`, and `i18n/{en,ru,zh,uk,de,fr,es,pt}.json`.
 
 ---
 

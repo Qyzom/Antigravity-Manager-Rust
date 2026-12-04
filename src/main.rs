@@ -33,9 +33,6 @@ use app::ui_helpers::*;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    #[cfg(target_os = "linux")]
-    setup_linux_desktop_integration();
-
     let args = CliArgs::parse();
     if let Some(target_dir) = args.take_screenshots.as_ref() {
         return capture_and_save_screenshots(target_dir);
@@ -48,6 +45,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     };
+
+    #[cfg(target_os = "linux")]
+    std::thread::spawn(setup_linux_desktop_integration);
+
+    if let Some(ref cfg_path) = args.config {
+        AppConfig::set_custom_config_path(std::path::PathBuf::from(cfg_path));
+    }
 
     let mut config = AppConfig::load();
     if let Some(port) = args.port {
@@ -65,7 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let proxy_running = Arc::new(AtomicBool::new(false));
 
     // Shared AppState for server and direct UI actions (diagnostics, MCP, proxy testing)
-    let shared_http_client = amr::proxy::server::build_gfe_wreq_client(2, None).unwrap_or_default();
+    let shared_http_client = amr::proxy::server::build_gfe_wreq_client(usize::MAX, None).unwrap_or_default();
 
     let shared_app_state = Arc::new(AppState {
         config: Arc::clone(&config_arc),
@@ -781,7 +785,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 let profile_idx = amr::proxy::server::resolve_tls_profile_idx(&tls_prof, &new_id);
                 let http_client = amr::proxy::server::build_gfe_wreq_client(
-                    profile_idx % 3,
+                    profile_idx,
                     proxy_opt.as_deref(),
                 )
                 .unwrap_or_default();
@@ -940,8 +944,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     acc.is_active = false;
                     acc.status = "DISABLED".to_string();
                 }
-                let _ = cfg.save();
+                cfg.rebuild_models_from_accounts();
             }
+            AppConfig::save_in_background(&c_tog);
             for i in 0..acc_model_tog.row_count() {
                 if let Some(mut row) = acc_model_tog.row_data(i) {
                     if row.id == id_slint {
@@ -980,13 +985,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     amr::proxy::server::run_account_health_check(&state_clone, &id_str)
                 );
                 if health.0 {
-                    let mut cfg = c_clone.write();
-                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
-                        acc.is_active = true;
-                        acc.status = "ACTIVE".to_string();
-                        acc.error_message = None;
+                    {
+                        let mut cfg = c_clone.write();
+                        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
+                            acc.is_active = true;
+                            acc.status = "ACTIVE".to_string();
+                            acc.error_message = None;
+                        }
+                        cfg.rebuild_models_from_accounts();
                     }
-                    let _ = cfg.save();
+                    AppConfig::save_in_background(&c_clone);
                     state_clone.balancer.reset_health(&id_str);
                 }
 
@@ -1632,8 +1640,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             let mut cfg = c_del.write();
             cfg.accounts.retain(|a| a.id != id_str);
-            let _ = cfg.save();
+            cfg.rebuild_models_from_accounts();
         }
+        AppConfig::save_in_background(&c_del);
         v_del.fetch_add(1, Ordering::SeqCst);
     });
 
@@ -1863,13 +1872,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let c_lang = Arc::clone(&config_arc);
     let h_lang = window_handle.clone();
     let tray_lang = Rc::clone(&tray_holder);
+    let v_lang = Arc::clone(&cfg_version);
     main_window.on_set_language(move |idx| {
         let lang = Language::from_index(idx);
         {
             let mut cfg = c_lang.write();
             cfg.language = lang.to_code().to_string();
-            let _ = cfg.save();
         }
+        AppConfig::save_in_background(&c_lang);
         let t = get_translations(lang);
         if let Some(tray) = tray_lang.borrow().as_ref() {
             tray.update_labels(&t.lbl_tray_show, &t.lbl_tray_exit, &t.lbl_tray_tooltip);
@@ -1877,6 +1887,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(h) = h_lang.upgrade() {
             apply_translations(&h, lang);
         }
+        v_lang.fetch_add(1, Ordering::SeqCst);
     });
 
     // Quota hundredths display callback
@@ -3083,14 +3094,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    main_window.show()?;
-    if args.start_minimized {
-        let w = main_window.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(60), move || {
-            if let Some(win) = w.upgrade() {
-                hide_window_to_tray(&win);
-            }
-        });
+    if !args.start_minimized {
+        main_window.show()?;
+    } else {
+        is_window_visible.store(false, Ordering::SeqCst);
     }
 
     slint::run_event_loop_until_quit()?;

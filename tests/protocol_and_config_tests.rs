@@ -966,7 +966,7 @@ mod tests {
         assert!(cfg.spoof_sanitize_client_markers);
         assert!(cfg.waf_429_fold_retry);
         assert!(!cfg.spoofing_unlocked);
-        assert!(cfg.spoof_anthropic_beta);
+        assert!(!cfg.spoof_anthropic_beta);
         assert_eq!(cfg.spoof_claude_max_tokens, 64000);
         assert!(cfg.spoof_session_id_fnv);
         assert!(cfg.spoof_thinking_signature);

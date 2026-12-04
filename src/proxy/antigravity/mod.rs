@@ -478,6 +478,7 @@ pub async fn fetch_account_models_and_quota_with_ua(
 
                     let mut account_models: Vec<AccountModelStatus> = Vec::new();
                     let mut min_fraction: f64 = 1.0;
+                    let mut min_reset_minutes: Option<i64> = None;
                     let mut nearest_reset = "4h 00m".to_string();
 
                     for (id, entry) in data.models {
@@ -533,9 +534,12 @@ pub async fn fetch_account_models_and_quota_with_ua(
                                 let now = Utc::now();
                                 let dur = parsed_time.with_timezone(&Utc).signed_duration_since(now);
                                 let minutes = dur.num_minutes().max(0);
-                                let hours = minutes / 60;
-                                let rem_min = minutes % 60;
-                                nearest_reset = format!("{}h {:02}m", hours, rem_min);
+                                if min_reset_minutes.is_none_or(|m| minutes < m) {
+                                    min_reset_minutes = Some(minutes);
+                                    let hours = minutes / 60;
+                                    let rem_min = minutes % 60;
+                                    nearest_reset = format!("{}h {:02}m", hours, rem_min);
+                                }
                             }
                         }
 

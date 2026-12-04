@@ -56,10 +56,13 @@ fn persist_cache_snapshot(snapshot: ThoughtSignatureCache) {
     }
 }
 
+static INSERT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn record_thought_signature(call_id: &str, tool_name: &str, sig: &str) {
     if call_id.is_empty() || sig.is_empty() {
         return;
     }
+    let count = INSERT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let snapshot = {
         let mut cache = get_signature_cache().write();
         if !cache.by_call_id.contains_key(call_id) {
@@ -77,7 +80,7 @@ pub fn record_thought_signature(call_id: &str, tool_name: &str, sig: &str) {
         if !tool_name.is_empty() {
             cache.call_id_to_name.insert(call_id.to_string(), tool_name.to_string());
         }
-        if cache.order.len().is_multiple_of(10) {
+        if count.is_multiple_of(10) {
             Some(cache.clone())
         } else {
             None

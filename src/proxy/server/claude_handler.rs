@@ -1,5 +1,5 @@
 use super::{
-    apply_fingerprint, build_upstream_headers, build_upstream_headers_json,
+    build_upstream_headers, build_upstream_headers_json,
     format_amr_error_message, is_non_retryable_auth_block, model_rejection_message,
     post_upstream_with_waf_retry,
     refresh_account_token_and_save, AppState,
@@ -386,11 +386,12 @@ platform_str,
         let res = match res_opt {
             Some(r) => r,
             None => {
+                state.balancer.clear_probing(&account.id);
                 let lat = start_time.elapsed().as_millis() as u64;
                 state
                     .stats
                     .record_request("POST", "/v1/messages", requested_model, 502, 0, lat);
-                return ((StatusCode::BAD_GATEWAY, Json(json!({"type": "error", "error": {"type": "api_error", "message": "Antigravity upstream connection failure"}}))).into_response(), false);
+                return ((StatusCode::BAD_GATEWAY, Json(json!({"type": "error", "error": {"type": "api_error", "message": "Antigravity upstream connection failure"}}))).into_response(), true);
             }
         };
 
@@ -464,6 +465,7 @@ platform_str,
         }
 
         if !status.is_success() {
+            state.balancer.clear_probing(&account.id);
             let err_text = match pre_read_err_body {
                 Some(b) => b,
                 None => match res_holder.take() {
@@ -475,7 +477,7 @@ platform_str,
 
             let error_msg = crate::proxy::antigravity::extract_clean_error_message(&err_text);
 
-            let req_body_str = serde_json::to_string_pretty(&payload).unwrap_or_default();
+            let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
             state.stats.record_detailed_request(
                 "POST",
                 "/v1/messages",
@@ -503,11 +505,13 @@ platform_str,
                     retry_hint,
                 );
                 if auto_rotate_fp {
-                    let mut cfg = state.config.write();
-                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
-                        acc.device_profile = Some(crate::config::DeviceProfile::generate());
-                        let _ = cfg.save();
+                    {
+                        let mut cfg = state.config.write();
+                        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
+                            acc.device_profile = Some(crate::config::DeviceProfile::generate());
+                        }
                     }
+                    crate::config::AppConfig::save_in_background(&state.config);
                 }
             } else if is_auth_error {
                 state.balancer.clear_session_bindings(&account.id);
@@ -565,7 +569,7 @@ platform_str,
         let res = res_holder.expect("success response");
         if is_streaming {
             let stream_id = format!("msg_{}", uuid::Uuid::new_v4().simple());
-            let req_body_str = serde_json::to_string_pretty(&payload).unwrap_or_default();
+            let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
             let log_ctx = StreamLoggingContext {
                 stats: state.stats.clone(),
                 method: "POST",
@@ -599,154 +603,30 @@ platform_str,
             (r, false)
         } else {
             let body_text = res.text().await.unwrap_or_default();
-            let mut full_text = String::new();
-            let mut thinking_text = None;
-            let mut sources_md_final = String::new();
-            let mut in_tok = 50;
-            let mut out_tok = 150;
-            let mut cached_tok = 0;
-
-            let parse_json_chunk = |val: &Value,
-                                    full_text: &mut String,
-                                    thinking_text: &mut Option<String>,
-                                    sources_md_final: &mut String,
-                                    in_tok: &mut u64,
-                                    out_tok: &mut u64,
-                                    cached_tok: &mut u64| {
-                let actual = val.get("response").unwrap_or(val);
-                if let Some(usage) = actual.get("usageMetadata") {
-                    if let Some(pt) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
-                        *in_tok = pt;
-                    }
-                    if let Some(ct) = usage.get("candidatesTokenCount").and_then(|v| v.as_u64()) {
-                        *out_tok = ct;
-                    }
-                    if let Some(cct) = usage.get("cachedContentTokenCount").and_then(|v| v.as_u64())
-                    {
-                        *cached_tok = cct;
-                    }
-                    if let Some(tt) = usage.get("thoughtsTokenCount").and_then(|v| v.as_u64()) {
-                        if tt > 0 {
-                            *out_tok = (*out_tok).max(1);
-                            // recorded below after record_detailed_request_full
-                            let _ = tt;
-                        }
-                    }
-                }
-                if let Some(candidates) = actual.get("candidates").and_then(|c| c.as_array()) {
-                    for cand in candidates {
-                        if let Some(parts) = cand
-                            .get("content")
-                            .and_then(|c| c.get("parts"))
-                            .and_then(|p| p.as_array())
-                        {
-                            for part in parts {
-                                let is_thought = part
-                                    .get("thought")
-                                    .and_then(|v| v.as_bool())
-                                    .unwrap_or(false);
-                                if let Some(txt) = part.get("text").and_then(|t| t.as_str()) {
-                                    if is_thought {
-                                        let entry = thinking_text.get_or_insert_with(String::new);
-                                        entry.push_str(txt);
-                                    } else {
-                                        full_text.push_str(txt);
-                                    }
-                                } else if let Some(inline) = part.get("inlineData") {
-                                    let mime = inline
-                                        .get("mimeType")
-                                        .and_then(|m| m.as_str())
-                                        .unwrap_or("image/png");
-                                    if let Some(b64) = inline.get("data").and_then(|d| d.as_str()) {
-                                        full_text.push_str(&format!(
-                                            "[Generated Image: {} bytes, {}]\n![Generated Image](data:{};base64,{})",
-                                            b64.len(),
-                                            mime,
-                                            mime,
-                                            b64
-                                        ));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                let (_q, _r, smd) = crate::proxy::antigravity::extract_grounding_info(actual);
-                if !smd.is_empty() {
-                    *sources_md_final = smd;
-                }
-            };
-
-            if let Ok(direct_val) = serde_json::from_str::<Value>(body_text.trim()) {
-                parse_json_chunk(
-                    &direct_val,
-                    &mut full_text,
-                    &mut thinking_text,
-                    &mut sources_md_final,
-                    &mut in_tok,
-                    &mut out_tok,
-                    &mut cached_tok,
-                );
-            } else {
-                for line in body_text.lines() {
-                    if let Some(data) = line.strip_prefix("data: ") {
-                        let trimmed = data.trim();
-                        if trimmed == "[DONE]" {
-                            break;
-                        }
-                        if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
-                            parse_json_chunk(
-                                &val,
-                                &mut full_text,
-                                &mut thinking_text,
-                                &mut sources_md_final,
-                                &mut in_tok,
-                                &mut out_tok,
-                                &mut cached_tok,
-                            );
-                        }
-                    }
-                }
-            }
-
-            if !sources_md_final.is_empty() {
-                full_text.push_str(&sources_md_final);
-            }
-
-            let mut content_blocks = Vec::new();
-            if let Some(ref th) = thinking_text {
-                content_blocks.push(serde_json::json!({
-                    "type": "thinking",
-                    "thinking": th,
-                    "signature": format!("sig_{:016x}", fastrand::u64(..))
-                }));
-            }
-            content_blocks.push(serde_json::json!({
-                "type": "text",
-                "text": full_text
-            }));
-
-            let mut usage_obj = serde_json::json!({
-                "input_tokens": in_tok,
-                "output_tokens": out_tok
-            });
-            if cached_tok > 0 {
-                usage_obj["cache_read_input_tokens"] = serde_json::json!(cached_tok);
-            }
-
-            let claude_resp = serde_json::json!({
-                "id": format!("msg_{}", uuid::Uuid::new_v4().simple()),
-                "type": "message",
-                "role": "assistant",
-                "content": content_blocks,
-                "model": target_model,
-                "stop_reason": "end_turn",
-                "stop_sequence": null,
-                "usage": usage_obj
-            });
+            let merged = crate::proxy::server::merge_sse_or_json_response(&body_text);
+            let claude_resp =
+                crate::proxy::antigravity::convert_antigravity_response_to_claude(&merged, &target_model);
+            let in_tok = claude_resp
+                .pointer("/usage/input_tokens")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(50);
+            let out_tok = claude_resp
+                .pointer("/usage/output_tokens")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(150);
+            let cached_tok = claude_resp
+                .pointer("/usage/cache_read_input_tokens")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let _full_text = claude_resp
+                .get("content")
+                .and_then(|c| c.as_array())
+                .and_then(|arr| arr.iter().find_map(|b| b.get("text").and_then(|t| t.as_str())))
+                .unwrap_or("")
+                .to_string();
 
             let lat = start_time.elapsed().as_millis() as u64;
-            let req_body_str = serde_json::to_string_pretty(&payload).unwrap_or_default();
+            let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
             let resp_body_str = serde_json::to_string_pretty(&claude_resp).unwrap_or_default();
             state.stats.record_detailed_request_full(
                 "POST",
@@ -765,6 +645,15 @@ platform_str,
                 &resp_body_str,
                 None,
             );
+            let thinking_text: Option<String> = claude_resp
+                .get("content")
+                .and_then(|c| c.as_array())
+                .and_then(|arr| {
+                    arr.iter()
+                        .find(|b| b.get("type").and_then(|t| t.as_str()) == Some("thinking"))
+                        .and_then(|b| b.get("thinking").and_then(|t| t.as_str()))
+                        .map(|s| s.to_string())
+                });
             if let Some(ref th) = thinking_text {
                 if !th.is_empty() && state.stats.recent_logs.read().front().is_some_and(|l| l.thinking_tokens == 0) {
                     state.stats.record_thinking_tokens((th.chars().count() as u64).div_ceil(4));
@@ -783,8 +672,12 @@ platform_str,
         if let Ok(v) = account.api_key.parse() {
             req_headers.insert("x-api-key", v);
         }
-        apply_fingerprint(&mut req_headers, &account.fingerprint);
-        super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
+        if let Ok(v) = "2023-06-01".parse() {
+            req_headers.insert("anthropic-version", v);
+        }
+        if let Ok(v) = "application/json".parse() {
+            req_headers.insert(header::CONTENT_TYPE, v);
+        }
 
         let upstream_url = format!("{}/v1/messages", account.base_url.trim_end_matches('/'));
         let client = state.get_client_for_account(account);
@@ -811,7 +704,7 @@ platform_str,
 
         if is_streaming && status.is_success() {
             state.balancer.record_success(&account.id);
-            let req_body_str = serde_json::to_string_pretty(&payload).unwrap_or_default();
+            let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
             let log_ctx = StreamLoggingContext {
                 stats: state.stats.clone(),
                 method: "POST",

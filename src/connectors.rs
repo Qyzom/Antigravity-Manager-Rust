@@ -603,10 +603,24 @@ fn build_codex_mcp_block(config: &AppConfig) -> String {
 }
 
 fn strip_managed_block(raw: &str, start_marker: &str, end_marker: &str) -> String {
+    let raw = raw.trim_start_matches('\u{feff}');
     let start_pos = raw.lines().position(|l| l.trim() == start_marker);
     let end_pos = raw.lines().position(|l| l.trim() == end_marker);
-    if !matches!((start_pos, end_pos), (Some(s), Some(e)) if s < e) {
-        return raw.to_string();
+    match (start_pos, end_pos) {
+        (Some(s), Some(e)) if s < e => {}
+        (Some(s), None) => {
+            // Broken end marker: drop from start_marker to EOF so we never duplicate blocks
+            let mut out = String::new();
+            for (idx, line) in raw.lines().enumerate() {
+                if idx >= s {
+                    break;
+                }
+                out.push_str(line);
+                out.push('\n');
+            }
+            return out;
+        }
+        _ => return raw.to_string(),
     }
     let mut out = String::new();
     let mut inside = false;

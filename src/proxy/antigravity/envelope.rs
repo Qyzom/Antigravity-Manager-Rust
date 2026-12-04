@@ -56,6 +56,12 @@ fn resolve_official_model_enum(model: &str) -> &'static str {
         "MODEL_PLACEHOLDER_M18"
     } else if lower.contains("gemini-2.5-pro") {
         "MODEL_PLACEHOLDER_M7"
+    } else if lower.contains("gemini") {
+        if lower.contains("pro") {
+            "MODEL_PLACEHOLDER_M37"
+        } else {
+            "MODEL_PLACEHOLDER_M47"
+        }
     } else {
         "MODEL_PLACEHOLDER_M35"
     }
@@ -149,6 +155,38 @@ pub fn align_official_envelope(payload: &mut Value) {
                                             serde_json::json!("skip_thought_signature_validator"),
                                         );
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sliding-window image eviction: keep at most the 8 most recent inlineData images
+            // so long multimodal sessions do not overflow upstream context limits.
+            if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
+                let mut total_images = 0usize;
+                for msg in contents.iter() {
+                    if let Some(parts) = msg.get("parts").and_then(|p| p.as_array()) {
+                        total_images += parts.iter().filter(|p| p.get("inlineData").is_some()).count();
+                    }
+                }
+                if total_images > 8 {
+                    let mut to_evict = total_images - 8;
+                    for msg in contents.iter_mut() {
+                        if to_evict == 0 {
+                            break;
+                        }
+                        if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
+                            for part in parts.iter_mut() {
+                                if to_evict == 0 {
+                                    break;
+                                }
+                                if part.get("inlineData").is_some() {
+                                    *part = serde_json::json!({
+                                        "text": "[Earlier image omitted to preserve context window]"
+                                    });
+                                    to_evict -= 1;
                                 }
                             }
                         }

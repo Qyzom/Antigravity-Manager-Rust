@@ -66,7 +66,8 @@ pub fn apply_fingerprint(headers: &mut HeaderMap, profile_name: &str) {
         dynamic_ua = crate::proxy::antigravity::get_official_hub_user_agent();
         dynamic_ua.as_str()
     } else {
-        profile.user_agent
+        dynamic_ua = crate::proxy::antigravity::sanitize_egress_user_agent(profile.user_agent);
+        dynamic_ua.as_str()
     };
     if let Ok(ua_val) = HeaderValue::from_str(ua_str) {
         headers.insert(wreq::header::USER_AGENT, ua_val);

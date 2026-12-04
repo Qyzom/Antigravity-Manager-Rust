@@ -238,9 +238,9 @@ pub async fn run_account_health_check(
                 acc.error_message = Some(last_err.clone());
                 state.balancer.reset_health(account_id);
             }
-            let _ = cfg.save();
         }
     }
+    crate::config::AppConfig::save_in_background(&state.config);
     state
         .cfg_version
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);

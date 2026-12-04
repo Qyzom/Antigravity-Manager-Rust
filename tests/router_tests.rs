@@ -295,7 +295,7 @@ mod tests {
             .unwrap()
             .to_str()
             .unwrap()
-            .contains("claude-code"));
+            .contains("antigravity/hub/"));
         assert_eq!(
             headers.get("anthropic-version").unwrap().to_str().unwrap(),
             "2023-06-01"
@@ -1465,10 +1465,7 @@ mod tests {
             headers_claude.get("content-type").unwrap(),
             "application/json"
         );
-        assert_eq!(
-            headers_claude.get("anthropic-beta").unwrap(),
-            "claude-code-20250219"
-        );
+        assert!(!headers_claude.contains_key("anthropic-beta"));
         let ua = headers_claude.get("user-agent").unwrap().to_str().unwrap();
         assert!(ua.starts_with("antigravity/hub/2.29.1"));
         assert!(ua.contains("cl=1015941558"));
