@@ -188,25 +188,24 @@ jobs:
           import sys
 
           tag, ver = sys.argv[1], sys.argv[2]
-          with open("AGENTS.md", "r", encoding="utf-8") as f:
-              text = f.read()
-
-          lines = text.splitlines()
-          in_ver = False
           ver_lines = []
-          for line in lines:
-              if line.startswith(f"- **v{ver}"):
-                  in_ver = True
-                  continue
-              if in_ver:
-                  if line.startswith("- **v") or line.startswith("## "):
-                      break
-                  if line.strip():
-                      ver_lines.append(line[2:] if line.startswith("  ") else line)
+          try:
+              with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+                  lines = f.read().splitlines()
+              in_ver = False
+              for line in lines:
+                  if line.startswith(f"## [{ver}]"):
+                      in_ver = True
+                      continue
+                  if in_ver:
+                      if line.startswith("## ["):
+                          break
+                      ver_lines.append(line)
+          except FileNotFoundError:
+              pass
 
-          print(f"## AMR (Antigravity Manager Rust) {tag}\n")
+          print(f"## Antigravity-Manager-Rust {tag}\n")
           if ver_lines:
-              print("### Release Highlights & What's Changed\n")
               for l in ver_lines:
                   print(l)
               print()
@@ -234,7 +233,7 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          name: AMR ${{ github.ref_name }}
+          name: Antigravity-Manager-Rust ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           files: dist/*
           draft: false
