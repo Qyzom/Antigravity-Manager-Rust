@@ -30,7 +30,7 @@
 ├── src/
 │   ├── main.rs                 # Desktop entry point, Slint callbacks & timers
 │   ├── lib.rs                  # Public library exports for integration tests
-│   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized)
+│   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized, --take-screenshots)
 │   ├── config.rs               # AppConfig, config_version migration, atomic persistence, effort sorting, reset math
 │   ├── connectors.rs           # Split API & MCP client connectors (BOM/JSONC safe)
 │   ├── i18n.rs                 # TranslationBundle loader (EN / RU / ZH / UK / DE / FR / ES / PT)
@@ -137,3 +137,32 @@ Use this table to jump straight to the right file for any issue:
 | **Old `config.json` breaks on update** | `src/config.rs` (`migrate_if_needed`) | Bump/adapt `config_version` migration rules when changing `AppConfig` fields. |
 | **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 8 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
 
+
+
+---
+
+## Documentation & Release Standards
+
+### `README.md` Structure
+All updates to `README.md` must preserve the unified section order:
+1. Title, badges (`Version`, `License`, `Rust`, `Slint`), and one-line summary
+2. `## Overview`
+3. `## Features`
+4. `## Installation` (Prebuilt Releases + Building from Source)
+5. `## Usage`
+6. `## Project Structure`
+7. `## License`
+
+Every documented endpoint, connector, CLI flag, and file path must match the actual codebase.
+
+### Version Sync Checklist
+When bumping version `X.Y.Z`, update all of the following atomically:
+- `Cargo.toml` (`version = "X.Y.Z"`) and `Cargo.lock`
+- `README.md` (Version badge)
+- `CHANGELOG.md` (`## [X.Y.Z]`)
+
+### Release Format & Workflow
+- **Tag:** `vX.Y.Z`
+- **Release Title:** `Antigravity-Manager-Rust vX.Y.Z`
+- **Release Notes Source:** `.github/workflows/release.yml` extracts `## [X.Y.Z]` from `CHANGELOG.md`.
+- **Verification before release:** `cargo clippy --locked --lib -- -D warnings && cargo test --locked`.
