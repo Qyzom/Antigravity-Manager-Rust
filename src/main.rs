@@ -2671,6 +2671,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    let c_rsd = Arc::clone(&config_arc);
+    let h_rsd = window_handle.clone();
+    main_window.on_reset_spoofing_defaults(move || {
+        let def = AppConfig::default();
+        {
+            let mut cfg = c_rsd.write();
+            cfg.lock_production_endpoints = def.lock_production_endpoints;
+            cfg.spoof_anthropic_beta = def.spoof_anthropic_beta;
+            cfg.spoof_session_id_fnv = def.spoof_session_id_fnv;
+            cfg.spoof_thinking_signature = def.spoof_thinking_signature;
+            cfg.spoof_claude_max_tokens = def.spoof_claude_max_tokens;
+            cfg.spoof_platform = def.spoof_platform.clone();
+            cfg.spoof_ide_version = def.spoof_ide_version.clone();
+            cfg.spoof_arch = def.spoof_arch.clone();
+            cfg.spoof_tls_profile = def.spoof_tls_profile.clone();
+            amr::proxy::server::headers::set_spoof_anthropic_beta_enabled(cfg.spoof_anthropic_beta);
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_rsd.upgrade() {
+            h.set_stealth_lock_prod(def.lock_production_endpoints);
+            h.set_stealth_anthropic_beta(def.spoof_anthropic_beta);
+            h.set_stealth_session_id_fnv(def.spoof_session_id_fnv);
+            h.set_stealth_thinking_signature(def.spoof_thinking_signature);
+            h.set_stealth_claude_max_tokens(def.spoof_claude_max_tokens as i32);
+            h.set_stealth_spoof_platform(def.spoof_platform.into());
+            h.set_stealth_spoof_ide_version(def.spoof_ide_version.into());
+            h.set_stealth_spoof_arch(def.spoof_arch.into());
+            h.set_stealth_tls_profile(def.spoof_tls_profile.into());
+        }
+    });
+
     let c_sab = Arc::clone(&config_arc);
     let h_sab = window_handle.clone();
     main_window.on_toggle_stealth_anthropic_beta(move || {

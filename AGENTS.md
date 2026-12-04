@@ -19,7 +19,7 @@
 .
 ├── Cargo.toml                  # Crate manifest (`amr`, edition 2021, slint 1.9, axum 0.8, wreq 6, serde_json/preserve_order)
 ├── build.rs                    # Slint UI compiler & Windows resource embedding
-├── i18n/                       # Localization bundles (en.json, ru.json, zh.json)
+├── i18n/                       # Localization bundles (en, ru, zh, uk, de, fr, es, pt)
 ├── packaging/linux/            # AppImage, DEB, RPM build scripts & .desktop / metainfo.xml
 ├── ui/
 │   ├── app.slint               # MainWindow layout, pages & dialogs
@@ -33,7 +33,7 @@
 │   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized)
 │   ├── config.rs               # AppConfig, config_version migration, atomic persistence, effort sorting, reset math
 │   ├── connectors.rs           # Split API & MCP client connectors (BOM/JSONC safe)
-│   ├── i18n.rs                 # TranslationBundle loader (EN / RU / ZH)
+│   ├── i18n.rs                 # TranslationBundle loader (EN / RU / ZH / UK / DE / FR / ES / PT)
 │   ├── instance.rs             # Single-instance IPC lock & window restore signaling
 │   ├── autostart.rs            # XDG Desktop (Linux) & Registry (Windows) autostart
 │   ├── sys_metrics.rs          # Process RSS memory reader
@@ -135,5 +135,5 @@ Use this table to jump straight to the right file for any issue:
 | **Model missing after sync / wrong effort order** | `src/config.rs` (`rebuild_models_from_accounts`, `compare_model_ids_by_effort`) | `show_experimental_models` must keep non-image models regardless of `recommended`; sort efforts `none < minimal < low < medium < high < xhigh < max`. |
 | **Stats reset / wrong % / time-range filter** | `src/proxy/stats.rs`, `src/main.rs` (timer block) | Persist `stats.json` atomically on every request; `get_stats_for_range(0..=3)` drives `Today / 7D / 30D / All Time`. |
 | **Old `config.json` breaks on update** | `src/config.rs` (`migrate_if_needed`) | Bump/adapt `config_version` migration rules when changing `AppConfig` fields. |
-| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 3 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
+| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 8 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
 

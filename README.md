@@ -67,7 +67,7 @@ AMR turns Antigravity OAuth accounts into standard local API endpoints without r
 | **Linux `x86_64` AppImage** | **20.1 MB** | **118.5 MB** |
 | **Memory (RSS)** | **~18.6 MB** (`19,096 KB` via `ps`) | **~150–400 MB** (WebView-based) |
 | **Local IDE Files** | Never reads or patches `state.vscdb` / Keychain | Integrates with local IDE account switching |
-| **Protocols & Endpoints** | OpenAI chat, Claude messages, Gemini, STT, Search, MCP | Also includes `/v1/responses`, `/v1/images/*`, `:countTokens` |
+| **Protocols & Endpoints** | OpenAI chat, Claude messages, Gemini (`:countTokens`), STT, Search, MCP | Also includes `/v1/responses`, `/v1/images/*` |
 | **Platforms** | Linux & Windows (`x86_64` / `ARM64`) | Linux, Windows & **macOS** |
 | **UI Languages** | **8** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`) | **12** (`EN`, `ZH`, `ZH-TW`, `RU`, `ES`, `PT`, `JA`, `KO`, `AR`, `TR`, `VI`, `MY`) |
 | **Maturity & Community** | Lean codebase (~19k LOC), newer project | ~1 year in production, larger community |

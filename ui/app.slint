@@ -306,6 +306,7 @@ export component MainWindow inherits Window {
     callback set_stealth_arch(string);
     callback toggle_stealth_waf_fold_retry();
     callback confirm_unlock_spoofing();
+    callback reset_spoofing_defaults();
     callback toggle_stealth_anthropic_beta();
     callback set_stealth_claude_max_tokens(int);
     callback toggle_stealth_session_id_fnv();
@@ -690,7 +691,7 @@ export component MainWindow inherits Window {
                                     }
                                     Badge {
                                         text: root.i18n.dash_pool_status + ": " + root.dash_pool_summary;
-                                        is_green: true;
+                                        is_green: false;
                                     }
                                 }
 
@@ -1226,6 +1227,23 @@ export component MainWindow inherits Window {
                         }
 
                         Text { text: root.i18n.lbl_catalog_models_header; font-size: 11px; font-weight: 700; color: #71717a; }
+
+                        if root.models.length == 0: Rectangle {
+                            height: 64px;
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+                            HorizontalLayout {
+                                alignment: center;
+                                Text {
+                                    text: "No models available — add an active account to sync catalog";
+                                    font-size: 12px;
+                                    color: #71717a;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
 
                         // Model Cards
                         for model in root.models: Rectangle {
@@ -1926,6 +1944,17 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+                                if root.spoofing_unlocked: HorizontalLayout {
+                                    alignment: start;
+                                    ActionButton {
+                                        text: root.i18n.btn_reset_spoofing_defaults;
+                                        is_danger: true;
+                                        custom_height: 30px;
+                                        clicked => {
+                                            root.reset_spoofing_defaults();
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1942,7 +1971,7 @@ export component MainWindow inherits Window {
                                 padding: 12px;
                                 spacing: 10px;
 
-                                Text { text: root.i18n.lbl_stealth_sec_protocol; font-size: 12px; font-weight: 700; color: #10b981; }
+                                Text { text: root.i18n.lbl_stealth_sec_protocol; font-size: 12px; font-weight: 700; color: #e4e4e7; }
 
                                 // Lock Production Endpoints
                                 HorizontalLayout {
@@ -2102,7 +2131,7 @@ export component MainWindow inherits Window {
                                 padding: 12px;
                                 spacing: 10px;
 
-                                Text { text: root.i18n.lbl_stealth_sec_identity; font-size: 12px; font-weight: 700; color: #38bdf8; }
+                                Text { text: root.i18n.lbl_stealth_sec_identity; font-size: 12px; font-weight: 700; color: #e4e4e7; }
 
                                 // Platform Selector
                                 HorizontalLayout {
@@ -2145,7 +2174,7 @@ export component MainWindow inherits Window {
                                     spacing: 8px;
                                     Text { text: root.i18n.lbl_spoof_ide_version + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
                                     ActionButton {
-                                        text: "2.33.0 " + root.i18n.lbl_tag_default;
+                                        text: root.i18n.lbl_version_amr_release;
                                         is_primary: root.stealth_spoof_ide_version == "2.33.0";
                                         is_accent: root.stealth_spoof_ide_version == "2.33.0";
                                         clicked => { root.set_stealth_ide_version("2.33.0"); }
@@ -2155,12 +2184,6 @@ export component MainWindow inherits Window {
                                         is_primary: root.stealth_spoof_ide_version == "2.29.1";
                                         is_accent: root.stealth_spoof_ide_version == "2.29.1";
                                         clicked => { root.set_stealth_ide_version("2.29.1"); }
-                                    }
-                                    ActionButton {
-                                        text: root.i18n.lbl_version_amr_release;
-                                        is_primary: root.stealth_spoof_ide_version == "2.23.1";
-                                        is_accent: root.stealth_spoof_ide_version == "2.23.1";
-                                        clicked => { root.set_stealth_ide_version("2.23.1"); }
                                     }
                                 }
 
@@ -3147,61 +3170,56 @@ export component MainWindow inherits Window {
                                         Text { text: root.i18n.lbl_language; font-size: 12px; color: #e4e4e7; wrap: word-wrap; }
                                         Text { text: root.i18n.lbl_language_desc; font-size: 11px; color: #71717a; wrap: word-wrap; }
                                     }
-                                    VerticalLayout {
-                                        spacing: 6px;
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            ActionButton {
-                                                text: "English";
-                                                is_primary: root.current_language == 0;
-                                                is_accent: root.current_language == 0;
-                                                clicked => { root.set_language(0); }
-                                            }
-                                            ActionButton {
-                                                text: "Русский";
-                                                is_primary: root.current_language == 1;
-                                                is_accent: root.current_language == 1;
-                                                clicked => { root.set_language(1); }
-                                            }
-                                            ActionButton {
-                                                text: "中文";
-                                                is_primary: root.current_language == 2;
-                                                is_accent: root.current_language == 2;
-                                                clicked => { root.set_language(2); }
-                                            }
-                                            ActionButton {
-                                                text: "Українська";
-                                                is_primary: root.current_language == 3;
-                                                is_accent: root.current_language == 3;
-                                                clicked => { root.set_language(3); }
-                                            }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        alignment: end;
+                                        ActionButton {
+                                            text: "EN";
+                                            is_primary: root.current_language == 0;
+                                            is_accent: root.current_language == 0;
+                                            clicked => { root.set_language(0); }
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            ActionButton {
-                                                text: "Deutsch";
-                                                is_primary: root.current_language == 4;
-                                                is_accent: root.current_language == 4;
-                                                clicked => { root.set_language(4); }
-                                            }
-                                            ActionButton {
-                                                text: "Français";
-                                                is_primary: root.current_language == 5;
-                                                is_accent: root.current_language == 5;
-                                                clicked => { root.set_language(5); }
-                                            }
-                                            ActionButton {
-                                                text: "Español";
-                                                is_primary: root.current_language == 6;
-                                                is_accent: root.current_language == 6;
-                                                clicked => { root.set_language(6); }
-                                            }
-                                            ActionButton {
-                                                text: "Português";
-                                                is_primary: root.current_language == 7;
-                                                is_accent: root.current_language == 7;
-                                                clicked => { root.set_language(7); }
-                                            }
+                                        ActionButton {
+                                            text: "RU";
+                                            is_primary: root.current_language == 1;
+                                            is_accent: root.current_language == 1;
+                                            clicked => { root.set_language(1); }
+                                        }
+                                        ActionButton {
+                                            text: "ZH";
+                                            is_primary: root.current_language == 2;
+                                            is_accent: root.current_language == 2;
+                                            clicked => { root.set_language(2); }
+                                        }
+                                        ActionButton {
+                                            text: "UK";
+                                            is_primary: root.current_language == 3;
+                                            is_accent: root.current_language == 3;
+                                            clicked => { root.set_language(3); }
+                                        }
+                                        ActionButton {
+                                            text: "DE";
+                                            is_primary: root.current_language == 4;
+                                            is_accent: root.current_language == 4;
+                                            clicked => { root.set_language(4); }
+                                        }
+                                        ActionButton {
+                                            text: "FR";
+                                            is_primary: root.current_language == 5;
+                                            is_accent: root.current_language == 5;
+                                            clicked => { root.set_language(5); }
+                                        }
+                                        ActionButton {
+                                            text: "ES";
+                                            is_primary: root.current_language == 6;
+                                            is_accent: root.current_language == 6;
+                                            clicked => { root.set_language(6); }
+                                        }
+                                        ActionButton {
+                                            text: "PT";
+                                            is_primary: root.current_language == 7;
+                                            is_accent: root.current_language == 7;
+                                            clicked => { root.set_language(7); }
                                         }
                                     }
                                 }

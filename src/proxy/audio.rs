@@ -212,13 +212,14 @@ pub(crate) async fn execute_generate_content(
         let mut last_res: Option<wreq::Response> = None;
 
         for endpoint_url in endpoints {
-            let headers = build_upstream_headers_json(
+            let mut headers = build_upstream_headers_json(
 &account.api_key,
 platform_str,
 &ide_ver,
 &spoof_arch,
 target_model_for_headers,
 );
+            crate::proxy::server::apply_user_project_header(&mut headers, account.project_id.as_deref());
 
             match client
                 .post(*endpoint_url)
@@ -258,13 +259,14 @@ target_model_for_headers,
                         account.api_key = fresh_token;
 
                         for endpoint_url in endpoints {
-                            let headers = build_upstream_headers_json(
+                            let mut headers = build_upstream_headers_json(
 &account.api_key,
 platform_str,
 &ide_ver,
 &spoof_arch,
 target_model_for_headers,
 );
+            crate::proxy::server::apply_user_project_header(&mut headers, account.project_id.as_deref());
                             if let Ok(retry_res) = client
                                 .post(*endpoint_url)
                                 .headers(headers)

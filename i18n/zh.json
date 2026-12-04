@@ -243,8 +243,8 @@
     "lbl_tray_exit": "退出",
     "lbl_tray_tooltip": "AMR — AI 代理",
     "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
-    "lbl_stealth_sec_protocol": "1. Go SDK 与协议模拟",
-    "lbl_stealth_sec_identity": "2. 客户端身份与操作系统",
+    "lbl_stealth_sec_protocol": "Go SDK 与协议模拟",
+    "lbl_stealth_sec_identity": "客户端身份与操作系统",
     "lbl_stealth_sec_backoff": "3. 自适应退避梯级与自动恢复 (Anti-429)",
     "lbl_tag_default": "(默认)",
     "lbl_modal_effort_prefix": "思考强度: ",
@@ -263,8 +263,8 @@
     "lbl_auto_rotate_fp_desc": "当账号触发速率限制时自动重新生成全新的 Device ID 和 Machine ID",
     "lbl_normalize_headers": "标准 Go net/http 请求头规范化",
     "lbl_normalize_headers_desc": "强制采用标准 Go net/http 库标头大小写与顺序，彻底掩蔽代理源特征",
-    "lbl_version_amr_release": "AMR 发布版本 (2.23.1)",
-    "lbl_version_antigravity_latest": "最新 Antigravity (2.29.1)",
+    "lbl_version_amr_release": "AMR 发布版 (默认)",
+    "lbl_version_antigravity_latest": "最新 Antigravity (2.33.0)",
     "lbl_modal_health_title": "健康与隔离状态",
     "lbl_modal_quarantine_remaining": "剩余冷却时间",
     "lbl_modal_quarantine_reason": "故障原因",
@@ -383,5 +383,6 @@
     "lbl_spoof_thinking_sig_desc": "为 Gemini 函数调用注入 skip_thought_signature_validator，并为 Claude 移除该字段",
     "lbl_high_risk_tag": "[高风险]",
     "lbl_auto_start_proxy": "启动时自动运行代理",
-    "lbl_auto_start_proxy_desc": "打开 AMR 时自动启动本地代理服务器"
+    "lbl_auto_start_proxy_desc": "打开 AMR 时自动启动本地代理服务器",
+    "btn_reset_spoofing_defaults": "恢复默认设置"
 }
