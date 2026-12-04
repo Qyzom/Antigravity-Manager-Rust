@@ -147,11 +147,13 @@ Use this table to jump straight to the right file for any issue:
 All updates to `README.md` must preserve the unified section order:
 1. Title, badges (`Version`, `License`, `Rust`, `Slint`), and one-line summary
 2. `## Overview`
-3. `## Features`
-4. `## Installation` (Prebuilt Releases + Building from Source)
-5. `## Usage`
-6. `## Project Structure`
+3. `## Comparison vs. Antigravity-Manager (\`lbjlaq/Antigravity-Manager\`)`
+4. `## Features (Relative to \`lbjlaq/Antigravity-Manager\`)`
+5. `## Installation` (Prebuilt Releases + Building from Source)
+6. `## Usage`
 7. `## License`
+
+*(Do not include `## Project Structure` in `README.md`; repository layout belongs exclusively in `AGENTS.md`.)*
 
 Every documented endpoint, connector, CLI flag, and file path must match the actual codebase.
 
