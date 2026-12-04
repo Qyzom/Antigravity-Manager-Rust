@@ -445,8 +445,6 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub show_connectors_tab: bool,
     #[serde(default = "default_true")]
-    pub show_about_tab: bool,
-    #[serde(default = "default_true")]
     pub enable_billing_emulation: bool,
     #[serde(default = "default_true")]
     pub check_updates_startup: bool,
@@ -657,7 +655,6 @@ impl Default for AppConfig {
             show_logs_tab: true,
             show_stats_tab: true,
             show_connectors_tab: true,
-            show_about_tab: true,
             enable_billing_emulation: true,
             check_updates_startup: true,
             clear_logs_on_exit: false,

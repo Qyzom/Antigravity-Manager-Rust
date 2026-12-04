@@ -24,7 +24,7 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>AMR v@VERSION@: Upstream WAF-429 bypass via systemInstruction folding, Windows loadCodeAssist platform fix, UI &amp; Connector polish, BoringSSL (wreq) TLS/HTTP2 impersonation, and full legacy purge.</p>
+        <p>Antigravity-Manager-Rust v@VERSION@: Native Rust/Slint AI protocol proxy, multi-account quota balancer, and connector hub.</p>
       </description>
     </release>
   </releases>
