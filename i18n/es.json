@@ -330,7 +330,7 @@
     "lbl_default_reasoning_title": "Razonamiento por defecto",
     "lbl_default_reasoning_desc": "Cómo maneja AMR peticiones sin nivel de razonamiento",
     "btn_reasoning_native": "Nativo (Defecto)",
-    "btn_reasoning_off": "No (0)",
+    "btn_reasoning_off": "No (Defecto)",
     "btn_reasoning_low": "Bajo",
     "btn_reasoning_medium": "Medio",
     "btn_reasoning_high": "Alto",
@@ -381,5 +381,7 @@
     "lbl_spoof_session_id_fnv_desc": "Genera sessionId negativo FNV-1a y conversationId UUIDv5-como-v4",
     "lbl_spoof_thinking_sig": "Spoofing Thought Signature (validator)",
     "lbl_spoof_thinking_sig_desc": "Inyecta skip_thought_signature_validator en Gemini y lo quita en Claude",
-    "lbl_high_risk_tag": "[ALTO RIESGO]"
+    "lbl_high_risk_tag": "[ALTO RIESGO]",
+    "lbl_auto_start_proxy": "Auto-iniciar proxy al abrir",
+    "lbl_auto_start_proxy_desc": "Inicia el servidor proxy local automáticamente al abrir AMR"
 }

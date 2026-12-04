@@ -375,6 +375,8 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_spoof_thinking_sig: t.lbl_spoof_thinking_sig.into(),
         lbl_spoof_thinking_sig_desc: t.lbl_spoof_thinking_sig_desc.into(),
         lbl_high_risk_tag: t.lbl_high_risk_tag.into(),
+        lbl_auto_start_proxy: t.lbl_auto_start_proxy.into(),
+        lbl_auto_start_proxy_desc: t.lbl_auto_start_proxy_desc.into(),
     };
     ui.set_github_update_status(t.btn_check_updates.clone().into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());

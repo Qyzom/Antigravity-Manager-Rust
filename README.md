@@ -7,7 +7,7 @@
 **Standalone AI API gateway & multi-account quota balancer in pure Rust.**  
 *Linux & Windows (`x86_64` & `ARM64`) • BoringSSL (`wreq 6`) • Slint 1.9 Native GUI • Zero Telemetry*
 
-[![Version](https://img.shields.io/badge/Version-v1.3.0-0ea5e9.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases)
+[![Version](https://img.shields.io/badge/Version-v1.3.1-0ea5e9.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![TLS](https://img.shields.io/badge/TLS-BoringSSL_(wreq_6)-10b981.svg)](https://github.com/0x676e67/wreq)
@@ -56,12 +56,12 @@ AMR turns Antigravity OAuth accounts into standard local API endpoints without r
 
 ---
 
-## Comparison (`AMR v1.3.0` vs `lbjlaq/Antigravity-Manager v5.0.5`)
+## Comparison (`AMR v1.3.1` vs `lbjlaq/Antigravity-Manager v5.0.5`)
 
 > [!NOTE]
 > **Tested on:** `CachyOS (Linux 7.3.6-1-cachyos x86_64)`
 
-| Parameter | AMR (`v1.3.0`) | `lbjlaq/Antigravity-Manager` (`v5.0.5`) |
+| Parameter | AMR (`v1.3.1`) | `lbjlaq/Antigravity-Manager` (`v5.0.5`) |
 | :--- | :--- | :--- |
 | **Stack** | Rust + Slint 1.9 (`femtovg`), no WebView/SQLite | Tauri v2 + React + WebView + SQLite |
 | **Linux `x86_64` AppImage** | **20.1 MB** | **118.5 MB** |
@@ -69,7 +69,7 @@ AMR turns Antigravity OAuth accounts into standard local API endpoints without r
 | **Local IDE Files** | Never reads or patches `state.vscdb` / Keychain | Integrates with local IDE account switching |
 | **Protocols & Endpoints** | OpenAI chat, Claude messages, Gemini, STT, Search, MCP | Also includes `/v1/responses`, `/v1/images/*`, `:countTokens` |
 | **Platforms** | Linux & Windows (`x86_64` / `ARM64`) | Linux, Windows & **macOS** |
-| **UI Languages** | **8** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`) | Multi-language (`EN` / `ZH` / etc.) |
+| **UI Languages** | **8** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`) | **12** (`EN`, `ZH`, `ZH-TW`, `RU`, `ES`, `PT`, `JA`, `KO`, `AR`, `TR`, `VI`, `MY`) |
 | **Maturity & Community** | Lean codebase (~19k LOC), newer project | ~1 year in production, larger community |
 
 ---

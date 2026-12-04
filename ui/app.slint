@@ -244,6 +244,7 @@ export component MainWindow inherits Window {
     in-out property <int> cadence_jitter_percent: 15;
     in-out property <bool> setting_minimize_tray: true;
     in-out property <bool> setting_autostart: false;
+    in-out property <bool> setting_auto_start_proxy: false;
     in-out property <bool> setting_portable_mode: false;
     in-out property <bool> setting_check_updates: true;
     in-out property <bool> setting_clear_logs_exit: false;
@@ -319,6 +320,7 @@ export component MainWindow inherits Window {
     callback toggle_clear_logs_exit();
     callback toggle_minimize_tray();
     callback toggle_autostart();
+    callback toggle_auto_start_proxy();
     callback toggle_portable_mode();
     callback set_language(int);
     callback toggle_quota_show_hundredths();
@@ -1212,36 +1214,6 @@ export component MainWindow inherits Window {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 2px;
-                                        Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 13px; font-weight: 700; color: #ffffff; }
-                                        Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 11px; color: #71717a; }
-                                    }
-                                    ToggleSwitch {
-                                        checked: root.hide_unavailable_models;
-                                        toggled => { root.toggle_hide_unavailable_models(); }
-                                    }
-                                }
-
-                                Rectangle { height: 1px; background: #27272a; }
-
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        spacing: 2px;
-                                        Text { text: root.i18n.lbl_thinking_off_to_low; font-size: 13px; font-weight: 700; color: #ffffff; }
-                                        Text { text: root.i18n.lbl_thinking_off_to_low_desc; font-size: 11px; color: #71717a; }
-                                    }
-                                    ToggleSwitch {
-                                        checked: root.thinking_off_to_low;
-                                        toggled => { root.toggle_thinking_off_to_low(); }
-                                    }
-                                }
-
-                                Rectangle { height: 1px; background: #27272a; }
-
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        spacing: 2px;
                                         Text { text: root.i18n.lbl_show_experimental_models; font-size: 13px; font-weight: 700; color: #ffffff; }
                                         Text { text: root.i18n.lbl_show_experimental_models_desc; font-size: 11px; color: #71717a; }
                                     }
@@ -1617,42 +1589,6 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
-
-                                    Rectangle { height: 1px; background: #27272a; }
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        VerticalLayout {
-                                            spacing: 1px;
-                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            ToggleSwitch {
-                                                checked: root.hide_unavailable_models;
-                                                toggled => { root.toggle_hide_unavailable_models(); }
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle { height: 1px; background: #27272a; }
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        VerticalLayout {
-                                            spacing: 1px;
-                                            Text { text: root.i18n.lbl_thinking_off_to_low; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                            Text { text: root.i18n.lbl_thinking_off_to_low_desc; font-size: 10px; color: #71717a; }
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            ToggleSwitch {
-                                                checked: root.thinking_off_to_low;
-                                                toggled => { root.toggle_thinking_off_to_low(); }
-                                            }
-                                        }
-                                    }
                                 }
                             }
 
@@ -1673,15 +1609,9 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 6px;
                                         ActionButton {
-                                            text: root.i18n.btn_reasoning_native;
-                                            is_primary: root.default_reasoning_mode == "native";
-                                            is_accent: root.default_reasoning_mode == "native";
-                                            clicked => { root.set_default_reasoning_mode("native"); }
-                                        }
-                                        ActionButton {
                                             text: root.i18n.btn_reasoning_off;
-                                            is_primary: root.default_reasoning_mode == "off";
-                                            is_accent: root.default_reasoning_mode == "off";
+                                            is_primary: root.default_reasoning_mode == "off" || root.default_reasoning_mode == "native";
+                                            is_accent: root.default_reasoning_mode == "off" || root.default_reasoning_mode == "native";
                                             clicked => { root.set_default_reasoning_mode("off"); }
                                         }
                                         ActionButton {
@@ -1701,6 +1631,21 @@ export component MainWindow inherits Window {
                                             is_primary: root.default_reasoning_mode == "high";
                                             is_accent: root.default_reasoning_mode == "high";
                                             clicked => { root.set_default_reasoning_mode("high"); }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        ToggleSwitch {
+                                            checked: root.hide_unavailable_models;
+                                            toggled => { root.toggle_hide_unavailable_models(); }
                                         }
                                     }
                                 }
@@ -1944,6 +1889,7 @@ export component MainWindow inherits Window {
                     if root.active_tab == 4: VerticalLayout {
                         alignment: start;
                         spacing: 8px;
+                        padding-bottom: 18px;
 
                         // Anti-Fraud Caution Banner (always visible; Unlock button hides once unlocked)
                         Rectangle {
@@ -1983,20 +1929,14 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Locked container for all spoofing cards when spoofing_unlocked == false
-                        Rectangle {
-                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
-                            animate opacity { duration: 150ms; }
-
-                            VerticalLayout {
-                                spacing: 8px;
-
                         // Card 1: Official Go SDK & Network Signatures
                         Rectangle {
                             background: #18181b;
                             border-radius: 8px;
                             border-width: 1px;
                             border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
 
                             VerticalLayout {
                                 padding: 12px;
@@ -2004,29 +1944,17 @@ export component MainWindow inherits Window {
 
                                 Text { text: root.i18n.lbl_stealth_sec_protocol; font-size: 12px; font-weight: 700; color: #10b981; }
 
-                                // Go SDK Header
+                                // Lock Production Endpoints
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_spoof_go_sdk; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                        Text { text: root.i18n.lbl_spoof_go_sdk_desc; font-size: 10px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.stealth_spoof_go;
-                                            toggled => { root.toggle_stealth_spoof_go(); }
+                                        Text {
+                                            text: (!root.stealth_lock_prod ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_lock_prod_endpoints;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_lock_prod ? 700 : 600;
+                                            color: !root.stealth_lock_prod ? #f87171 : #fafafa;
                                         }
-                                    }
-                                }
-
-                                // Lock Production Endpoints (HIGH RISK)
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        spacing: 1px;
-                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_lock_prod_endpoints; font-size: 11px; font-weight: 700; color: #f87171; }
                                         Text { text: root.i18n.lbl_lock_prod_endpoints_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2038,12 +1966,17 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // Anthropic Beta Header (HIGH RISK)
+                                // Anthropic Beta Header
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_anthropic_beta; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text {
+                                            text: (root.stealth_anthropic_beta ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_anthropic_beta;
+                                            font-size: 11px;
+                                            font-weight: root.stealth_anthropic_beta ? 700 : 600;
+                                            color: root.stealth_anthropic_beta ? #f87171 : #fafafa;
+                                        }
                                         Text { text: root.i18n.lbl_spoof_anthropic_beta_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2055,12 +1988,17 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // FNV-1a sessionId & Deterministic conversationId (HIGH RISK)
+                                // FNV-1a sessionId & Deterministic conversationId
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_session_id_fnv; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text {
+                                            text: (!root.stealth_session_id_fnv ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_session_id_fnv;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_session_id_fnv ? 700 : 600;
+                                            color: !root.stealth_session_id_fnv ? #f87171 : #fafafa;
+                                        }
                                         Text { text: root.i18n.lbl_spoof_session_id_fnv_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2072,12 +2010,17 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // Thought Signature Validator Spoofing (HIGH RISK)
+                                // Thought Signature Validator Spoofing
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_thinking_sig; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text {
+                                            text: (!root.stealth_thinking_signature ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_thinking_sig;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_thinking_signature ? 700 : 600;
+                                            color: !root.stealth_thinking_signature ? #f87171 : #fafafa;
+                                        }
                                         Text { text: root.i18n.lbl_spoof_thinking_sig_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2085,6 +2028,23 @@ export component MainWindow inherits Window {
                                         ToggleSwitch {
                                             checked: root.stealth_thinking_signature;
                                             toggled => { root.toggle_stealth_thinking_signature(); }
+                                        }
+                                    }
+                                }
+
+                                // Treat 'No Thinking' as Low
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_thinking_off_to_low; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_thinking_off_to_low_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.thinking_off_to_low;
+                                            toggled => { root.toggle_thinking_off_to_low(); }
                                         }
                                     }
                                 }
@@ -2122,40 +2082,10 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+                            }
 
-                                // Canonical Go Header Normalization
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        spacing: 1px;
-                                        Text { text: root.i18n.lbl_normalize_headers; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                        Text { text: root.i18n.lbl_normalize_headers_desc; font-size: 10px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.stealth_normalize_headers;
-                                            toggled => { root.toggle_stealth_normalize_headers(); }
-                                        }
-                                    }
-                                }
-
-                                // Telemetry Shield & Trace Scrubbing
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        spacing: 1px;
-                                        Text { text: root.i18n.lbl_strip_telemetry; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                        Text { text: root.i18n.lbl_strip_telemetry_desc; font-size: 10px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.stealth_strip_telemetry;
-                                            toggled => { root.toggle_stealth_strip_telemetry(); }
-                                        }
-                                    }
-                                }
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
                             }
                         }
 
@@ -2165,6 +2095,8 @@ export component MainWindow inherits Window {
                             border-radius: 8px;
                             border-width: 1px;
                             border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
 
                             VerticalLayout {
                                 padding: 12px;
@@ -2172,27 +2104,16 @@ export component MainWindow inherits Window {
 
                                 Text { text: root.i18n.lbl_stealth_sec_identity; font-size: 12px; font-weight: 700; color: #38bdf8; }
 
-                                // Inject Official App Metadata
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        spacing: 1px;
-                                        Text { text: root.i18n.lbl_inject_ide_metadata; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                        Text { text: root.i18n.lbl_inject_ide_metadata_desc; font-size: 10px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.stealth_inject_ide;
-                                            toggled => { root.toggle_stealth_inject_ide(); }
-                                        }
-                                    }
-                                }
-
                                 // Platform Selector
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    Text { text: root.i18n.lbl_spoof_platform + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+                                    Text {
+                                        text: (root.stealth_spoof_platform != "AUTO" ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_platform + ":";
+                                        font-size: 11px;
+                                        font-weight: root.stealth_spoof_platform != "AUTO" ? 700 : 600;
+                                        color: root.stealth_spoof_platform != "AUTO" ? #f87171 : #a1a1aa;
+                                        vertical-alignment: center;
+                                    }
                                     ActionButton {
                                         text: root.i18n.lbl_platform_auto;
                                         is_primary: root.stealth_spoof_platform == "AUTO";
@@ -2246,7 +2167,13 @@ export component MainWindow inherits Window {
                                 // CPU Architecture Selector
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    Text { text: root.i18n.lbl_spoof_arch + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+                                    Text {
+                                        text: (root.stealth_spoof_arch != "AUTO" ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_arch + ":";
+                                        font-size: 11px;
+                                        font-weight: root.stealth_spoof_arch != "AUTO" ? 700 : 600;
+                                        color: root.stealth_spoof_arch != "AUTO" ? #f87171 : #a1a1aa;
+                                        vertical-alignment: center;
+                                    }
                                     ActionButton {
                                         text: root.i18n.lbl_platform_auto;
                                         is_primary: root.stealth_spoof_arch == "AUTO";
@@ -2289,7 +2216,12 @@ export component MainWindow inherits Window {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_sanitize_client_markers; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text {
+                                            text: (!root.stealth_sanitize_client_markers ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_sanitize_client_markers;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_sanitize_client_markers ? 700 : 600;
+                                            color: !root.stealth_sanitize_client_markers ? #f87171 : #fafafa;
+                                        }
                                         Text { text: root.i18n.lbl_sanitize_client_markers_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2304,7 +2236,12 @@ export component MainWindow inherits Window {
                                 // TLS / HTTP2 Fingerprint Profile Selector
                                 VerticalLayout {
                                     spacing: 4px;
-                                    Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_tls_profile + ":"; font-size: 11px; font-weight: 700; color: #f87171; }
+                                    Text {
+                                        text: (root.stealth_tls_profile != "AUTO" ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_tls_profile + ":";
+                                        font-size: 11px;
+                                        font-weight: root.stealth_tls_profile != "AUTO" ? 700 : 600;
+                                        color: root.stealth_tls_profile != "AUTO" ? #f87171 : #a1a1aa;
+                                    }
                                     Text { text: root.i18n.lbl_spoof_tls_profile_desc; font-size: 10px; color: #71717a; }
                                     HorizontalLayout {
                                         spacing: 8px;
@@ -2335,6 +2272,10 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
+
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
+                            }
                         }
 
                         // Card 3: Adaptive Exponential Backoff Ladder & Auto-Heal
@@ -2343,6 +2284,8 @@ export component MainWindow inherits Window {
                             border-radius: 8px;
                             border-width: 1px;
                             border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
 
                             VerticalLayout {
                                 padding: 12px;
@@ -2355,7 +2298,12 @@ export component MainWindow inherits Window {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_cooldown_429; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text {
+                                            text: (!root.stealth_cooldown_429 ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_cooldown_429;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_cooldown_429 ? 700 : 600;
+                                            color: !root.stealth_cooldown_429 ? #f87171 : #fafafa;
+                                        }
                                         Text { text: root.i18n.lbl_cooldown_429_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2387,7 +2335,12 @@ export component MainWindow inherits Window {
                                 // Max Concurrent Requests Per Account
                                 VerticalLayout {
                                     spacing: 4px;
-                                    Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_max_concurrent_account + ":"; font-size: 11px; font-weight: 700; color: #f87171; }
+                                    Text {
+                                        text: ((root.stealth_max_concurrent_per_account == 0 || root.stealth_max_concurrent_per_account >= 4) ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_max_concurrent_account + ":";
+                                        font-size: 11px;
+                                        font-weight: (root.stealth_max_concurrent_per_account == 0 || root.stealth_max_concurrent_per_account >= 4) ? 700 : 600;
+                                        color: (root.stealth_max_concurrent_per_account == 0 || root.stealth_max_concurrent_per_account >= 4) ? #f87171 : #a1a1aa;
+                                    }
                                     Text { text: root.i18n.lbl_max_concurrent_account_desc; font-size: 10px; color: #71717a; }
                                     HorizontalLayout {
                                         spacing: 8px;
@@ -2520,13 +2473,11 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                        }
-                            } // end inner VerticalLayout of locked container
 
                             if !root.spoofing_unlocked: TouchArea {
                                 mouse-cursor: not-allowed;
                             }
-                        } // end locked container Rectangle
+                        }
                     }
 
                     // ==========================================
@@ -3541,6 +3492,26 @@ export component MainWindow inherits Window {
                                             toggled => {
                                                 root.setting_autostart = !root.setting_autostart;
                                                 root.toggle_autostart();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_auto_start_proxy; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_auto_start_proxy_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_auto_start_proxy;
+                                            toggled => {
+                                                root.setting_auto_start_proxy = !root.setting_auto_start_proxy;
+                                                root.toggle_auto_start_proxy();
                                             }
                                         }
                                     }

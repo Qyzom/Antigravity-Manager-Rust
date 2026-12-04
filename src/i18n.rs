@@ -456,6 +456,8 @@ pub struct TranslationBundle {
     pub lbl_spoof_thinking_sig: String,
     pub lbl_spoof_thinking_sig_desc: String,
     pub lbl_high_risk_tag: String,
+    pub lbl_auto_start_proxy: String,
+    pub lbl_auto_start_proxy_desc: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {

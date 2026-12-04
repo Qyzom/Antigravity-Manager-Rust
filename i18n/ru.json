@@ -330,7 +330,7 @@
     "lbl_default_reasoning_title": "Интерпретация Default-мышления",
     "lbl_default_reasoning_desc": "Как прокси обрабатывает запросы, если клиент не указал уровень мышления (reasoning_effort)",
     "btn_reasoning_native": "Нативный (Default)",
-    "btn_reasoning_off": "Выкл (0)",
+    "btn_reasoning_off": "Выкл (По умолчанию)",
     "btn_reasoning_low": "Low",
     "btn_reasoning_medium": "Medium",
     "btn_reasoning_high": "High",
@@ -381,5 +381,7 @@
     "lbl_spoof_session_id_fnv_desc": "Генерирует отрицательный FNV-1a sessionId и UUIDv5-как-v4 conversationId для склейки диалога",
     "lbl_spoof_thinking_sig": "Спуфинг Thought Signature (validator)",
     "lbl_spoof_thinking_sig_desc": "Подставляет skip_thought_signature_validator в вызовы Gemini и вырезает его для Claude",
-    "lbl_high_risk_tag": "[ОПАСНО]"
+    "lbl_high_risk_tag": "[ОПАСНО]",
+    "lbl_auto_start_proxy": "Автозапуск прокси при старте",
+    "lbl_auto_start_proxy_desc": "Автоматически запускать локальный прокси-сервер при открытии AMR"
 }
