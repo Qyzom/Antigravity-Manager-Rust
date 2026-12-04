@@ -421,7 +421,7 @@ platform_str,
                 );
                 if let Some(fresh_token) = refresh_account_token_and_save(state, account).await {
                     for endpoint_url in endpoints {
-                        let retry_headers = if use_non_stream_generate {
+                        let mut retry_headers = if use_non_stream_generate {
                             build_upstream_headers_json(
 &fresh_token,
 platform_str,
@@ -438,6 +438,7 @@ platform_str,
 &target_model,
 )
                         };
+                        super::apply_user_project_header(&mut retry_headers, account.project_id.as_deref());
 
                         if let Ok(retry_res) = client
                             .post(*endpoint_url)

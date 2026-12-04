@@ -1145,7 +1145,7 @@ async fn gemini_content(
                             if let Some(fresh) = refresh_account_token_and_save(&state, &account).await {
                                 req_token = fresh;
 
-                                let retry_headers = if use_stream_endpoint {
+                                let mut retry_headers = if use_stream_endpoint {
                                     build_upstream_headers(
                                         &req_token,
                                         platform_str,
@@ -1162,6 +1162,7 @@ async fn gemini_content(
                                         &target_model,
                                     )
                                 };
+                                apply_user_project_header(&mut retry_headers, account.project_id.as_deref());
 
                                 if let Ok(retry_res) = client
                                     .post(endpoint_url)

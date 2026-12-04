@@ -610,7 +610,7 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
     let _inject_meta = cfg.inject_ide_metadata;
 
     let is_chat = !target_model.contains("whisper") && !target_model.contains("transcrib") && target_model != "web-search";
-    let headers = if is_chat {
+    let mut headers = if is_chat {
         build_upstream_headers(
 &account.api_key,
 platform,
@@ -627,6 +627,7 @@ platform,
 &target_model,
 )
     };
+    super::apply_user_project_header(&mut headers, account.project_id.as_deref());
 
     let test_req = crate::proxy::mappers::openai::OpenAIChatRequest {
         model: target_model.clone(),
@@ -684,7 +685,7 @@ platform,
                 } else if (status == 401 || status == 403) && account.refresh_token.is_some() {
                     if let Some(fresh_token) = refresh_account_token_and_save(state, &account).await {
                             account.api_key = fresh_token;
-                            let retry_headers = if is_chat {
+                            let mut retry_headers = if is_chat {
                                 build_upstream_headers(
 &account.api_key,
 platform,
@@ -701,6 +702,7 @@ platform,
 &target_model,
 )
                             };
+                            super::apply_user_project_header(&mut retry_headers, account.project_id.as_deref());
                             if let Ok(retry_resp) = client.post(endpoint_url).headers(retry_headers).json(&test_payload).send().await {
                                 let retry_status = retry_resp.status().as_u16();
                                 let retry_lat = t0.elapsed().as_millis() as u64;
