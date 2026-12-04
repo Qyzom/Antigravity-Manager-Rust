@@ -514,10 +514,13 @@ pub struct AppConfig {
     /// Optional wildcard allowlist for model IDs (empty = allow all).
     #[serde(default)]
     pub model_allowlist: Vec<String>,
+    /// Start the local proxy server automatically on application launch (default: false).
+    #[serde(default)]
+    pub auto_start_proxy: bool,
 }
 
 fn default_reasoning_mode_val() -> String {
-    "native".to_string()
+    "off".to_string()
 }
 
 fn default_master_api_key() -> String {
@@ -684,6 +687,7 @@ impl Default for AppConfig {
             enabled_connectors: Vec::new(),
             default_reasoning_mode: default_reasoning_mode_val(),
             model_allowlist: Vec::new(),
+            auto_start_proxy: false,
         }
     }
 }
@@ -1146,6 +1150,11 @@ impl AppConfig {
             if legacy_mode.eq_ignore_ascii_case("fraction") {
                 self.quota_show_hundredths = true;
             }
+            changed = true;
+        }
+
+        if self.default_reasoning_mode == "native" {
+            self.default_reasoning_mode = "off".to_string();
             changed = true;
         }
 

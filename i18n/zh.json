@@ -330,7 +330,7 @@
     "lbl_default_reasoning_title": "默认思考模式解析",
     "lbl_default_reasoning_desc": "当客户端未指定 reasoning_effort 时代理如何处理思考预算",
     "btn_reasoning_native": "原生 (默认)",
-    "btn_reasoning_off": "关闭 (0)",
+    "btn_reasoning_off": "关闭 (默认)",
     "btn_reasoning_low": "Low",
     "btn_reasoning_medium": "Medium",
     "btn_reasoning_high": "High",
@@ -381,5 +381,7 @@
     "lbl_spoof_session_id_fnv_desc": "生成官方负整数 sessionId 与伪 v4 的 UUIDv5 conversationId 以保持多轮会话亲和性",
     "lbl_spoof_thinking_sig": "Thought Signature 验证绕过伪装",
     "lbl_spoof_thinking_sig_desc": "为 Gemini 函数调用注入 skip_thought_signature_validator，并为 Claude 移除该字段",
-    "lbl_high_risk_tag": "[高风险]"
+    "lbl_high_risk_tag": "[高风险]",
+    "lbl_auto_start_proxy": "启动时自动运行代理",
+    "lbl_auto_start_proxy_desc": "打开 AMR 时自动启动本地代理服务器"
 }

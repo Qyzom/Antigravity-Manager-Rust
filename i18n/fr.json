@@ -330,7 +330,7 @@
     "lbl_default_reasoning_title": "Raisonnement par défaut",
     "lbl_default_reasoning_desc": "Comportement si le client ne précise pas d'effort de raisonnement",
     "btn_reasoning_native": "Natif (Défaut)",
-    "btn_reasoning_off": "Désact. (0)",
+    "btn_reasoning_off": "Désact. (Défaut)",
     "btn_reasoning_low": "Bas",
     "btn_reasoning_medium": "Moyen",
     "btn_reasoning_high": "Élevé",
@@ -381,5 +381,7 @@
     "lbl_spoof_session_id_fnv_desc": "Génère un sessionId négatif FNV-1a et un conversationId UUIDv5-en-v4",
     "lbl_spoof_thinking_sig": "Spoofing Thought Signature (validator)",
     "lbl_spoof_thinking_sig_desc": "Injecte skip_thought_signature_validator pour Gemini et le retire pour Claude",
-    "lbl_high_risk_tag": "[HAUT RISQUE]"
+    "lbl_high_risk_tag": "[HAUT RISQUE]",
+    "lbl_auto_start_proxy": "Démarrer le proxy au lancement",
+    "lbl_auto_start_proxy_desc": "Lance automatiquement le serveur proxy local à l'ouverture d'AMR"
 }

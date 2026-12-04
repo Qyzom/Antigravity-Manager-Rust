@@ -330,7 +330,7 @@
     "lbl_default_reasoning_title": "Мислення за замовчуванням",
     "lbl_default_reasoning_desc": "Як AMR обробляє запити без явно вказаного reasoning effort",
     "btn_reasoning_native": "Нативно (Типово)",
-    "btn_reasoning_off": "Вимк (0)",
+    "btn_reasoning_off": "Вимк (Типово)",
     "btn_reasoning_low": "Низький",
     "btn_reasoning_medium": "Середній",
     "btn_reasoning_high": "Високий",
@@ -381,5 +381,7 @@
     "lbl_spoof_session_id_fnv_desc": "Генерує від'ємний FNV-1a sessionId і UUIDv5-як-v4 conversationId",
     "lbl_spoof_thinking_sig": "Спуфінг Thought Signature (validator)",
     "lbl_spoof_thinking_sig_desc": "Підставляє skip_thought_signature_validator у Gemini та вирізає в Claude",
-    "lbl_high_risk_tag": "[НЕБЕЗПЕЧНО]"
+    "lbl_high_risk_tag": "[НЕБЕЗПЕЧНО]",
+    "lbl_auto_start_proxy": "Автозапуск проксі при старті",
+    "lbl_auto_start_proxy_desc": "Автоматично запускати локальний проксі-сервер при відкритті AMR"
 }

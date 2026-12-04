@@ -63,7 +63,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let balancer_arc = Arc::new(amr::proxy::balancer::LoadBalancer::new());
     let cfg_version = Arc::new(AtomicU64::new(1));
     let (stop_sender, stop_receiver) = watch::channel(false);
-    let (proxy_enable_tx, mut proxy_enable_rx) = watch::channel(true);
+    let initial_proxy_enabled = config_arc.read().auto_start_proxy;
+    let (proxy_enable_tx, mut proxy_enable_rx) = watch::channel(initial_proxy_enabled);
     let (proxy_reload_tx, mut proxy_reload_rx) = watch::channel(0u64);
 
     let proxy_running = Arc::new(AtomicBool::new(false));
@@ -490,7 +491,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let lang = Language::from_str_code(&cfg.language);
         apply_translations(&main_window, lang);
 
-        main_window.set_proxy_running(true);
+        main_window.set_proxy_running(initial_proxy_enabled);
         main_window.set_proxy_port(cfg.port as i32);
         main_window.set_proxy_host(cfg.host.clone().into());
         main_window.set_proxy_port_input(cfg.port.to_string().into());
@@ -546,6 +547,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_pool_account_refresh_mins(cfg.pool_account_refresh_mins as i32);
         main_window.set_setting_minimize_tray(cfg.minimize_to_tray);
         main_window.set_setting_autostart(cfg.autostart);
+        main_window.set_setting_auto_start_proxy(cfg.auto_start_proxy);
         if cfg.autostart {
             let _ = set_autostart(true);
         }
@@ -1994,6 +1996,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = set_autostart(next_val);
         if let Some(h) = h_auto.upgrade() {
             h.set_setting_autostart(next_val);
+        }
+    });
+
+    let c_asp = Arc::clone(&config_arc);
+    let h_asp = window_handle.clone();
+    main_window.on_toggle_auto_start_proxy(move || {
+        let next_val = {
+            let mut cfg = c_asp.write();
+            cfg.auto_start_proxy = !cfg.auto_start_proxy;
+            cfg.auto_start_proxy
+        };
+        AppConfig::save_in_background(&c_asp);
+        if let Some(h) = h_asp.upgrade() {
+            h.set_setting_auto_start_proxy(next_val);
         }
     });
 
