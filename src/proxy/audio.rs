@@ -163,44 +163,39 @@ pub(crate) async fn execute_generate_content(
             platform_str,
             ide_ver,
             spoof_arch,
-            _spoof_channel,
-            _spoof_go,
-            _inject_app_meta,
             lock_prod,
             cooldown_429,
             cooldown_secs,
             cooldown_jitter,
             auto_rotate_fp,
+            max_concurrent,
+            pacing_ms,
+            lang,
+            standardized,
         ) = {
             let cfg = state.config.read();
             (
                 cfg.resolved_platform(),
                 cfg.spoof_ide_version.clone(),
                 cfg.spoof_arch.clone(),
-                cfg.spoof_channel.clone(),
-                cfg.spoof_go_sdk,
-                cfg.inject_ide_metadata,
                 cfg.lock_production_endpoints,
                 cfg.cooldown_on_429,
                 cfg.cooldown_duration_secs,
                 cfg.cooldown_jitter_percent,
                 cfg.auto_rotate_fp_on_limit,
+                cfg.max_concurrent_per_account,
+                cfg.request_pacing_ms,
+                cfg.language.clone(),
+                cfg.standardized_error_handling,
             )
         };
 
+        let _slot_guard = state
+            .balancer
+            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
+            .await;
+
         let client = state.get_client_for_account(&account);
-        let (_client_id, _machine_id) = if let Some(ref dp) = account.device_profile {
-            (dp.dev_device_id.clone(), dp.machine_id.clone())
-        } else {
-            (
-                uuid::Uuid::new_v4().to_string(),
-                format!(
-                    "{}{}",
-                    uuid::Uuid::new_v4().simple(),
-                    uuid::Uuid::new_v4().simple()
-                ),
-            )
-        };
 
         let endpoints: &[&str] = if lock_prod {
             &GENERATE_ENDPOINTS[..1]
@@ -306,7 +301,9 @@ target_model_for_headers,
                 let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
                 let is_auth = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
 
-                if is_429 && cooldown_429 {
+                if is_auth {
+                    crate::proxy::server::mark_account_auth_error(state, &account, status, &clean_msg);
+                } else if is_429 && cooldown_429 {
                     let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&raw_err);
                     state.balancer.record_rate_limit_hit(
                         &account.id,
@@ -327,7 +324,13 @@ target_model_for_headers,
                     }
                 }
 
-                final_err = Some((status, format!("Google Antigravity Upstream Error: {}", clean_msg)));
+                let formatted = crate::proxy::server::format_amr_error_message(
+                    &clean_msg,
+                    status,
+                    &lang,
+                    standardized,
+                );
+                final_err = Some((status, formatted));
                 if (is_429 || is_auth) && failover_enabled {
                     continue;
                 }
