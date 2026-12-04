@@ -209,6 +209,11 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
         return match lang {
             Language::Ru => "только что".to_string(),
             Language::Zh => "刚刚".to_string(),
+            Language::Uk => "щойно".to_string(),
+            Language::De => "gerade eben".to_string(),
+            Language::Fr => "à l'instant".to_string(),
+            Language::Es => "ahora mismo".to_string(),
+            Language::Pt => "agora mesmo".to_string(),
             Language::En => "just now".to_string(),
         };
     }
@@ -221,6 +226,11 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
         match lang {
             Language::Ru => "только что".to_string(),
             Language::Zh => "刚刚".to_string(),
+            Language::Uk => "щойно".to_string(),
+            Language::De => "gerade eben".to_string(),
+            Language::Fr => "à l'instant".to_string(),
+            Language::Es => "ahora mismo".to_string(),
+            Language::Pt => "agora mesmo".to_string(),
             Language::En => "just now".to_string(),
         }
     } else if diff < 3600 {
@@ -228,6 +238,11 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
         match lang {
             Language::Ru => format!("{} мин. назад", mins),
             Language::Zh => format!("{} 分钟前", mins),
+            Language::Uk => format!("{} хв. тому", mins),
+            Language::De => format!("vor {} Min.", mins),
+            Language::Fr => format!("il y a {}m", mins),
+            Language::Es => format!("hace {}m", mins),
+            Language::Pt => format!("há {}m", mins),
             Language::En => format!("{}m ago", mins),
         }
     } else if diff < 86400 {
@@ -235,6 +250,11 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
         match lang {
             Language::Ru => format!("{} ч. назад", hours),
             Language::Zh => format!("{} 小时前", hours),
+            Language::Uk => format!("{} год. тому", hours),
+            Language::De => format!("vor {} Std.", hours),
+            Language::Fr => format!("il y a {}h", hours),
+            Language::Es => format!("hace {}h", hours),
+            Language::Pt => format!("há {}h", hours),
             Language::En => format!("{}h ago", hours),
         }
     } else {
@@ -242,6 +262,11 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
         match lang {
             Language::Ru => format!("{} дн. назад", days),
             Language::Zh => format!("{} 天前", days),
+            Language::Uk => format!("{} дн. тому", days),
+            Language::De => format!("vor {} T.", days),
+            Language::Fr => format!("il y a {}j", days),
+            Language::Es => format!("hace {}d", days),
+            Language::Pt => format!("há {}d", days),
             Language::En => format!("{}d ago", days),
         }
     }

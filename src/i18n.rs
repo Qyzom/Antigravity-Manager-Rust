@@ -2,9 +2,14 @@ use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Language {
+    En,
     Ru,
     Zh,
-    En,
+    Uk,
+    De,
+    Fr,
+    Es,
+    Pt,
 }
 
 impl Language {
@@ -12,15 +17,25 @@ impl Language {
         match code.to_lowercase().as_str() {
             "ru" => Language::Ru,
             "zh" => Language::Zh,
+            "uk" => Language::Uk,
+            "de" => Language::De,
+            "fr" => Language::Fr,
+            "es" => Language::Es,
+            "pt" => Language::Pt,
             _ => Language::En,
         }
     }
 
     pub fn to_str_code(self) -> &'static str {
         match self {
+            Language::En => "en",
             Language::Ru => "ru",
             Language::Zh => "zh",
-            Language::En => "en",
+            Language::Uk => "uk",
+            Language::De => "de",
+            Language::Fr => "fr",
+            Language::Es => "es",
+            Language::Pt => "pt",
         }
     }
 
@@ -32,6 +47,11 @@ impl Language {
         match index {
             1 => Language::Ru,
             2 => Language::Zh,
+            3 => Language::Uk,
+            4 => Language::De,
+            5 => Language::Fr,
+            6 => Language::Es,
+            7 => Language::Pt,
             _ => Language::En,
         }
     }
@@ -41,6 +61,11 @@ impl Language {
             Language::En => 0,
             Language::Ru => 1,
             Language::Zh => 2,
+            Language::Uk => 3,
+            Language::De => 4,
+            Language::Fr => 5,
+            Language::Es => 6,
+            Language::Pt => 7,
         }
     }
 }
@@ -437,6 +462,11 @@ pub fn get_translations(lang: Language) -> TranslationBundle {
     let json_str = match lang {
         Language::Ru => include_str!("../i18n/ru.json"),
         Language::Zh => include_str!("../i18n/zh.json"),
+        Language::Uk => include_str!("../i18n/uk.json"),
+        Language::De => include_str!("../i18n/de.json"),
+        Language::Fr => include_str!("../i18n/fr.json"),
+        Language::Es => include_str!("../i18n/es.json"),
+        Language::Pt => include_str!("../i18n/pt.json"),
         Language::En => include_str!("../i18n/en.json"),
     };
     let clean = json_str.trim_start_matches('\u{feff}');

@@ -958,6 +958,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let updating_lbl = match lang {
                 Language::Ru => "Проверка...",
                 Language::Zh => "验证中...",
+                Language::Uk => "Перевірка...",
+                Language::De => "Prüfe...",
+                Language::Fr => "Vérif...",
+                Language::Es => "Probando...",
+                Language::Pt => "A testar...",
                 Language::En => "Checking...",
             };
             states_tog
@@ -990,12 +995,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     match current_lang {
                         Language::Ru => "Включён",
                         Language::Zh => "已启用",
+                        Language::Uk => "Увімкнено",
+                        Language::De => "Aktiv",
+                        Language::Fr => "Activé",
+                        Language::Es => "Activo",
+                        Language::Pt => "Ativo",
                         Language::En => "Enabled",
                     }
                 } else {
                     match current_lang {
                         Language::Ru => "Ошибка",
                         Language::Zh => "失败",
+                        Language::Uk => "Помилка",
+                        Language::De => "Fehler",
+                        Language::Fr => "Erreur",
+                        Language::Es => "Error",
+                        Language::Pt => "Erro",
                         Language::En => "Failed",
                     }
                 };
@@ -1027,6 +1042,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let updating_lbl = match lang {
             Language::Ru => "Обновление...",
             Language::Zh => "正在刷新...",
+            Language::Uk => "Оновлення...",
+            Language::De => "Aktualisiere...",
+            Language::Fr => "Mise à jour...",
+            Language::Es => "Actualizando...",
+            Language::Pt => "Atualizando...",
             Language::En => "Updating...",
         };
         states_ref.write().insert(id_str.clone(), (true, updating_lbl.to_string()));
@@ -1044,12 +1064,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match current_lang {
                     Language::Ru => "Обновлено",
                     Language::Zh => "已刷新",
+                    Language::Uk => "Оновлено",
+                    Language::De => "Aktualisiert",
+                    Language::Fr => "À jour",
+                    Language::Es => "Actualizada",
+                    Language::Pt => "Atualizada",
                     Language::En => "Updated",
                 }
             } else {
                 match current_lang {
                     Language::Ru => "Ошибка",
                     Language::Zh => "失败",
+                    Language::Uk => "Помилка",
+                    Language::De => "Fehler",
+                    Language::Fr => "Erreur",
+                    Language::Es => "Error",
+                    Language::Pt => "Erro",
                     Language::En => "Failed",
                 }
             };

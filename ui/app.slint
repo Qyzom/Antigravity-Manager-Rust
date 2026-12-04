@@ -3196,25 +3196,61 @@ export component MainWindow inherits Window {
                                         Text { text: root.i18n.lbl_language; font-size: 12px; color: #e4e4e7; wrap: word-wrap; }
                                         Text { text: root.i18n.lbl_language_desc; font-size: 11px; color: #71717a; wrap: word-wrap; }
                                     }
-                                    HorizontalLayout {
+                                    VerticalLayout {
                                         spacing: 6px;
-                                        ActionButton {
-                                            text: "English";
-                                            is_primary: root.current_language == 0;
-                                            is_accent: root.current_language == 0;
-                                            clicked => { root.set_language(0); }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton {
+                                                text: "English";
+                                                is_primary: root.current_language == 0;
+                                                is_accent: root.current_language == 0;
+                                                clicked => { root.set_language(0); }
+                                            }
+                                            ActionButton {
+                                                text: "Русский";
+                                                is_primary: root.current_language == 1;
+                                                is_accent: root.current_language == 1;
+                                                clicked => { root.set_language(1); }
+                                            }
+                                            ActionButton {
+                                                text: "中文";
+                                                is_primary: root.current_language == 2;
+                                                is_accent: root.current_language == 2;
+                                                clicked => { root.set_language(2); }
+                                            }
+                                            ActionButton {
+                                                text: "Українська";
+                                                is_primary: root.current_language == 3;
+                                                is_accent: root.current_language == 3;
+                                                clicked => { root.set_language(3); }
+                                            }
                                         }
-                                        ActionButton {
-                                            text: "Русский";
-                                            is_primary: root.current_language == 1;
-                                            is_accent: root.current_language == 1;
-                                            clicked => { root.set_language(1); }
-                                        }
-                                        ActionButton {
-                                            text: "中文";
-                                            is_primary: root.current_language == 2;
-                                            is_accent: root.current_language == 2;
-                                            clicked => { root.set_language(2); }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton {
+                                                text: "Deutsch";
+                                                is_primary: root.current_language == 4;
+                                                is_accent: root.current_language == 4;
+                                                clicked => { root.set_language(4); }
+                                            }
+                                            ActionButton {
+                                                text: "Français";
+                                                is_primary: root.current_language == 5;
+                                                is_accent: root.current_language == 5;
+                                                clicked => { root.set_language(5); }
+                                            }
+                                            ActionButton {
+                                                text: "Español";
+                                                is_primary: root.current_language == 6;
+                                                is_accent: root.current_language == 6;
+                                                clicked => { root.set_language(6); }
+                                            }
+                                            ActionButton {
+                                                text: "Português";
+                                                is_primary: root.current_language == 7;
+                                                is_accent: root.current_language == 7;
+                                                clicked => { root.set_language(7); }
+                                            }
                                         }
                                     }
                                 }
