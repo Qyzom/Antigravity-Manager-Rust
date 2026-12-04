@@ -293,6 +293,9 @@ async fn execute_claude_request(
             _spoof_channel,
             auto_rotate_fp,
             _inject_app_meta,
+            max_concurrent,
+            pacing_ms,
+            waf_fold_retry,
         ) = {
             let cfg = state.config.read();
             (
@@ -306,8 +309,16 @@ async fn execute_claude_request(
                 cfg.spoof_channel.clone(),
                 cfg.auto_rotate_fp_on_limit,
                 cfg.inject_ide_metadata,
+                cfg.max_concurrent_per_account,
+                cfg.request_pacing_ms,
+                cfg.waf_429_fold_retry,
             )
         };
+
+        let _slot_guard = state
+            .balancer
+            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
+            .await;
 
         // Apply randomized timing jitter (15-45ms) to prevent synthetic millisecond cadence
         if apply_jitter {
@@ -353,6 +364,7 @@ platform_str,
                 endpoint_url,
                 req_headers,
                 &mut payload_json,
+                waf_fold_retry,
             )
             .await
             {
@@ -519,29 +531,7 @@ platform_str,
                 || error_msg.contains("invalid_grant")
                 || error_msg.contains("PERMISSION_DENIED")
             {
-                log::warn!(
-                    "Upstream account auth failed for {}: {}",
-                    account.name,
-                    error_msg
-                );
-                let helpful_err = if account.refresh_token.is_none() {
-                    "Google OAuth access token (ya29...) has expired. Please Login via Browser to obtain a persistent session.".to_string()
-                } else {
-                    format!("HTTP {}: {}", status.as_u16(), error_msg)
-                };
-                {
-                    let mut cfg = state.config.write();
-                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
-                        acc.status = "ERROR".to_string();
-                        acc.is_active = false;
-                        acc.error_message = Some(helpful_err.clone());
-                    }
-                    let _ = cfg.save();
-                }
-                state.balancer.reset_health(&account.id);
-                state
-                    .cfg_version
-                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                crate::proxy::server::mark_account_auth_error(state, account, status, &error_msg);
             }
 
             let return_status = if is_auth_error {
@@ -601,7 +591,10 @@ platform_str,
                 .header(header::CONNECTION, "keep-alive")
                 .header("x-accel-buffering", "no")
                 .header("anthropic-version", "2023-06-01")
-                .body(Body::from_stream(mapped_stream))
+                .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
+                    mapped_stream,
+                    _slot_guard,
+                )))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             (r, false)
         } else {
@@ -860,7 +853,8 @@ platform_str,
                     );
                 }
             } else if is_auth {
-                state.balancer.clear_session_bindings(&account.id);
+                let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
+                crate::proxy::server::mark_account_auth_error(state, account, status, &clean);
             }
             state.stats.record_request(
                 "POST",

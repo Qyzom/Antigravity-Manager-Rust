@@ -7,10 +7,6 @@ use clap::Parser;
     about = "AMR (Antigravity Manager Rust) — Ultra-lightweight AI API Proxy & Emulator"
 )]
 pub struct CliArgs {
-    /// Run proxy in headless mode without graphical UI
-    #[arg(long)]
-    pub headless: bool,
-
     /// Override local listening port
     #[arg(short, long)]
     pub port: Option<u16>,

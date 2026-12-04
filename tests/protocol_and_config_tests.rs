@@ -947,4 +947,61 @@ mod tests {
         assert_eq!(stt.available_accounts_count, 0);
         assert!(stt.is_unavailable());
     }
+
+    #[test]
+    fn test_new_spoofing_config_defaults() {
+        let cfg = AppConfig::default();
+        assert_eq!(cfg.max_concurrent_per_account, 2);
+        assert_eq!(cfg.request_pacing_ms, 250);
+        assert_eq!(cfg.spoof_tls_profile, "AUTO");
+        assert!(cfg.spoof_sanitize_client_markers);
+        assert!(cfg.waf_429_fold_retry);
+        assert!(!cfg.spoofing_unlocked);
+        assert!(cfg.spoof_anthropic_beta);
+        assert_eq!(cfg.spoof_claude_max_tokens, 64000);
+        assert!(cfg.spoof_session_id_fnv);
+        assert!(cfg.spoof_thinking_signature);
+    }
+
+    #[test]
+    fn test_client_marker_sanitization_toggle() {
+        use amr::proxy::antigravity::sanitizer::{
+            sanitize_system_instruction_text, set_client_marker_sanitization_enabled,
+        };
+
+        let raw = "You are Claude Code, Anthropic's official CLI for Claude.";
+        set_client_marker_sanitization_enabled(false);
+        assert_eq!(sanitize_system_instruction_text(raw), raw);
+
+        set_client_marker_sanitization_enabled(true);
+        let cleaned = sanitize_system_instruction_text(raw);
+        assert!(!cleaned.contains("Claude Code"));
+    }
+
+    #[tokio::test]
+    async fn test_per_account_concurrency_limiter_serializes_when_limit_is_one() {
+        use amr::proxy::balancer::LoadBalancer;
+        use std::sync::Arc;
+
+        let lb = Arc::new(LoadBalancer::new());
+        let guard = lb.acquire_account_slot("acc_1", 1, 0).await;
+
+        let lb2 = Arc::clone(&lb);
+        let acquired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let acquired2 = Arc::clone(&acquired);
+        let handle = tokio::spawn(async move {
+            let _g2 = lb2.acquire_account_slot("acc_1", 1, 0).await;
+            acquired2.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        assert!(
+            !acquired.load(std::sync::atomic::Ordering::SeqCst),
+            "second request must wait while max_concurrent=1 slot is held"
+        );
+
+        drop(guard);
+        handle.await.unwrap();
+        assert!(acquired.load(std::sync::atomic::Ordering::SeqCst));
+    }
 }

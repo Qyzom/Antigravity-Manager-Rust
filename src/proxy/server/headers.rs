@@ -1,4 +1,11 @@
 // Upstream HTTP header builders for Google Cloud Code Pa.
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static SPOOF_ANTHROPIC_BETA: AtomicBool = AtomicBool::new(true);
+
+pub fn set_spoof_anthropic_beta_enabled(enabled: bool) {
+    SPOOF_ANTHROPIC_BETA.store(enabled, Ordering::Relaxed);
+}
 
 pub fn build_upstream_headers_with_accept(
     token: &str,
@@ -28,7 +35,7 @@ pub fn build_upstream_headers_with_accept(
         req_headers.insert(wreq::header::USER_AGENT, v);
     }
 
-    if target_model.to_lowercase().contains("claude") {
+    if SPOOF_ANTHROPIC_BETA.load(Ordering::Relaxed) && target_model.to_lowercase().contains("claude") {
         if let Ok(v) = "claude-code-20250219".parse() {
             req_headers.insert("anthropic-beta", v);
         }

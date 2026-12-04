@@ -338,13 +338,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         futures_util::future::join_all(futs).await;
     });
 
-    if args.headless {
-        log::info!("AMR running in headless daemon mode. Press Ctrl+C to stop.");
-        tokio::signal::ctrl_c().await?;
-        let _ = stop_sender.send(true);
-        return Ok(());
-    }
-
     #[cfg(not(windows))]
     {
         // Enforce Winit backend with FemtoVG renderer for hardware-accelerated OpenGL and embedded fonts
@@ -534,6 +527,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_stealth_auto_rotate_fp(cfg.auto_rotate_fp_on_limit);
         main_window.set_stealth_normalize_headers(cfg.normalize_headers);
         main_window.set_stealth_cooldown_jitter_pct(cfg.cooldown_jitter_percent as i32);
+        main_window.set_stealth_max_concurrent_per_account(cfg.max_concurrent_per_account as i32);
+        main_window.set_stealth_request_pacing_ms(cfg.request_pacing_ms as i32);
+        main_window.set_stealth_tls_profile(cfg.spoof_tls_profile.clone().into());
+        main_window.set_stealth_sanitize_client_markers(cfg.spoof_sanitize_client_markers);
+        main_window.set_stealth_spoof_arch(cfg.spoof_arch.clone().into());
+        main_window.set_stealth_waf_fold_retry(cfg.waf_429_fold_retry);
+        main_window.set_spoofing_unlocked(cfg.spoofing_unlocked);
+        main_window.set_stealth_anthropic_beta(cfg.spoof_anthropic_beta);
+        main_window.set_stealth_claude_max_tokens(cfg.spoof_claude_max_tokens as i32);
+        main_window.set_stealth_session_id_fnv(cfg.spoof_session_id_fnv);
+        main_window.set_stealth_thinking_signature(cfg.spoof_thinking_signature);
         main_window.set_active_account_refresh_mins(cfg.active_account_refresh_mins as i32);
         main_window.set_pool_account_refresh_mins(cfg.pool_account_refresh_mins as i32);
         main_window.set_setting_minimize_tray(cfg.minimize_to_tray);
@@ -770,16 +774,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let state_add = Arc::clone(&s_add);
 
             tokio::spawn(async move {
-                let mut builder = wreq::Client::builder()
-                    .emulation(wreq_util::Emulation::Chrome136)
-                    .timeout(std::time::Duration::from_secs(30));
-                if let Some(ref p_url) = proxy_opt {
-                    if let Ok(p) = wreq::Proxy::all(p_url) {
-                        builder = builder.proxy(p);
-                    }
-                }
-                let http_client = builder.build().unwrap_or_default();
-                let ua = configured_ua_for_config(&c_clone.read());
+                let new_id = format!("acc-{}", uuid::Uuid::new_v4().simple());
+                let (ua, tls_prof) = {
+                    let cfg = c_clone.read();
+                    (configured_ua_for_config(&cfg), cfg.spoof_tls_profile.clone())
+                };
+                let profile_idx = amr::proxy::server::resolve_tls_profile_idx(&tls_prof, &new_id);
+                let http_client = amr::proxy::server::build_gfe_wreq_client(
+                    profile_idx % 3,
+                    proxy_opt.as_deref(),
+                )
+                .unwrap_or_default();
                 let mut access_token = token.clone();
                 let mut refresh_token_opt = None;
 
@@ -845,7 +850,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     };
 
-                let new_id = format!("acc-{}", uuid::Uuid::new_v4().simple());
                 let new_acc = UpstreamAccount {
                     id: new_id,
                     name: email,
@@ -2507,6 +2511,168 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if let Some(h) = h_scjit.upgrade() {
             h.set_stealth_cooldown_jitter_pct(pct);
+        }
+    });
+
+    let c_smc = Arc::clone(&config_arc);
+    let h_smc = window_handle.clone();
+    main_window.on_set_stealth_max_concurrent(move |val| {
+        let clamped = (val.max(0) as u32).min(16);
+        {
+            let mut cfg = c_smc.write();
+            cfg.max_concurrent_per_account = clamped;
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_smc.upgrade() {
+            h.set_stealth_max_concurrent_per_account(clamped as i32);
+        }
+    });
+
+    let c_spm = Arc::clone(&config_arc);
+    let h_spm = window_handle.clone();
+    main_window.on_set_stealth_pacing_ms(move |ms| {
+        let clamped = (ms.max(0) as u64).min(10000);
+        {
+            let mut cfg = c_spm.write();
+            cfg.request_pacing_ms = clamped;
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_spm.upgrade() {
+            h.set_stealth_request_pacing_ms(clamped as i32);
+        }
+    });
+
+    let c_stls = Arc::clone(&config_arc);
+    let h_stls = window_handle.clone();
+    main_window.on_set_stealth_tls_profile(move |prof| {
+        let prof_str = prof.to_string();
+        {
+            let mut cfg = c_stls.write();
+            cfg.spoof_tls_profile = prof_str.clone();
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_stls.upgrade() {
+            h.set_stealth_tls_profile(prof_str.into());
+        }
+    });
+
+    let c_sscm = Arc::clone(&config_arc);
+    let h_sscm = window_handle.clone();
+    main_window.on_toggle_stealth_sanitize_client_markers(move || {
+        let new_val = {
+            let mut cfg = c_sscm.write();
+            cfg.spoof_sanitize_client_markers = !cfg.spoof_sanitize_client_markers;
+            amr::proxy::antigravity::set_client_marker_sanitization_enabled(
+                cfg.spoof_sanitize_client_markers,
+            );
+            let _ = cfg.save();
+            cfg.spoof_sanitize_client_markers
+        };
+        if let Some(h) = h_sscm.upgrade() {
+            h.set_stealth_sanitize_client_markers(new_val);
+        }
+    });
+
+    let c_sarch = Arc::clone(&config_arc);
+    let h_sarch = window_handle.clone();
+    main_window.on_set_stealth_arch(move |arch| {
+        let arch_str = arch.to_string();
+        {
+            let mut cfg = c_sarch.write();
+            cfg.spoof_arch = arch_str.clone();
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_sarch.upgrade() {
+            h.set_stealth_spoof_arch(arch_str.into());
+        }
+    });
+
+    let c_swfr = Arc::clone(&config_arc);
+    let h_swfr = window_handle.clone();
+    main_window.on_toggle_stealth_waf_fold_retry(move || {
+        let new_val = {
+            let mut cfg = c_swfr.write();
+            cfg.waf_429_fold_retry = !cfg.waf_429_fold_retry;
+            let _ = cfg.save();
+            cfg.waf_429_fold_retry
+        };
+        if let Some(h) = h_swfr.upgrade() {
+            h.set_stealth_waf_fold_retry(new_val);
+        }
+    });
+
+    let c_su = Arc::clone(&config_arc);
+    let h_su = window_handle.clone();
+    main_window.on_confirm_unlock_spoofing(move || {
+        {
+            let mut cfg = c_su.write();
+            cfg.spoofing_unlocked = true;
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_su.upgrade() {
+            h.set_spoofing_unlocked(true);
+        }
+    });
+
+    let c_sab = Arc::clone(&config_arc);
+    let h_sab = window_handle.clone();
+    main_window.on_toggle_stealth_anthropic_beta(move || {
+        let new_val = {
+            let mut cfg = c_sab.write();
+            cfg.spoof_anthropic_beta = !cfg.spoof_anthropic_beta;
+            amr::proxy::server::headers::set_spoof_anthropic_beta_enabled(cfg.spoof_anthropic_beta);
+            let _ = cfg.save();
+            cfg.spoof_anthropic_beta
+        };
+        if let Some(h) = h_sab.upgrade() {
+            h.set_stealth_anthropic_beta(new_val);
+        }
+    });
+
+    let c_scmt = Arc::clone(&config_arc);
+    let h_scmt = window_handle.clone();
+    main_window.on_set_stealth_claude_max_tokens(move |val| {
+        let clamped = (val.max(1024) as u32).min(128000);
+        {
+            let mut cfg = c_scmt.write();
+            cfg.spoof_claude_max_tokens = clamped;
+            amr::proxy::antigravity::set_spoof_claude_max_tokens(clamped);
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_scmt.upgrade() {
+            h.set_stealth_claude_max_tokens(clamped as i32);
+        }
+    });
+
+    let c_ssfnv = Arc::clone(&config_arc);
+    let h_ssfnv = window_handle.clone();
+    main_window.on_toggle_stealth_session_id_fnv(move || {
+        let new_val = {
+            let mut cfg = c_ssfnv.write();
+            cfg.spoof_session_id_fnv = !cfg.spoof_session_id_fnv;
+            amr::proxy::antigravity::set_spoof_session_id_fnv_enabled(cfg.spoof_session_id_fnv);
+            let _ = cfg.save();
+            cfg.spoof_session_id_fnv
+        };
+        if let Some(h) = h_ssfnv.upgrade() {
+            h.set_stealth_session_id_fnv(new_val);
+        }
+    });
+
+    let c_stsig = Arc::clone(&config_arc);
+    let h_stsig = window_handle.clone();
+    main_window.on_toggle_stealth_thinking_signature(move || {
+        let new_val = {
+            let mut cfg = c_stsig.write();
+            cfg.spoof_thinking_signature = !cfg.spoof_thinking_signature;
+            amr::proxy::antigravity::set_spoof_thinking_signature_enabled(
+                cfg.spoof_thinking_signature,
+            );
+            let _ = cfg.save();
+            cfg.spoof_thinking_signature
+        };
+        if let Some(h) = h_stsig.upgrade() {
+            h.set_stealth_thinking_signature(new_val);
         }
     });
 

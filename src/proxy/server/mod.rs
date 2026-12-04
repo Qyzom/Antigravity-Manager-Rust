@@ -31,22 +31,34 @@ pub struct AppState {
     pub proxy_clients: Arc<parking_lot::RwLock<std::collections::HashMap<String, wreq::Client>>>,
 }
 
+pub fn resolve_tls_profile_idx(tls_profile: &str, account_id: &str) -> usize {
+    match tls_profile.trim().to_ascii_lowercase().as_str() {
+        "chrome134" => 0,
+        "chrome135" => 1,
+        "chrome136" => 2,
+        _ => account_id
+            .bytes()
+            .fold(0usize, |acc, b| acc.wrapping_mul(31).wrapping_add(b as usize)),
+    }
+}
+
 impl AppState {
     pub fn get_client_for_account(
         &self,
         account: &crate::config::UpstreamAccount,
     ) -> wreq::Client {
         let p_trim = account.proxy_url.as_deref().unwrap_or("").trim();
-        let cache_key = format!("{}|{}", account.id, p_trim);
+        let tls_profile = self.config.read().spoof_tls_profile.trim().to_string();
+        let cache_key = format!("{}|{}|{}", account.id, p_trim, tls_profile);
         {
             let r = self.proxy_clients.read();
             if let Some(c) = r.get(&cache_key) {
                 return c.clone();
             }
         }
-        let hash = account.id.bytes().fold(0usize, |acc, b| acc.wrapping_mul(31).wrapping_add(b as usize));
+        let profile_idx = resolve_tls_profile_idx(&tls_profile, &account.id);
 
-        if let Ok(c) = build_gfe_wreq_client(hash % 3, account.proxy_url.as_deref()) {
+        if let Ok(c) = build_gfe_wreq_client(profile_idx % 3, account.proxy_url.as_deref()) {
             let mut w = self.proxy_clients.write();
             if w.len() >= 64 {
                 w.clear();
@@ -122,6 +134,40 @@ pub fn is_non_retryable_auth_block(status: StatusCode, body: &str) -> bool {
         || upper.contains("SUBMIT AN APPEAL")
 }
 
+/// Immediately disables an account on fatal 401/403/ban responses across all endpoints,
+/// clears its session pins, resets its health ladder, and persists the disabled state.
+pub(crate) fn mark_account_auth_error(
+    state: &AppState,
+    account: &crate::config::UpstreamAccount,
+    status: StatusCode,
+    error_msg: &str,
+) {
+    log::warn!(
+        "Upstream account auth failed / disabled for {}: {}",
+        account.name,
+        error_msg
+    );
+    let helpful_err = if account.refresh_token.is_none() {
+        "Google OAuth access token (ya29...) has expired. Please Login via Browser to obtain a persistent session.".to_string()
+    } else {
+        format!("HTTP {}: {}", status.as_u16(), error_msg)
+    };
+    {
+        let mut cfg = state.config.write();
+        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
+            acc.status = "ERROR".to_string();
+            acc.is_active = false;
+            acc.error_message = Some(helpful_err);
+        }
+        let _ = cfg.save();
+    }
+    state.balancer.clear_session_bindings(&account.id);
+    state.balancer.reset_health(&account.id);
+    state
+        .cfg_version
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
 pub(crate) async fn refresh_account_token_and_save(
     state: &AppState,
     account: &crate::config::UpstreamAccount,
@@ -177,6 +223,7 @@ async fn post_upstream_with_waf_retry(
     endpoint_url: &str,
     headers: wreq::header::HeaderMap,
     payload_json: &mut Value,
+    allow_waf_fold: bool,
 ) -> Result<wreq::Response, wreq::Error> {
     let resp = client
         .post(endpoint_url)
@@ -184,7 +231,8 @@ async fn post_upstream_with_waf_retry(
         .json(payload_json)
         .send()
         .await?;
-    if resp.status() == StatusCode::TOO_MANY_REQUESTS
+    if allow_waf_fold
+        && resp.status() == StatusCode::TOO_MANY_REQUESTS
         && !resp.headers().contains_key("retry-after")
         && crate::proxy::antigravity::fold_system_instruction_into_contents(payload_json)
     {
@@ -228,9 +276,29 @@ async fn require_master_api_key(
         return next.run(req).await;
     }
 
-    let expected_key = state.config.read().master_api_key.trim().to_string();
+    let (expected_key, bound_host) = {
+        let cfg = state.config.read();
+        (
+            cfg.master_api_key.trim().to_string(),
+            cfg.host.trim().to_ascii_lowercase(),
+        )
+    };
     if expected_key.is_empty() {
-        return next.run(req).await;
+        let is_loopback = matches!(bound_host.as_str(), "127.0.0.1" | "::1" | "localhost" | "");
+        if is_loopback {
+            return next.run(req).await;
+        }
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "error": {
+                    "message": "AMR Master API Key is required when proxy is bound to a non-loopback address.",
+                    "type": "authentication_error",
+                    "code": "master_key_required"
+                }
+            })),
+        )
+            .into_response();
     }
 
     let headers = req.headers();
@@ -420,6 +488,9 @@ async fn oauth_callback(
     };
 
     let ua = configured_hub_user_agent(&state);
+    let tls_profile = state.config.read().spoof_tls_profile.clone();
+    let oauth_client = build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth") % 3, None)
+        .unwrap_or_else(|_| state.http_client.clone());
     let (
         access_token,
         refresh_token_opt,
@@ -433,7 +504,7 @@ async fn oauth_callback(
         detailed_quota,
         project_id_opt,
     ) = match crate::proxy::antigravity::exchange_code_with_ua(
-        &state.http_client,
+        &oauth_client,
         code,
         &redirect_uri,
         Some(&ua),
@@ -450,7 +521,7 @@ async fn oauth_callback(
             {
                 Some(e) => e,
                 None => crate::proxy::antigravity::fetch_user_info_with_ua(
-                    &state.http_client,
+                    &oauth_client,
                     &acc_token,
                     Some(&ua),
                 )
@@ -459,14 +530,14 @@ async fn oauth_callback(
                 .unwrap_or_else(|_| "antigravity.user@gmail.com".to_string()),
             };
             let (project_id, tier) = crate::proxy::antigravity::fetch_project_and_tier_with_ua(
-                &state.http_client,
+                &oauth_client,
                 &acc_token,
                 Some(&ua),
             )
             .await;
             let (acc_models, models, used, limit, reset, det) =
                 match crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
-                    &state.http_client,
+                    &oauth_client,
                     &acc_token,
                     project_id.as_deref(),
                     Some(&ua),
@@ -476,7 +547,7 @@ async fn oauth_callback(
                     Ok(res) => (res.0, Some(res.1), res.2, res.3, res.4, res.5),
                     Err(_) => {
                         let det = crate::proxy::antigravity::fetch_user_quota_summary_with_ua(
-                            &state.http_client,
+                            &oauth_client,
                             &acc_token,
                             Some(&ua),
                         )
@@ -771,6 +842,10 @@ async fn gemini_content(
         auto_rotate_fp,
         failover_enabled,
         max_accounts,
+        max_concurrent,
+        pacing_ms,
+        spoof_arch,
+        waf_fold_retry,
     ) = {
         let cfg = state.config.read();
         (
@@ -783,6 +858,10 @@ async fn gemini_content(
             cfg.auto_rotate_fp_on_limit,
             cfg.failover_on_429,
             cfg.accounts.len(),
+            cfg.max_concurrent_per_account,
+            cfg.request_pacing_ms,
+            cfg.spoof_arch.clone(),
+            cfg.waf_429_fold_retry,
         )
     };
 
@@ -884,6 +963,11 @@ async fn gemini_content(
         let (target_model, _) =
             crate::proxy::router::resolve_model_with_effort(&requested_model, &account, None);
 
+        let _slot_guard = state
+            .balancer
+            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
+            .await;
+
         let mut payload_json = crate::proxy::mappers::gemini::build_antigravity_from_gemini(
             &payload,
             &target_model,
@@ -925,20 +1009,20 @@ async fn gemini_content(
         for &endpoint_url in endpoints {
             let headers_to_use = if use_stream_endpoint {
                 build_upstream_headers(
-&req_token,
-platform_str,
-&ide_ver,
-"AUTO",
-&target_model,
-)
+                    &req_token,
+                    platform_str,
+                    &ide_ver,
+                    &spoof_arch,
+                    &target_model,
+                )
             } else {
                 build_upstream_headers_json(
-&req_token,
-platform_str,
-&ide_ver,
-"AUTO",
-&target_model,
-)
+                    &req_token,
+                    platform_str,
+                    &ide_ver,
+                    &spoof_arch,
+                    &target_model,
+                )
             };
 
             match post_upstream_with_waf_retry(
@@ -946,6 +1030,7 @@ platform_str,
                 endpoint_url,
                 headers_to_use,
                 &mut payload_json,
+                waf_fold_retry,
             )
             .await
             {
@@ -995,7 +1080,8 @@ platform_str,
                                 last_status = s;
                                 last_err = format!("HTTP {}: {}", s.as_u16(), err_body);
                                 hit_auth = true;
-                                state.balancer.clear_session_bindings(&account.id);
+                                let clean = crate::proxy::antigravity::extract_clean_error_message(&err_body);
+                                mark_account_auth_error(&state, &account, s, &clean);
                                 break;
                             }
                             pre_err_body = Some(err_body);
@@ -1006,20 +1092,20 @@ platform_str,
 
                                 let retry_headers = if use_stream_endpoint {
                                     build_upstream_headers(
-&req_token,
-platform_str,
-&ide_ver,
-"AUTO",
-&target_model,
-)
+                                        &req_token,
+                                        platform_str,
+                                        &ide_ver,
+                                        &spoof_arch,
+                                        &target_model,
+                                    )
                                 } else {
                                     build_upstream_headers_json(
-&req_token,
-platform_str,
-&ide_ver,
-"AUTO",
-&target_model,
-)
+                                        &req_token,
+                                        platform_str,
+                                        &ide_ver,
+                                        &spoof_arch,
+                                        &target_model,
+                                    )
                                 };
 
                                 if let Ok(retry_res) = client
@@ -1055,7 +1141,8 @@ platform_str,
                                         || rs == StatusCode::FORBIDDEN
                                     {
                                         hit_auth = true;
-                                        state.balancer.clear_session_bindings(&account.id);
+                                        let clean = crate::proxy::antigravity::extract_clean_error_message(&err_b);
+                                        mark_account_auth_error(&state, &account, rs, &clean);
                                         break;
                                     }
                                 }
@@ -1066,7 +1153,8 @@ platform_str,
                                     _ => format!("HTTP {}: Authentication failed (token refresh failed)", s.as_u16()),
                                 };
                                 hit_auth = true;
-                                state.balancer.clear_session_bindings(&account.id);
+                                let clean = crate::proxy::antigravity::extract_clean_error_message(&last_err);
+                                mark_account_auth_error(&state, &account, s, &clean);
                                 break;
                             }
                         } else {
@@ -1076,7 +1164,8 @@ platform_str,
                                 _ => format!("HTTP {}: Authentication failed", s.as_u16()),
                             };
                             hit_auth = true;
-                            state.balancer.clear_session_bindings(&account.id);
+                            let clean = crate::proxy::antigravity::extract_clean_error_message(&last_err);
+                            mark_account_auth_error(&state, &account, s, &clean);
                             break;
                         }
                     } else {
@@ -1123,7 +1212,10 @@ platform_str,
                     .header(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")
                     .header(header::CACHE_CONTROL, "no-cache, no-transform")
                     .header(header::CONNECTION, "keep-alive")
-                    .body(Body::from_stream(mapped_stream))
+                    .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
+                        mapped_stream,
+                        _slot_guard,
+                    )))
                     .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
                 return resp;
             } else {

@@ -30,7 +30,7 @@
 ├── src/
 │   ├── main.rs                 # Desktop entry point, Slint callbacks & timers
 │   ├── lib.rs                  # Public library exports for integration tests
-│   ├── cli.rs                  # Clap CLI parser (--headless, --port, --config, --start-minimized)
+│   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized)
 │   ├── config.rs               # AppConfig, config_version migration, atomic persistence, effort sorting, reset math
 │   ├── connectors.rs           # Split API & MCP client connectors (BOM/JSONC safe)
 │   ├── i18n.rs                 # TranslationBundle loader (EN / RU / ZH)
@@ -94,8 +94,10 @@
 3. **Google GFE Transport (`build_gfe_wreq_client`):**
    - Unify all `wreq` clients on `connect_timeout(10s)`, `pool_idle_timeout(15s)`, `pool_max_idle_per_host(10)`, `tcp_keepalive(30s)`, and `timeout(3600s)`.
 4. **Atomic Persistence & Lock-Free Concurrency:**
-   - All disk persistence (`config.json`, `stats.json`, `thought_cache.json`) must use `tempfile::NamedTempFile::new_in(parent)` + `persist(&path)`.
+   - All disk persistence (`config.json`, `stats.json`, `thought_cache.json`) must use `tempfile::NamedTempFile::new_in(parent)` + `persist(&path)`, with `0o600` permissions on `config.json` (Unix).
    - Never hold `parking_lot` / `std::sync` locks across `.await` points; offload disk I/O to `spawn_blocking`.
+   - Non-loopback bindings (`host` != `127.0.0.1` / `::1` / `localhost`) must require a non-empty `master_api_key`.
+   - All account-scoped requests (inference, quota sync, health check, token refresh, OAuth) must share the same `resolve_tls_profile_idx` + `configured_hub_user_agent`, and inference paths must acquire `LoadBalancer::acquire_account_slot` and call `mark_account_auth_error` on 401/403/ToS blocks.
 5. **Model Catalog & Config Migration (`src/config.rs`):**
    - Sort model variants via `AppConfig::compare_model_ids_by_effort` (`none/off < minimal < low < medium < high < xhigh < max < thinking/tiered`).
    - Increment/adapt `AppConfig::migrate_if_needed()` whenever `config.json` fields change.

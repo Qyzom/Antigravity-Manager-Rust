@@ -1,4 +1,21 @@
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+static SPOOF_CLAUDE_MAX_TOKENS: AtomicU32 = AtomicU32::new(64000);
+static SPOOF_SESSION_ID_FNV: AtomicBool = AtomicBool::new(true);
+static SPOOF_THINKING_SIGNATURE: AtomicBool = AtomicBool::new(true);
+
+pub fn set_spoof_claude_max_tokens(tokens: u32) {
+    SPOOF_CLAUDE_MAX_TOKENS.store(tokens.max(1024), Ordering::Relaxed);
+}
+
+pub fn set_spoof_session_id_fnv_enabled(enabled: bool) {
+    SPOOF_SESSION_ID_FNV.store(enabled, Ordering::Relaxed);
+}
+
+pub fn set_spoof_thinking_signature_enabled(enabled: bool) {
+    SPOOF_THINKING_SIGNATURE.store(enabled, Ordering::Relaxed);
+}
 
 pub fn build_official_request_id(
     prefix: &str,
@@ -114,22 +131,24 @@ pub fn align_official_envelope(payload: &mut Value) {
             // Thought signature cross-model sanitization:
             // - Claude rejects Gemini thoughtSignature sentinels -> strip them
             // - Gemini requires thoughtSignature on model functionCall turns -> inject sentinel if missing
-            if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
-                for msg in contents.iter_mut() {
-                    let is_model_role = msg.get("role").and_then(|r| r.as_str()) == Some("model");
-                    if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                        for part in parts.iter_mut() {
-                            if let Some(part_obj) = part.as_object_mut() {
-                                if is_claude {
-                                    part_obj.shift_remove("thoughtSignature");
-                                } else if is_model_role
-                                    && part_obj.contains_key("functionCall")
-                                    && !part_obj.contains_key("thoughtSignature")
-                                {
-                                    part_obj.insert(
-                                        "thoughtSignature".to_string(),
-                                        serde_json::json!("skip_thought_signature_validator"),
-                                    );
+            if SPOOF_THINKING_SIGNATURE.load(Ordering::Relaxed) {
+                if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
+                    for msg in contents.iter_mut() {
+                        let is_model_role = msg.get("role").and_then(|r| r.as_str()) == Some("model");
+                        if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
+                            for part in parts.iter_mut() {
+                                if let Some(part_obj) = part.as_object_mut() {
+                                    if is_claude {
+                                        part_obj.shift_remove("thoughtSignature");
+                                    } else if is_model_role
+                                        && part_obj.contains_key("functionCall")
+                                        && !part_obj.contains_key("thoughtSignature")
+                                    {
+                                        part_obj.insert(
+                                            "thoughtSignature".to_string(),
+                                            serde_json::json!("skip_thought_signature_validator"),
+                                        );
+                                    }
                                 }
                             }
                         }
@@ -146,15 +165,16 @@ pub fn align_official_envelope(payload: &mut Value) {
                 req_obj.shift_remove("toolConfig");
             }
 
-            // Ensure Claude generationConfig has maxOutputTokens = 64000 when unspecified or default 65536
+            // Ensure Claude generationConfig has configured maxOutputTokens (default 64000) when unspecified or 65536
             if is_claude {
+                let target_max = SPOOF_CLAUDE_MAX_TOKENS.load(Ordering::Relaxed);
                 let gc = req_obj
                     .entry("generationConfig")
                     .or_insert_with(|| serde_json::json!({}));
                 if let Some(gc_obj) = gc.as_object_mut() {
                     let cur = gc_obj.get("maxOutputTokens").and_then(|v| v.as_u64());
                     if cur.is_none() || cur == Some(65536) {
-                        gc_obj.insert("maxOutputTokens".to_string(), serde_json::json!(64000));
+                        gc_obj.insert("maxOutputTokens".to_string(), serde_json::json!(target_max));
                     }
                 }
             }
@@ -298,6 +318,9 @@ pub fn derive_session_id(input: &str) -> String {
 /// The derived value is formatted as a syntactically valid UUIDv4 so it is
 /// indistinguishable from a randomly generated conversation id.
 pub fn bind_request_id_to_session(payload: &mut Value, account_id: &str) {
+    if !SPOOF_SESSION_ID_FNV.load(Ordering::Relaxed) {
+        return;
+    }
     let Some(req_obj) = payload.get("request").and_then(|v| v.as_object()) else {
         return;
     };

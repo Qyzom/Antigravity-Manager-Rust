@@ -42,6 +42,17 @@
 
 ---
 
+## Disclaimer & Limitation of Liability
+
+> [!CAUTION]
+> **FOR EDUCATIONAL AND RESEARCH PURPOSES ONLY.**  
+> This repository and all accompanying source code are published strictly for educational, research, and protocol-interoperability study.
+>
+> - **Real Ban Risk:** Google actively monitors upstream API traffic with automated anti-fraud and Terms-of-Service enforcement systems. **Google permanently bans or restricts accounts** for aggressive automation, high-concurrency request bursts, or unauthorized proxy usage.
+> - **No Warranty & No Liability:** This software is provided *"AS IS"*, without warranty of any kind. The authors and contributors assume **no responsibility or liability whatsoever** for any account suspensions, bans, data loss, quota revocation, or any direct or indirect damages arising from using, modifying, or distributing this software. You use it entirely at your own risk.
+
+---
+
 ## Philosophy & Design Goals
 
 **AMR (Antigravity Manager Rust)** follows the Unix philosophy: **do one thing and do it exceptionally well.**
@@ -63,18 +74,19 @@
 ## Key Features
 
 ### 1. Multi-Protocol API Gateway
-- **OpenAI Compatible:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, `POST /v1/audio/transcriptions` (`whisper-1` / `stt-1` → `gemini-3.5-transcribe`), `POST /v1/search`
-- **Anthropic Claude Compatible:** `POST /v1/messages`, `POST /v1/messages/count_tokens` (full `thinking` / `signature_delta` & parallel `tool_use` translation)
+- **OpenAI Compatible:** `POST /v1/chat/completions`, `GET /v1/models`, `POST /v1/audio/transcriptions` (`whisper-1` / `stt-1` → `gemini-3.5-transcribe`), `POST /v1/search`
+- **Anthropic Claude Compatible:** `POST /v1/messages` (full `thinking` / `signature_delta` & parallel `tool_use` translation)
 - **Google Gemini Native:** `POST /v1beta/models/{model}:generateContent`, `POST /v1beta/models/{model}:streamGenerateContent`
 - **Embedded MCP Server:** `POST /mcp` & `POST /v1/mcp` exposing `google_web_search` and SSRF-hardened `fetch_web_page`
 
 ### 2. Official Protocol Alignment & Anti-Detection
-- **BoringSSL TLS/HTTP2 Impersonation (`wreq 6`):** Per-account isolated connection pools (`account.id | proxy_url`) with Chrome 134–136 TLS/HTTP2 fingerprints and Google GFE-tuned keep-alive/idle timeouts (`15s` pool idle, `10s` connect, `3600s` stream timeout).
-- **Exact Envelope & Key Ordering:** Uses `serde_json/preserve_order` to match the official Antigravity client's JSON key order, UUIDv4 `requestId` structure, `request.labels`, `x-goog-user-project` governance, and `antigravity/hub/2.33.0` `User-Agent` (`os_type=windows; arch=amd64`).
-- **Markdown-Safe WAF Sanitizer & Thought Cache:** Strips third-party CLI billing headers outside code fences (`sanitizer.rs`), folds `systemInstruction` only on non-`Retry-After` WAF 429s, binds `conv` to `machine_id`, and persists `thoughtSignature`s atomically in `thought_cache.json`.
+- **BoringSSL TLS/HTTP2 Impersonation (`wreq 6`):** Per-account isolated connection pools (`account.id | proxy_url | tls_profile`) with Chrome 134–136 TLS/HTTP2 fingerprints (consistent across inference, quota sync, health checks, and OAuth refresh) and Google GFE-tuned keep-alive/idle timeouts (`15s` pool idle, `10s` connect, `3600s` stream timeout).
+- **Exact Envelope & Key Ordering:** Uses `serde_json/preserve_order` to match the official Antigravity client's JSON key order, UUIDv4 `requestId` structure, `conversationId` (UUIDv5-as-v4), FNV-1a `sessionId`, `request.labels`, `x-goog-user-project` governance, and `antigravity/hub/2.33.0` `User-Agent` (`os_type=windows; arch=amd64`).
+- **Markdown-Safe WAF Sanitizer & Thought Cache:** Strips third-party CLI billing headers and client markers outside code fences (`sanitizer.rs`), folds `systemInstruction` only on non-`Retry-After` WAF 429s, and persists `thoughtSignature`s atomically in `thought_cache.json`.
+- **Locked Spoofing Controls:** Advanced protocol spoofing parameters are locked by default behind a 5-second anti-fraud confirmation gate (`spoofing_unlocked`) with high-risk options highlighted.
 
-### 3. Quota Balancing, Dashboard & Telemetry
-- **Smart Balancer:** Quota-aware routing, KV-cache session stickiness, `probing_in_flight` single-probe guard, exponential cooldowns, and emergency quota protection threshold.
+### 3. Quota Balancing, Concurrency Guard & Telemetry
+- **Smart Balancer & Burst Protection:** `Failover` routing by default (single active account until exhausted), per-account concurrency semaphore (`max_concurrent_per_account`), jittered request pacing (`request_pacing_ms`), KV-cache session stickiness, `probing_in_flight` single-probe guard, exponential cooldowns, and unified 401/403/ToS account auto-disable across all endpoints.
 - **Dashboard & Nearest Reset:** Live 5-hour & weekly quota gauges (with optional hundredths precision like `85.42%`), **Nearest Quota Reset & Account Pool** card, and configurable block visibility in Settings.
 - **Localized API Error Diagnostics:** Clear, actionable error messages in `EN` / `RU` / `ZH` for `400` context limits, `401`/`403` OAuth/ToS/validation blocks, `429` probing/quarantine/quota/capacity, `502` proxy/network errors, and `503`/`504`.
 - **Real-Time Telemetry & Config Migration:** Lock-free atomic counters, time-range filtering (`Today` / `7 Days` / `30 Days` / `All Time`), `thoughtsTokenCount` tracking, atomic `stats.json` persistence, and `config_version` auto-migration.
@@ -85,19 +97,35 @@
 
 Download prebuilt binaries (`AppImage`, `DEB`, `RPM`, `Windows EXE` for `x86_64` & `ARM64`) from [GitHub Releases](https://github.com/Qyzom/Antigravity-Manager-Rust/releases).
 
-### Headless / CLI Mode
+### CLI Flags
 ```bash
-amr --headless --port 8045
-amr --headless --config /path/to/config.json --port 8045
+amr --port 8045
+amr --config /path/to/config.json --port 8045
 amr --start-minimized
 ```
 
 | Flag | Description |
 | :--- | :--- |
-| `--headless` | Run proxy daemon without Slint GUI |
 | `--port <PORT>` | Override listening port (default `8045`) |
 | `--config <PATH>` | Use custom `config.json` path |
 | `--start-minimized` | Launch minimized to system tray |
+
+---
+
+## Contributing & Testing Help Needed
+
+> [!NOTE]
+> **Have Apple Silicon / macOS hardware or a \$200 / Enterprise Google AI subscription?**  
+> We welcome pull requests, bug reports, and protocol traces! Because we do not have local access to macOS hardware or \$200/enterprise-tier accounts, there are platform-specific and tier-specific edge cases we cannot reproduce or verify ourselves. Your contributions help fix bugs we technically cannot catch locally.
+
+---
+
+## TODO / Roadmap
+
+- [ ] **Full Server Mode & Docker Support:** Rework the server architecture for standalone deployments with a dedicated Web UI admin console and official multi-arch (`x86_64` / `ARM64`) Docker images (temporary `--headless` flag was removed until this rewrite lands).
+- [ ] **macOS Support:** Build, test, and publish native macOS releases (`Apple Silicon` & `Intel`).
+- [ ] **Image Generation Endpoints:** Implement OpenAI-compatible `/v1/images/generations` and `/v1/images/edits` routes.
+- [ ] **MCP Sync Fixes (OpenCode & others):** Improve MCP connector synchronization reliability, especially for **OpenCode** (including proper auth header forwarding when `master_api_key` is enabled).
 
 ---
 

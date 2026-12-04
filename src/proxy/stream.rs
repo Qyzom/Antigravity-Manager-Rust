@@ -1030,3 +1030,21 @@ pub fn pass_through_stream(
         }
     }
 }
+
+/// Wraps a byte stream with an `AccountSlotGuard` so the per-account concurrency slot
+/// remains held until the upstream stream finishes or the client disconnects.
+pub fn attach_slot_guard<S>(
+    inner: S,
+    guard: crate::proxy::balancer::AccountSlotGuard,
+) -> Pin<Box<dyn Stream<Item = Result<Bytes, std::io::Error>> + Send>>
+where
+    S: Stream<Item = Result<Bytes, std::io::Error>> + Send + 'static,
+{
+    Box::pin(async_stream::stream! {
+        let _guard = guard;
+        futures_util::pin_mut!(inner);
+        while let Some(item) = inner.next().await {
+            yield item;
+        }
+    })
+}
