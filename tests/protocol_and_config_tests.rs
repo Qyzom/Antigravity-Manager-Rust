@@ -421,7 +421,16 @@ mod tests {
     fn test_i18n_bundles_all_languages_parse_nonempty() {
         use amr::i18n::{get_translations, Language};
 
-        for lang in [Language::En, Language::Ru, Language::Zh] {
+        for lang in [
+            Language::En,
+            Language::Ru,
+            Language::Zh,
+            Language::Uk,
+            Language::De,
+            Language::Fr,
+            Language::Es,
+            Language::Pt,
+        ] {
             let t = get_translations(lang);
             assert!(!t.dash_title.is_empty());
             assert!(!t.dash_nearest_reset_title.is_empty());
