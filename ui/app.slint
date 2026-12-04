@@ -159,6 +159,19 @@ export component MainWindow inherits Window {
     in-out property <bool> stealth_auto_rotate_fp: true;
     in-out property <bool> stealth_normalize_headers: true;
     in-out property <int> stealth_cooldown_jitter_pct: 15;
+    in-out property <int> stealth_max_concurrent_per_account: 2;
+    in-out property <int> stealth_request_pacing_ms: 250;
+    in-out property <string> stealth_tls_profile: "AUTO";
+    in-out property <bool> stealth_sanitize_client_markers: true;
+    in-out property <string> stealth_spoof_arch: "AUTO";
+    in-out property <bool> stealth_waf_fold_retry: true;
+    in-out property <bool> spoofing_unlocked: false;
+    in-out property <bool> show_spoofing_unlock_modal: false;
+    in-out property <int> spoofing_unlock_countdown: 5;
+    in-out property <bool> stealth_anthropic_beta: true;
+    in-out property <int> stealth_claude_max_tokens: 64000;
+    in-out property <bool> stealth_session_id_fnv: true;
+    in-out property <bool> stealth_thinking_signature: true;
 
     // Refresh Cadence
     in-out property <int> active_account_refresh_mins: 2;
@@ -285,6 +298,17 @@ export component MainWindow inherits Window {
     callback toggle_stealth_auto_rotate_fp();
     callback toggle_stealth_normalize_headers();
     callback set_stealth_cooldown_jitter(int);
+    callback set_stealth_max_concurrent(int);
+    callback set_stealth_pacing_ms(int);
+    callback set_stealth_tls_profile(string);
+    callback toggle_stealth_sanitize_client_markers();
+    callback set_stealth_arch(string);
+    callback toggle_stealth_waf_fold_retry();
+    callback confirm_unlock_spoofing();
+    callback toggle_stealth_anthropic_beta();
+    callback set_stealth_claude_max_tokens(int);
+    callback toggle_stealth_session_id_fnv();
+    callback toggle_stealth_thinking_signature();
     callback set_active_refresh_cadence(int);
     callback set_pool_refresh_cadence(int);
     callback toggle_show_logs();
@@ -1921,6 +1945,52 @@ export component MainWindow inherits Window {
                         alignment: start;
                         spacing: 8px;
 
+                        // Anti-Fraud Caution Banner (always visible; Unlock button hides once unlocked)
+                        Rectangle {
+                            background: #2a1215;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #ef4444;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+                                Text {
+                                    text: root.i18n.lbl_spoofing_warning_title;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: #f87171;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.i18n.lbl_spoofing_warning_desc;
+                                    font-size: 11px;
+                                    color: #fca5a5;
+                                    wrap: word-wrap;
+                                }
+                                if !root.spoofing_unlocked: HorizontalLayout {
+                                    alignment: start;
+                                    ActionButton {
+                                        text: root.i18n.btn_unlock_spoofing;
+                                        is_danger: true;
+                                        custom_height: 30px;
+                                        clicked => {
+                                            root.spoofing_unlock_countdown = 5;
+                                            root.show_spoofing_unlock_modal = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Locked container for all spoofing cards when spoofing_unlocked == false
+                        Rectangle {
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
+
+                            VerticalLayout {
+                                spacing: 8px;
+
                         // Card 1: Official Go SDK & Network Signatures
                         Rectangle {
                             background: #18181b;
@@ -1951,12 +2021,12 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // Lock Production Endpoints
+                                // Lock Production Endpoints (HIGH RISK)
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_lock_prod_endpoints; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_lock_prod_endpoints; font-size: 11px; font-weight: 700; color: #f87171; }
                                         Text { text: root.i18n.lbl_lock_prod_endpoints_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -1964,6 +2034,91 @@ export component MainWindow inherits Window {
                                         ToggleSwitch {
                                             checked: root.stealth_lock_prod;
                                             toggled => { root.toggle_stealth_lock_prod(); }
+                                        }
+                                    }
+                                }
+
+                                // Anthropic Beta Header (HIGH RISK)
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_anthropic_beta; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text { text: root.i18n.lbl_spoof_anthropic_beta_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_anthropic_beta;
+                                            toggled => { root.toggle_stealth_anthropic_beta(); }
+                                        }
+                                    }
+                                }
+
+                                // FNV-1a sessionId & Deterministic conversationId (HIGH RISK)
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_session_id_fnv; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text { text: root.i18n.lbl_spoof_session_id_fnv_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_session_id_fnv;
+                                            toggled => { root.toggle_stealth_session_id_fnv(); }
+                                        }
+                                    }
+                                }
+
+                                // Thought Signature Validator Spoofing (HIGH RISK)
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_thinking_sig; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text { text: root.i18n.lbl_spoof_thinking_sig_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_thinking_signature;
+                                            toggled => { root.toggle_stealth_thinking_signature(); }
+                                        }
+                                    }
+                                }
+
+                                // Claude Default maxOutputTokens Selector
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_spoof_claude_max_tokens + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_spoof_claude_max_tokens_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "64000 " + root.i18n.lbl_tag_default;
+                                            is_primary: root.stealth_claude_max_tokens == 64000;
+                                            is_accent: root.stealth_claude_max_tokens == 64000;
+                                            clicked => { root.set_stealth_claude_max_tokens(64000); }
+                                        }
+                                        ActionButton {
+                                            text: "32000";
+                                            is_primary: root.stealth_claude_max_tokens == 32000;
+                                            is_accent: root.stealth_claude_max_tokens == 32000;
+                                            clicked => { root.set_stealth_claude_max_tokens(32000); }
+                                        }
+                                        ActionButton {
+                                            text: "16384";
+                                            is_primary: root.stealth_claude_max_tokens == 16384;
+                                            is_accent: root.stealth_claude_max_tokens == 16384;
+                                            clicked => { root.set_stealth_claude_max_tokens(16384); }
+                                        }
+                                        ActionButton {
+                                            text: "8192";
+                                            is_primary: root.stealth_claude_max_tokens == 8192;
+                                            is_accent: root.stealth_claude_max_tokens == 8192;
+                                            clicked => { root.set_stealth_claude_max_tokens(8192); }
                                         }
                                     }
                                 }
@@ -2064,21 +2219,119 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
-                                // App Version Selector (2 Options: AMR Release vs Latest Antigravity [Default])
+                                // App Version Selector
                                 HorizontalLayout {
                                     spacing: 8px;
                                     Text { text: root.i18n.lbl_spoof_ide_version + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+                                    ActionButton {
+                                        text: "2.33.0 " + root.i18n.lbl_tag_default;
+                                        is_primary: root.stealth_spoof_ide_version == "2.33.0";
+                                        is_accent: root.stealth_spoof_ide_version == "2.33.0";
+                                        clicked => { root.set_stealth_ide_version("2.33.0"); }
+                                    }
+                                    ActionButton {
+                                        text: root.i18n.lbl_version_antigravity_latest;
+                                        is_primary: root.stealth_spoof_ide_version == "2.29.1";
+                                        is_accent: root.stealth_spoof_ide_version == "2.29.1";
+                                        clicked => { root.set_stealth_ide_version("2.29.1"); }
+                                    }
                                     ActionButton {
                                         text: root.i18n.lbl_version_amr_release;
                                         is_primary: root.stealth_spoof_ide_version == "2.23.1";
                                         is_accent: root.stealth_spoof_ide_version == "2.23.1";
                                         clicked => { root.set_stealth_ide_version("2.23.1"); }
                                     }
+                                }
+
+                                // CPU Architecture Selector
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: root.i18n.lbl_spoof_arch + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
                                     ActionButton {
-                                        text: root.i18n.lbl_version_antigravity_latest + " " + root.i18n.lbl_tag_default;
-                                        is_primary: root.stealth_spoof_ide_version == "2.29.1";
-                                        is_accent: root.stealth_spoof_ide_version == "2.29.1";
-                                        clicked => { root.set_stealth_ide_version("2.29.1"); }
+                                        text: root.i18n.lbl_platform_auto;
+                                        is_primary: root.stealth_spoof_arch == "AUTO";
+                                        is_accent: root.stealth_spoof_arch == "AUTO";
+                                        clicked => { root.set_stealth_arch("AUTO"); }
+                                    }
+                                    ActionButton {
+                                        text: "amd64";
+                                        is_primary: root.stealth_spoof_arch == "amd64";
+                                        is_accent: root.stealth_spoof_arch == "amd64";
+                                        clicked => { root.set_stealth_arch("amd64"); }
+                                    }
+                                    ActionButton {
+                                        text: "arm64";
+                                        is_primary: root.stealth_spoof_arch == "arm64";
+                                        is_accent: root.stealth_spoof_arch == "arm64";
+                                        clicked => { root.set_stealth_arch("arm64"); }
+                                    }
+                                }
+
+                                // WAF-429 System Prompt Folding Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_waf_fold_retry; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_waf_fold_retry_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_waf_fold_retry;
+                                            toggled => { root.toggle_stealth_waf_fold_retry(); }
+                                        }
+                                    }
+                                }
+
+                                // Sanitize 3rd-Party Client Markers Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_sanitize_client_markers; font-size: 11px; font-weight: 700; color: #f87171; }
+                                        Text { text: root.i18n.lbl_sanitize_client_markers_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_sanitize_client_markers;
+                                            toggled => { root.toggle_stealth_sanitize_client_markers(); }
+                                        }
+                                    }
+                                }
+
+                                // TLS / HTTP2 Fingerprint Profile Selector
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_spoof_tls_profile + ":"; font-size: 11px; font-weight: 700; color: #f87171; }
+                                    Text { text: root.i18n.lbl_spoof_tls_profile_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: root.i18n.lbl_platform_auto;
+                                            is_primary: root.stealth_tls_profile == "AUTO";
+                                            is_accent: root.stealth_tls_profile == "AUTO";
+                                            clicked => { root.set_stealth_tls_profile("AUTO"); }
+                                        }
+                                        ActionButton {
+                                            text: "Chrome 136";
+                                            is_primary: root.stealth_tls_profile == "Chrome136";
+                                            is_accent: root.stealth_tls_profile == "Chrome136";
+                                            clicked => { root.set_stealth_tls_profile("Chrome136"); }
+                                        }
+                                        ActionButton {
+                                            text: "Chrome 135";
+                                            is_primary: root.stealth_tls_profile == "Chrome135";
+                                            is_accent: root.stealth_tls_profile == "Chrome135";
+                                            clicked => { root.set_stealth_tls_profile("Chrome135"); }
+                                        }
+                                        ActionButton {
+                                            text: "Chrome 134";
+                                            is_primary: root.stealth_tls_profile == "Chrome134";
+                                            is_accent: root.stealth_tls_profile == "Chrome134";
+                                            clicked => { root.set_stealth_tls_profile("Chrome134"); }
+                                        }
                                     }
                                 }
                             }
@@ -2102,7 +2355,7 @@ export component MainWindow inherits Window {
                                     alignment: space-between;
                                     VerticalLayout {
                                         spacing: 1px;
-                                        Text { text: root.i18n.lbl_cooldown_429; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_cooldown_429; font-size: 11px; font-weight: 700; color: #f87171; }
                                         Text { text: root.i18n.lbl_cooldown_429_desc; font-size: 10px; color: #71717a; }
                                     }
                                     VerticalLayout {
@@ -2127,6 +2380,74 @@ export component MainWindow inherits Window {
                                         ToggleSwitch {
                                             checked: root.stealth_auto_rotate_fp;
                                             toggled => { root.toggle_stealth_auto_rotate_fp(); }
+                                        }
+                                    }
+                                }
+
+                                // Max Concurrent Requests Per Account
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_high_risk_tag + " " + root.i18n.lbl_max_concurrent_account + ":"; font-size: 11px; font-weight: 700; color: #f87171; }
+                                    Text { text: root.i18n.lbl_max_concurrent_account_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "1";
+                                            is_primary: root.stealth_max_concurrent_per_account == 1;
+                                            is_accent: root.stealth_max_concurrent_per_account == 1;
+                                            clicked => { root.set_stealth_max_concurrent(1); }
+                                        }
+                                        ActionButton {
+                                            text: "2";
+                                            is_primary: root.stealth_max_concurrent_per_account == 2;
+                                            is_accent: root.stealth_max_concurrent_per_account == 2;
+                                            clicked => { root.set_stealth_max_concurrent(2); }
+                                        }
+                                        ActionButton {
+                                            text: "4";
+                                            is_primary: root.stealth_max_concurrent_per_account == 4;
+                                            is_accent: root.stealth_max_concurrent_per_account == 4;
+                                            clicked => { root.set_stealth_max_concurrent(4); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.lbl_unlimited;
+                                            is_primary: root.stealth_max_concurrent_per_account == 0;
+                                            is_accent: root.stealth_max_concurrent_per_account == 0;
+                                            clicked => { root.set_stealth_max_concurrent(0); }
+                                        }
+                                    }
+                                }
+
+                                // Anti-Burst Request Pacing (ms)
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_request_pacing_ms + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_request_pacing_ms_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "0 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 0;
+                                            is_accent: root.stealth_request_pacing_ms == 0;
+                                            clicked => { root.set_stealth_pacing_ms(0); }
+                                        }
+                                        ActionButton {
+                                            text: "250 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 250;
+                                            is_accent: root.stealth_request_pacing_ms == 250;
+                                            clicked => { root.set_stealth_pacing_ms(250); }
+                                        }
+                                        ActionButton {
+                                            text: "500 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 500;
+                                            is_accent: root.stealth_request_pacing_ms == 500;
+                                            clicked => { root.set_stealth_pacing_ms(500); }
+                                        }
+                                        ActionButton {
+                                            text: "1000 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 1000;
+                                            is_accent: root.stealth_request_pacing_ms == 1000;
+                                            clicked => { root.set_stealth_pacing_ms(1000); }
                                         }
                                     }
                                 }
@@ -2200,6 +2521,12 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                            } // end inner VerticalLayout of locked container
+
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
+                            }
+                        } // end locked container Rectangle
                     }
 
                     // ==========================================
@@ -4447,6 +4774,87 @@ export component MainWindow inherits Window {
                                     clicked => { root.run_mcp_diagnostic(); }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5-second countdown timer for Spoofing Unlock Confirmation Modal
+    Timer {
+        interval: 1s;
+        running: root.show_spoofing_unlock_modal && root.spoofing_unlock_countdown > 0;
+        triggered => {
+            if root.spoofing_unlock_countdown > 0 {
+                root.spoofing_unlock_countdown -= 1;
+            }
+        }
+    }
+
+    // ============================================================
+    // MODAL 6: SPOOFING UNLOCK CONFIRMATION (5s COUNTDOWN)
+    // ============================================================
+    Rectangle {
+        visible: root.show_spoofing_unlock_modal || self.opacity > 0.01;
+        opacity: root.show_spoofing_unlock_modal ? 1.0 : 0.0;
+        animate opacity { duration: 150ms; }
+        background: #000000aa;
+
+        TouchArea {
+            clicked => { root.show_spoofing_unlock_modal = false; }
+        }
+
+        Rectangle {
+            width: 460px;
+            height: 210px;
+            x: round((parent.width - self.width) / 2px) * 1px;
+            y: round((parent.height - self.height) / 2px) * 1px;
+            background: #18181b;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #ef4444;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                Text {
+                    text: root.i18n.lbl_unlock_modal_title;
+                    font-size: 14px;
+                    font-weight: 800;
+                    color: #f87171;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: root.i18n.lbl_unlock_modal_desc;
+                    font-size: 12px;
+                    color: #fca5a5;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    ActionButton {
+                        text: root.i18n.btn_close;
+                        custom_height: 32px;
+                        clicked => { root.show_spoofing_unlock_modal = false; }
+                    }
+
+                    ActionButton {
+                        text: root.spoofing_unlock_countdown > 0 ? root.i18n.btn_unlock_wait + " (" + root.spoofing_unlock_countdown + "s)" : root.i18n.btn_unlock_confirm;
+                        is_danger: true;
+                        is_disabled: root.spoofing_unlock_countdown > 0;
+                        custom_height: 32px;
+                        clicked => {
+                            root.show_spoofing_unlock_modal = false;
+                            root.confirm_unlock_spoofing();
                         }
                     }
                 }

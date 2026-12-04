@@ -468,6 +468,36 @@ pub struct AppConfig {
     pub dash_show_gemini_quota: bool,
     #[serde(default = "default_true")]
     pub dash_show_nearest_reset: bool,
+    /// Maximum simultaneous upstream requests allowed per Google account (0 = unlimited).
+    #[serde(default = "default_max_concurrent_per_account")]
+    pub max_concurrent_per_account: u32,
+    /// Minimum randomized interval (ms, ±20% jitter) between requests on the same account.
+    #[serde(default = "default_request_pacing_ms")]
+    pub request_pacing_ms: u64,
+    /// TLS/HTTP2 fingerprint emulation profile ("AUTO", "Chrome134", "Chrome135", "Chrome136").
+    #[serde(default = "default_spoof_tls_profile")]
+    pub spoof_tls_profile: String,
+    /// Neutralizes third-party CLI agent names and billing headers in prompts/systemInstruction.
+    #[serde(default = "default_true")]
+    pub spoof_sanitize_client_markers: bool,
+    /// Automatically folds systemInstruction into contents once on WAF-429 without Retry-After.
+    #[serde(default = "default_true")]
+    pub waf_429_fold_retry: bool,
+    /// Explicitly unlocked by the user after reading the anti-fraud warning and 5s wait.
+    #[serde(default)]
+    pub spoofing_unlocked: bool,
+    /// Sends `anthropic-beta: claude-code-20250219` header on Claude upstream requests.
+    #[serde(default = "default_true")]
+    pub spoof_anthropic_beta: bool,
+    /// Default maxOutputTokens injected for Claude requests when unspecified (64000 official).
+    #[serde(default = "default_spoof_claude_max_tokens")]
+    pub spoof_claude_max_tokens: u32,
+    /// Derives FNV-1a negative-integer sessionId and deterministic UUIDv5-as-v4 conversationId.
+    #[serde(default = "default_true")]
+    pub spoof_session_id_fnv: bool,
+    /// Injects skip_thought_signature_validator for Gemini / strips thoughtSignature for Claude.
+    #[serde(default = "default_true")]
+    pub spoof_thinking_signature: bool,
     #[serde(default = "default_master_api_key")]
     pub master_api_key: String,
     pub accounts: Vec<UpstreamAccount>,
@@ -554,6 +584,22 @@ fn default_spoof_channel() -> String {
     "stable".to_string()
 }
 
+fn default_max_concurrent_per_account() -> u32 {
+    2
+}
+
+fn default_request_pacing_ms() -> u64 {
+    250
+}
+
+fn default_spoof_tls_profile() -> String {
+    "AUTO".to_string()
+}
+
+fn default_spoof_claude_max_tokens() -> u32 {
+    64000
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -616,6 +662,16 @@ impl Default for AppConfig {
             dash_show_claude_quota: true,
             dash_show_gemini_quota: true,
             dash_show_nearest_reset: true,
+            max_concurrent_per_account: default_max_concurrent_per_account(),
+            request_pacing_ms: default_request_pacing_ms(),
+            spoof_tls_profile: default_spoof_tls_profile(),
+            spoof_sanitize_client_markers: true,
+            waf_429_fold_retry: true,
+            spoofing_unlocked: false,
+            spoof_anthropic_beta: true,
+            spoof_claude_max_tokens: default_spoof_claude_max_tokens(),
+            spoof_session_id_fnv: true,
+            spoof_thinking_signature: true,
             master_api_key: default_master_api_key(),
             accounts: Vec::new(),
             active_account_id: None,
@@ -1050,6 +1106,21 @@ impl AppConfig {
                 if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&content) {
                     let migrated = cfg.migrate_if_needed();
                     cfg.sanitize_models();
+                    crate::proxy::antigravity::set_client_marker_sanitization_enabled(
+                        cfg.spoof_sanitize_client_markers,
+                    );
+                    crate::proxy::antigravity::set_spoof_claude_max_tokens(
+                        cfg.spoof_claude_max_tokens,
+                    );
+                    crate::proxy::antigravity::set_spoof_session_id_fnv_enabled(
+                        cfg.spoof_session_id_fnv,
+                    );
+                    crate::proxy::antigravity::set_spoof_thinking_signature_enabled(
+                        cfg.spoof_thinking_signature,
+                    );
+                    crate::proxy::server::headers::set_spoof_anthropic_beta_enabled(
+                        cfg.spoof_anthropic_beta,
+                    );
 
                     // Auto-recover accounts and ensure timestamp & tier consistency
                     let now_ts = std::time::SystemTime::now()
@@ -1417,6 +1488,13 @@ impl AppConfig {
         let json = serde_json::to_string_pretty(self)?;
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = temporary
+                .as_file()
+                .set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
         temporary.write_all(json.as_bytes())?;
         temporary.as_file().sync_all()?;
         temporary.persist(&path).map_err(|error| error.error)?;

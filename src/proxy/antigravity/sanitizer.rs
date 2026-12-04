@@ -1,7 +1,14 @@
 use serde_json::Value;
 
 use regex::Regex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
+
+static CLIENT_MARKER_SANITIZATION: AtomicBool = AtomicBool::new(true);
+
+pub fn set_client_marker_sanitization_enabled(enabled: bool) {
+    CLIENT_MARKER_SANITIZATION.store(enabled, Ordering::Relaxed);
+}
 
 static RE_BILLING_MARKER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -45,6 +52,9 @@ pub fn sanitize_prompt_text(text: &str) -> String {
 /// Claude Code, OpenClaw) outside markdown fenced code blocks so Google Cloud Code ToS
 /// detectors do not flag the account for third-party CLI harness usage.
 pub fn sanitize_system_instruction_text(text: &str) -> String {
+    if !CLIENT_MARKER_SANITIZATION.load(Ordering::Relaxed) {
+        return text.to_string();
+    }
     let base = sanitize_prompt_text(text);
     let mut out_lines: Vec<String> = Vec::new();
     let mut in_code_fence = false;

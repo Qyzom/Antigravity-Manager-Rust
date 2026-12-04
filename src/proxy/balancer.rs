@@ -115,6 +115,13 @@ pub struct DetailedHealthStatus {
     pub is_cooling: bool,
 }
 
+#[derive(Debug)]
+pub struct AccountSlotGuard {
+    _permit: Option<tokio::sync::OwnedSemaphorePermit>,
+}
+
+type AccountSemaphoreMap = HashMap<String, (u32, Arc<tokio::sync::Semaphore>)>;
+
 pub struct LoadBalancer {
     /// Active session pin mappings: session_id -> (account_id, last_access_time)
     session_bindings: Arc<RwLock<HashMap<String, (String, Instant)>>>,
@@ -124,6 +131,10 @@ pub struct LoadBalancer {
     account_health: Arc<RwLock<HashMap<String, AccountHealthRecord>>>,
     /// Single-probe guard for Probing accounts to prevent thundering herd on cooldown expiry
     probing_in_flight: Arc<RwLock<HashMap<String, Instant>>>,
+    /// Per-account concurrency semaphores: account_id -> (configured_limit, semaphore)
+    account_semaphores: Arc<RwLock<AccountSemaphoreMap>>,
+    /// Per-account last scheduled dispatch instant for anti-burst request pacing
+    last_dispatch_time: Arc<RwLock<HashMap<String, Instant>>>,
     /// Round-robin counter
     rr_counter: AtomicU64,
     /// Metrics
@@ -145,11 +156,62 @@ impl LoadBalancer {
             account_cooldowns: Arc::new(RwLock::new(HashMap::new())),
             account_health: Arc::new(RwLock::new(HashMap::new())),
             probing_in_flight: Arc::new(RwLock::new(HashMap::new())),
+            account_semaphores: Arc::new(RwLock::new(HashMap::new())),
+            last_dispatch_time: Arc::new(RwLock::new(HashMap::new())),
             rr_counter: AtomicU64::new(0),
             total_routed: AtomicU64::new(0),
             cache_hits: AtomicU64::new(0),
             failover_rotations: AtomicU64::new(0),
         }
+    }
+
+    /// Acquires a per-account concurrency slot and applies anti-burst pacing (±20% jitter).
+    /// Prevents multi-agent bursts from hitting Google simultaneously on the same account.
+    pub async fn acquire_account_slot(
+        &self,
+        account_id: &str,
+        max_concurrent: u32,
+        pacing_ms: u64,
+    ) -> AccountSlotGuard {
+        let permit = if max_concurrent > 0 {
+            let sem = {
+                let mut map = self.account_semaphores.write();
+                match map.get(account_id) {
+                    Some((limit, existing)) if *limit == max_concurrent => existing.clone(),
+                    _ => {
+                        let s = Arc::new(tokio::sync::Semaphore::new(max_concurrent as usize));
+                        map.insert(account_id.to_string(), (max_concurrent, s.clone()));
+                        s
+                    }
+                }
+            };
+            sem.acquire_owned().await.ok()
+        } else {
+            None
+        };
+
+        if pacing_ms > 0 {
+            let wait_until = {
+                let now = Instant::now();
+                let jitter = 0.8 + fastrand::f64() * 0.4; // ±20% jitter
+                let interval = std::time::Duration::from_millis(
+                    ((pacing_ms as f64) * jitter).round().max(1.0) as u64,
+                );
+                let mut times = self.last_dispatch_time.write();
+                let next_slot = match times.get(account_id) {
+                    Some(&prev) if prev + interval > now => prev + interval,
+                    _ => now,
+                };
+                times.insert(account_id.to_string(), next_slot);
+                next_slot
+            };
+            let now = Instant::now();
+            if wait_until > now {
+                tokio::time::sleep(wait_until - now).await;
+            }
+        }
+
+        AccountSlotGuard { _permit: permit }
     }
 
     /// Extract or compute a deterministic session fingerprint across multi-turn interactions
