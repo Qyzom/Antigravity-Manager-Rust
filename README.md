@@ -120,6 +120,25 @@ amr --start-minimized
 
 ---
 
+## Comparison with Alternatives
+
+> [!NOTE]
+> **Test Environment & Benchmark Baseline:**  
+> Measured on **CachyOS (`Linux 7.3.6-1-cachyos x86_64`)**, **Intel Core i5-11600KF @ 3.90GHz**, comparing **AMR `v1.2.3`** against **`lbjlaq/Antigravity-Manager` (`Antigravity Tools v5.0.5`)**.
+
+| Metric / Capability | AMR (`v1.2.3`) | `lbjlaq/Antigravity-Manager` (`v5.0.5`) |
+| :--- | :--- | :--- |
+| **UI & Runtime Stack** | Pure Rust + Slint 1.9 (`femtovg`), zero WebView/SQLite | Tauri v2 + React + WebView + SQLite |
+| **Linux `x86_64` AppImage Size** | **20.1 MB** (`AMR-1.2.3-x86_64.AppImage`) | **118.5 MB** (`Antigravity.Tools_5.0.5_amd64.AppImage`) |
+| **Measured Startup RSS Memory** | **~18.6 MB** (`19,096 KB` via `ps`) | WebView-backed (typically 150–400+ MB) |
+| **IDE Invasion / Privacy** | **100% Autonomous** — never reads or patches IDE `state.vscdb` / Keychain | Integrates with local IDE account switching |
+| **TLS & Protocol Spoofing** | `wreq 6` BoringSSL (`Chrome 134–136`) + `preserve_order` JSON + FNV-1a `sessionId` + locked UI gate | `User-Agent` spoofing + sticky sessions + circuit breaker |
+| **Burst & Ban Protection** | `Failover` default + per-account concurrency semaphore + jittered pacing + unified 401/403/ToS auto-disable | Sticky `CacheFirst` + Pedal Mode priority scheduling |
+| **Security Hygiene** | `0o600` `config.json` permissions, SSRF IP-pinning in MCP, mandatory `master_api_key` on non-loopback bind | Dual `API_KEY` / `WEB_PASSWORD` separation |
+| **Extra Endpoints & Server** | OpenAI / Claude / Gemini / STT / Search / MCP *(Image Gen & Server/Docker on Roadmap)* | Includes `/v1/responses`, `/v1/images/*`, `:countTokens`, Web UI & Docker |
+
+---
+
 ## TODO / Roadmap
 
 - [ ] **Full Server Mode & Docker Support:** Rework the server architecture for standalone deployments with a dedicated Web UI admin console and official multi-arch (`x86_64` / `ARM64`) Docker images (temporary `--headless` flag was removed until this rewrite lands).
