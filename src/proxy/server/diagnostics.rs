@@ -174,7 +174,6 @@ pub async fn run_account_health_check(
             &spoof_arch,
             &test_model,
         );
-        apply_fingerprint(&mut req_headers, &account.fingerprint);
         super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
 
         let endpoint = crate::proxy::antigravity::GENERATE_ENDPOINTS[0];
@@ -458,12 +457,7 @@ pub async fn test_proxy_connection(proxy_url: &str) -> Result<u64, String> {
     if clean.is_empty() {
         return Err("Proxy URL is empty".to_string());
     }
-    let proxy = wreq::Proxy::all(clean).map_err(|e| format!("Invalid proxy URL: {}", e))?;
-    let client = wreq::Client::builder()
-        .emulation(wreq_util::Emulation::Chrome136)
-        .proxy(proxy)
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
+    let client = super::build_gfe_wreq_client(usize::MAX, Some(clean))
         .map_err(|e| format!("Failed to build proxy client: {}", e))?;
 
     let t0 = std::time::Instant::now();

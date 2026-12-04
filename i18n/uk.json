@@ -243,8 +243,8 @@
     "lbl_tray_exit": "Вихід",
     "lbl_tray_tooltip": "AMR — AI Проксі",
     "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
-    "lbl_stealth_sec_protocol": "1. Емуляція Go SDK та протоколу",
-    "lbl_stealth_sec_identity": "2. Ідентичність клієнта та ОС",
+    "lbl_stealth_sec_protocol": "Емуляція Go SDK та протоколу",
+    "lbl_stealth_sec_identity": "Ідентичність клієнта та ОС",
     "lbl_stealth_sec_backoff": "3. Адаптивний Backoff та авто-відновлення",
     "lbl_tag_default": "(Типово)",
     "lbl_modal_effort_prefix": "рівень: ",
@@ -263,8 +263,8 @@
     "lbl_auto_rotate_fp_desc": "Генерує нові Device ID та Machine ID при ліміті 429",
     "lbl_normalize_headers": "Нормалізація заголовків Go",
     "lbl_normalize_headers_desc": "Вирівнює регістр і порядок заголовків під стандартний Go HTTP",
-    "lbl_version_amr_release": "Реліз AMR (2.23.1)",
-    "lbl_version_antigravity_latest": "Новий Antigravity (2.29.1)",
+    "lbl_version_amr_release": "Реліз AMR (за замовчуванням)",
+    "lbl_version_antigravity_latest": "Актуальна Antigravity (2.33.0)",
     "lbl_modal_health_title": "СТАН ЗДОРОВ'Я ТА КАРАНТИНУ",
     "lbl_modal_quarantine_remaining": "Залишилось у карантині",
     "lbl_modal_quarantine_reason": "Причина збою",
@@ -383,5 +383,6 @@
     "lbl_spoof_thinking_sig_desc": "Підставляє skip_thought_signature_validator у Gemini та вирізає в Claude",
     "lbl_high_risk_tag": "[НЕБЕЗПЕЧНО]",
     "lbl_auto_start_proxy": "Автозапуск проксі при старті",
-    "lbl_auto_start_proxy_desc": "Автоматично запускати локальний проксі-сервер при відкритті AMR"
+    "lbl_auto_start_proxy_desc": "Автоматично запускати локальний проксі-сервер при відкритті AMR",
+    "btn_reset_spoofing_defaults": "Скинути до стандартних"
 }

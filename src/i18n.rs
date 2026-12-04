@@ -443,6 +443,7 @@ pub struct TranslationBundle {
     pub lbl_waf_fold_retry: String,
     pub lbl_waf_fold_retry_desc: String,
     pub btn_unlock_spoofing: String,
+    pub btn_reset_spoofing_defaults: String,
     pub lbl_unlock_modal_title: String,
     pub lbl_unlock_modal_desc: String,
     pub btn_unlock_wait: String,

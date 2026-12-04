@@ -1058,7 +1058,7 @@ async fn gemini_content(
         let mut hit_auth = false;
 
         for &endpoint_url in endpoints {
-            let headers_to_use = if use_stream_endpoint {
+            let mut headers_to_use = if use_stream_endpoint {
                 build_upstream_headers(
                     &req_token,
                     platform_str,
@@ -1075,6 +1075,8 @@ async fn gemini_content(
                     &target_model,
                 )
             };
+            apply_user_project_header(&mut headers_to_use, account.project_id.as_deref());
+            crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
 
             match post_upstream_with_waf_retry(
                 &client,
@@ -1275,19 +1277,7 @@ async fn gemini_content(
                 let body_text = res.text().await.unwrap_or_default();
                 let lat = start_time.elapsed().as_millis() as u64;
 
-                state.stats.record_request(
-                    "POST",
-                    "/v1beta/models:generateContent",
-                    &requested_model,
-                    200,
-                    50,
-                    lat,
-                );
-
-                if let Ok(val) = serde_json::from_str::<Value>(&body_text) {
-                    let actual = val.get("response").unwrap_or(&val);
-                    return Json(actual.clone()).into_response();
-                } else {
+                let parsed_json = serde_json::from_str::<Value>(&body_text).ok().or_else(|| {
                     let mut last_response: Option<Value> = None;
                     for line in body_text.lines() {
                         let trimmed = line.trim();
@@ -1304,9 +1294,43 @@ async fn gemini_content(
                             }
                         }
                     }
-                    if let Some(resp) = last_response {
-                        return Json(resp).into_response();
-                    }
+                    last_response
+                });
+
+                let (in_tok, out_tok, think_tok) = parsed_json
+                    .as_ref()
+                    .and_then(|v| v.get("response").unwrap_or(v).get("usageMetadata"))
+                    .map(|u| {
+                        (
+                            u.get("promptTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                            u.get("candidatesTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                            u.get("thoughtsTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                        )
+                    })
+                    .unwrap_or((0, 0, 0));
+
+                state.stats.record_detailed_request_full(
+                    "POST",
+                    "/v1beta/models:generateContent",
+                    &requested_model,
+                    200,
+                    in_tok,
+                    out_tok,
+                    think_tok,
+                    0,
+                    lat,
+                    &account.name,
+                    "",
+                    "",
+                    "",
+                    "",
+                    None,
+                );
+
+                if let Some(val) = parsed_json {
+                    let actual = val.get("response").unwrap_or(&val);
+                    return Json(actual.clone()).into_response();
+                } else {
                     return (StatusCode::OK, body_text).into_response();
                 }
             }

@@ -243,8 +243,8 @@
     "lbl_tray_exit": "Sair",
     "lbl_tray_tooltip": "AMR — Proxy IA",
     "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
-    "lbl_stealth_sec_protocol": "1. Emulação Go SDK & Protocolo",
-    "lbl_stealth_sec_identity": "2. Identidade do cliente & SO",
+    "lbl_stealth_sec_protocol": "Emulação Go SDK & Protocolo",
+    "lbl_stealth_sec_identity": "Identidade do cliente & SO",
     "lbl_stealth_sec_backoff": "3. Backoff adaptativo & Auto-Heal",
     "lbl_tag_default": "(Padrão)",
     "lbl_modal_effort_prefix": "nível: ",
@@ -263,8 +263,8 @@
     "lbl_auto_rotate_fp_desc": "Gera novos IDs de dispositivo e máquina ao atingir 429",
     "lbl_normalize_headers": "Normalização de cabeçalhos Go",
     "lbl_normalize_headers_desc": "Força a ordem e formato exatos do cliente HTTP Go padrão",
-    "lbl_version_amr_release": "Release AMR (2.23.1)",
-    "lbl_version_antigravity_latest": "Último Antigravity (2.29.1)",
+    "lbl_version_amr_release": "Versão AMR (Padrão)",
+    "lbl_version_antigravity_latest": "Antigravity Mais Recente (2.33.0)",
     "lbl_modal_health_title": "ESTADO DE SAÚDE E QUARENTENA",
     "lbl_modal_quarantine_remaining": "Tempo restante",
     "lbl_modal_quarantine_reason": "Motivo da falha",
@@ -383,5 +383,6 @@
     "lbl_spoof_thinking_sig_desc": "Injeta skip_thought_signature_validator no Gemini e remove no Claude",
     "lbl_high_risk_tag": "[ALTO RISCO]",
     "lbl_auto_start_proxy": "Iniciar proxy ao abrir",
-    "lbl_auto_start_proxy_desc": "Inicia o servidor proxy local automaticamente ao abrir o AMR"
+    "lbl_auto_start_proxy_desc": "Inicia o servidor proxy local automaticamente ao abrir o AMR",
+    "btn_reset_spoofing_defaults": "Restaurar padrões"
 }

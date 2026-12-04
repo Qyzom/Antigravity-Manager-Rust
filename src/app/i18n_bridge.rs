@@ -362,6 +362,7 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_waf_fold_retry: t.lbl_waf_fold_retry.into(),
         lbl_waf_fold_retry_desc: t.lbl_waf_fold_retry_desc.into(),
         btn_unlock_spoofing: t.btn_unlock_spoofing.into(),
+        btn_reset_spoofing_defaults: t.btn_reset_spoofing_defaults.into(),
         lbl_unlock_modal_title: t.lbl_unlock_modal_title.into(),
         lbl_unlock_modal_desc: t.lbl_unlock_modal_desc.into(),
         btn_unlock_wait: t.btn_unlock_wait.into(),

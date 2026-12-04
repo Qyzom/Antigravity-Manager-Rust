@@ -243,8 +243,8 @@
     "lbl_tray_exit": "Выход",
     "lbl_tray_tooltip": "AMR — AI Прокси",
     "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
-    "lbl_stealth_sec_protocol": "1. Эмуляция протокола и Go SDK",
-    "lbl_stealth_sec_identity": "2. Идентификатор клиента и ОС",
+    "lbl_stealth_sec_protocol": "Эмуляция протокола и Go SDK",
+    "lbl_stealth_sec_identity": "Идентификатор клиента и ОС",
     "lbl_stealth_sec_backoff": "3. Адаптивная лестница отката и авто-лечение (Anti-429)",
     "lbl_tag_default": "(По умолч.)",
     "lbl_modal_effort_prefix": "усилие: ",
@@ -263,8 +263,8 @@
     "lbl_auto_rotate_fp_desc": "Генерирует свежий Device ID и Machine ID при попадании аккаунта в 429",
     "lbl_normalize_headers": "Нормализация заголовков под Go net/http",
     "lbl_normalize_headers_desc": "Форматирует регистр и порядок заголовков строго под стандартную библиотеку Go net/http",
-    "lbl_version_amr_release": "Релиз AMR (2.23.1)",
-    "lbl_version_antigravity_latest": "Актуальная Antigravity (2.29.1)",
+    "lbl_version_amr_release": "Релиз AMR (по умолчанию)",
+    "lbl_version_antigravity_latest": "Актуальная Antigravity (2.33.0)",
     "lbl_modal_health_title": "СТАТУС ЗДОРОВЬЯ И КАРАНТИН",
     "lbl_modal_quarantine_remaining": "Осталось отлёжки",
     "lbl_modal_quarantine_reason": "Причина сбоя",
@@ -383,5 +383,6 @@
     "lbl_spoof_thinking_sig_desc": "Подставляет skip_thought_signature_validator в вызовы Gemini и вырезает его для Claude",
     "lbl_high_risk_tag": "[ОПАСНО]",
     "lbl_auto_start_proxy": "Автозапуск прокси при старте",
-    "lbl_auto_start_proxy_desc": "Автоматически запускать локальный прокси-сервер при открытии AMR"
+    "lbl_auto_start_proxy_desc": "Автоматически запускать локальный прокси-сервер при открытии AMR",
+    "btn_reset_spoofing_defaults": "Вернуть к стандартным"
 }

@@ -354,7 +354,7 @@ async fn execute_chat_request(
         };
 
         for endpoint_url in endpoints {
-            let req_headers = if use_non_stream_generate {
+            let mut req_headers = if use_non_stream_generate {
                 build_upstream_headers_json(
 &req_token,
 platform_str,
@@ -371,6 +371,7 @@ platform_str,
 &target_model,
 )
             };
+            super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
 
             if let Ok(r) = post_upstream_with_waf_retry(
                 &client,
