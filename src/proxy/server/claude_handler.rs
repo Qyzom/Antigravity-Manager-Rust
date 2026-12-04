@@ -283,32 +283,26 @@ async fn execute_claude_request(
         crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
 
         let (
-            _spoof_go,
             lock_prod,
             cooldown_429,
             cooldown_secs,
             cooldown_jitter,
             apply_jitter,
             spoof_arch,
-            _spoof_channel,
             auto_rotate_fp,
-            _inject_app_meta,
             max_concurrent,
             pacing_ms,
             waf_fold_retry,
         ) = {
             let cfg = state.config.read();
             (
-                cfg.spoof_go_sdk,
                 cfg.lock_production_endpoints,
                 cfg.cooldown_on_429,
                 cfg.cooldown_duration_secs,
                 cfg.cooldown_jitter_percent,
                 cfg.request_jitter,
                 cfg.spoof_arch.clone(),
-                cfg.spoof_channel.clone(),
                 cfg.auto_rotate_fp_on_limit,
-                cfg.inject_ide_metadata,
                 cfg.max_concurrent_per_account,
                 cfg.request_pacing_ms,
                 cfg.waf_429_fold_retry,

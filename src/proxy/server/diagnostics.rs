@@ -605,9 +605,6 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
     let platform = cfg.resolved_platform();
     let ide_ver = cfg.spoof_ide_version.clone();
     let spoof_arch = cfg.spoof_arch.clone();
-    let _spoof_channel = cfg.spoof_channel.clone();
-    let _spoof_go = cfg.spoof_go_sdk;
-    let _inject_meta = cfg.inject_ide_metadata;
 
     let is_chat = !target_model.contains("whisper") && !target_model.contains("transcrib") && target_model != "web-search";
     let mut headers = if is_chat {
