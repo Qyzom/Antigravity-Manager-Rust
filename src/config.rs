@@ -405,10 +405,6 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub standardized_error_handling: bool,
     #[serde(default = "default_true")]
-    pub spoof_go_sdk: bool,
-    #[serde(default = "default_true")]
-    pub inject_ide_metadata: bool,
-    #[serde(default = "default_true")]
     pub lock_production_endpoints: bool,
     #[serde(default = "default_true")]
     pub cooldown_on_429: bool,
@@ -422,14 +418,8 @@ pub struct AppConfig {
     pub spoof_ide_version: String,
     #[serde(default = "default_spoof_arch")]
     pub spoof_arch: String,
-    #[serde(default = "default_spoof_channel")]
-    pub spoof_channel: String,
-    #[serde(default = "default_true")]
-    pub strip_telemetry_traces: bool,
     #[serde(default = "default_true")]
     pub auto_rotate_fp_on_limit: bool,
-    #[serde(default = "default_true")]
-    pub normalize_headers: bool,
     #[serde(default = "default_true")]
     pub request_jitter: bool,
     #[serde(default = "default_active_refresh_mins")]
@@ -584,10 +574,6 @@ fn default_spoof_arch() -> String {
     "AUTO".to_string()
 }
 
-fn default_spoof_channel() -> String {
-    "stable".to_string()
-}
-
 fn default_max_concurrent_per_account() -> u32 {
     2
 }
@@ -635,8 +621,6 @@ impl Default for AppConfig {
             mcp_enabled: true,
             mcp_search_max_results: 5,
             standardized_error_handling: true,
-            spoof_go_sdk: true,
-            inject_ide_metadata: true,
             lock_production_endpoints: true,
             cooldown_on_429: true,
             cooldown_duration_secs: 300,
@@ -644,10 +628,7 @@ impl Default for AppConfig {
             spoof_platform: "AUTO".to_string(),
             spoof_ide_version: VERSION_ANTIGRAVITY_LATEST.to_string(),
             spoof_arch: "AUTO".to_string(),
-            spoof_channel: "stable".to_string(),
-            strip_telemetry_traces: true,
             auto_rotate_fp_on_limit: true,
-            normalize_headers: true,
             request_jitter: true,
             active_account_refresh_mins: 2,
             pool_account_refresh_mins: 15,

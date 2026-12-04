@@ -521,16 +521,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_setting_check_updates(cfg.check_updates_startup);
         main_window.set_setting_clear_logs_exit(cfg.clear_logs_on_exit);
         main_window.set_quota_protection_threshold(cfg.quota_protection_threshold as i32);
-        main_window.set_stealth_spoof_go(cfg.spoof_go_sdk);
-        main_window.set_stealth_inject_ide(cfg.inject_ide_metadata);
         main_window.set_stealth_lock_prod(cfg.lock_production_endpoints);
         main_window.set_stealth_cooldown_429(cfg.cooldown_on_429);
         main_window.set_stealth_cooldown_duration(cfg.cooldown_duration_secs as i32);
         main_window.set_stealth_spoof_platform(cfg.spoof_platform.clone().into());
         main_window.set_stealth_spoof_ide_version(cfg.spoof_ide_version.clone().into());
-        main_window.set_stealth_strip_telemetry(cfg.strip_telemetry_traces);
         main_window.set_stealth_auto_rotate_fp(cfg.auto_rotate_fp_on_limit);
-        main_window.set_stealth_normalize_headers(cfg.normalize_headers);
         main_window.set_stealth_cooldown_jitter_pct(cfg.cooldown_jitter_percent as i32);
         main_window.set_stealth_max_concurrent_per_account(cfg.max_concurrent_per_account as i32);
         main_window.set_stealth_request_pacing_ms(cfg.request_pacing_ms as i32);
@@ -2418,34 +2414,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let c_sgo = Arc::clone(&config_arc);
-    let h_sgo = window_handle.clone();
-    main_window.on_toggle_stealth_spoof_go(move || {
-        let new_val = {
-            let mut cfg = c_sgo.write();
-            cfg.spoof_go_sdk = !cfg.spoof_go_sdk;
-            let _ = cfg.save();
-            cfg.spoof_go_sdk
-        };
-        if let Some(h) = h_sgo.upgrade() {
-            h.set_stealth_spoof_go(new_val);
-        }
-    });
-
-    let c_side = Arc::clone(&config_arc);
-    let h_side = window_handle.clone();
-    main_window.on_toggle_stealth_inject_ide(move || {
-        let new_val = {
-            let mut cfg = c_side.write();
-            cfg.inject_ide_metadata = !cfg.inject_ide_metadata;
-            let _ = cfg.save();
-            cfg.inject_ide_metadata
-        };
-        if let Some(h) = h_side.upgrade() {
-            h.set_stealth_inject_ide(new_val);
-        }
-    });
-
     let c_slock = Arc::clone(&config_arc);
     let h_slock = window_handle.clone();
     main_window.on_toggle_stealth_lock_prod(move || {
@@ -2515,20 +2483,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let c_stt = Arc::clone(&config_arc);
-    let h_stt = window_handle.clone();
-    main_window.on_toggle_stealth_strip_telemetry(move || {
-        let new_val = {
-            let mut cfg = c_stt.write();
-            cfg.strip_telemetry_traces = !cfg.strip_telemetry_traces;
-            let _ = cfg.save();
-            cfg.strip_telemetry_traces
-        };
-        if let Some(h) = h_stt.upgrade() {
-            h.set_stealth_strip_telemetry(new_val);
-        }
-    });
-
     let c_sarfp = Arc::clone(&config_arc);
     let h_sarfp = window_handle.clone();
     main_window.on_toggle_stealth_auto_rotate_fp(move || {
@@ -2540,20 +2494,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         if let Some(h) = h_sarfp.upgrade() {
             h.set_stealth_auto_rotate_fp(new_val);
-        }
-    });
-
-    let c_snh = Arc::clone(&config_arc);
-    let h_snh = window_handle.clone();
-    main_window.on_toggle_stealth_normalize_headers(move || {
-        let new_val = {
-            let mut cfg = c_snh.write();
-            cfg.normalize_headers = !cfg.normalize_headers;
-            let _ = cfg.save();
-            cfg.normalize_headers
-        };
-        if let Some(h) = h_snh.upgrade() {
-            h.set_stealth_normalize_headers(new_val);
         }
     });
 
