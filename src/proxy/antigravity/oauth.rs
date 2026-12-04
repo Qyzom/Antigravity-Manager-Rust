@@ -72,23 +72,32 @@ fn url_encode(input: &str) -> String {
     encoded
 }
 
-static OAUTH_STATES: OnceLock<parking_lot::Mutex<std::collections::VecDeque<String>>> = OnceLock::new();
+static OAUTH_STATES: OnceLock<
+    parking_lot::Mutex<std::collections::VecDeque<(String, std::time::Instant)>>,
+> = OnceLock::new();
+const OAUTH_STATE_TTL_SECS: u64 = 600;
 
 pub fn generate_oauth_state() -> String {
     let state = uuid::Uuid::new_v4().simple().to_string();
-    let q = OAUTH_STATES.get_or_init(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
+    let now = std::time::Instant::now();
+    let q = OAUTH_STATES
+        .get_or_init(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
     let mut guard = q.lock();
+    guard.retain(|(_, created)| now.duration_since(*created).as_secs() < OAUTH_STATE_TTL_SECS);
     while guard.len() >= 32 {
         guard.pop_front();
     }
-    guard.push_back(state.clone());
+    guard.push_back((state.clone(), now));
     state
 }
 
 pub fn consume_oauth_state(state: &str) -> bool {
-    let q = OAUTH_STATES.get_or_init(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
+    let now = std::time::Instant::now();
+    let q = OAUTH_STATES
+        .get_or_init(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
     let mut guard = q.lock();
-    if let Some(pos) = guard.iter().position(|s| s == state) {
+    guard.retain(|(_, created)| now.duration_since(*created).as_secs() < OAUTH_STATE_TTL_SECS);
+    if let Some(pos) = guard.iter().position(|(s, _)| s == state) {
         guard.remove(pos);
         true
     } else {

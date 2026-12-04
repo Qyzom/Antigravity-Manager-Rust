@@ -703,7 +703,7 @@ impl LoadBalancer {
                         .iter()
                         .any(|m| !m.disabled && m.remaining_fraction > 0.0)
                 } else {
-                    family_has_quota(a)
+                    false
                 }
             })
             .cloned()

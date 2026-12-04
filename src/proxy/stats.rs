@@ -232,6 +232,17 @@ impl ProxyStats {
     }
 
     pub fn save_persistent_stats(&self) {
+        static LAST_SAVE_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let prev = LAST_SAVE_MS.load(Ordering::Relaxed);
+        if now_ms.saturating_sub(prev) < 5000 {
+            return;
+        }
+        LAST_SAVE_MS.store(now_ms, Ordering::Relaxed);
+        self.force_save_persistent_stats();
+    }
+
+    pub fn force_save_persistent_stats(&self) {
         let s = PersistentStats {
             total_requests: self.total_requests.load(Ordering::Relaxed),
             successful_requests: self.successful_requests.load(Ordering::Relaxed),
@@ -248,12 +259,19 @@ impl ProxyStats {
             history: self.history.read().iter().cloned().collect(),
         };
         let path = Self::stats_file_path();
-        if let Ok(json) = serde_json::to_string_pretty(&s) {
+        if let Ok(json) = serde_json::to_string(&s) {
             run_blocking_io(move || {
                 let _guard = log_file_mutex().lock();
                 if let Some(parent) = path.parent() {
                     let _ = std::fs::create_dir_all(parent);
                     if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = tmp
+                                .as_file()
+                                .set_permissions(std::fs::Permissions::from_mode(0o600));
+                        }
                         if tmp.write_all(json.as_bytes()).is_ok()
                             && tmp.flush().is_ok()
                             && tmp.persist(&path).is_ok()
@@ -281,20 +299,18 @@ impl ProxyStats {
         self.total_latency_ms.store(0, Ordering::Relaxed);
         self.max_latency_ms.store(0, Ordering::Relaxed);
         self.history.write().clear();
-        self.save_persistent_stats();
+        self.force_save_persistent_stats();
     }
 
     pub fn record_thinking_tokens(&self, thinking_tokens: u64) {
         if thinking_tokens > 0 {
             self.thinking_tokens
                 .fetch_add(thinking_tokens, Ordering::Relaxed);
-            if let Some(latest) = self.recent_logs.write().front_mut() {
-                latest.thinking_tokens = latest.thinking_tokens.saturating_add(thinking_tokens);
-            }
             if let Some(latest) = self.history.write().front_mut() {
-                latest.t = latest.t.saturating_add(thinking_tokens);
+                if latest.t == 0 {
+                    latest.t = thinking_tokens;
+                }
             }
-            self.save_persistent_stats();
         }
     }
 
@@ -445,10 +461,7 @@ impl ProxyStats {
 
         self.total_latency_ms
             .fetch_add(latency_ms, Ordering::Relaxed);
-        let current_max = self.max_latency_ms.load(Ordering::Relaxed);
-        if latency_ms > current_max {
-            self.max_latency_ms.store(latency_ms, Ordering::Relaxed);
-        }
+        self.max_latency_ms.fetch_max(latency_ms, Ordering::Relaxed);
 
         let now_ts = chrono::Utc::now().timestamp_millis();
         {
@@ -511,6 +524,11 @@ impl ProxyStats {
                         }
                     }
                     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+                        }
                         let _ = writeln!(file, "{}", line);
                     }
                 });

@@ -315,11 +315,13 @@ target_model_for_headers,
                         retry_hint,
                     );
                     if auto_rotate_fp {
-                        let mut cfg = state.config.write();
-                        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
-                            acc.device_profile = Some(crate::config::DeviceProfile::generate());
-                            let _ = cfg.save();
+                        {
+                            let mut cfg = state.config.write();
+                            if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
+                                acc.device_profile = Some(crate::config::DeviceProfile::generate());
+                            }
                         }
+                        crate::config::AppConfig::save_in_background(&state.config);
                     }
                 }
 
@@ -402,7 +404,23 @@ pub async fn handle_audio_transcriptions(
     let mut language: Option<String> = None;
     let mut response_format = "json".to_string();
 
-    while let Ok(Some(field)) = multipart.next_field().await {
+    loop {
+        let field = match multipart.next_field().await {
+            Ok(Some(f)) => f,
+            Ok(None) => break,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({
+                        "error": {
+                            "message": format!("Invalid multipart upload: {}", e),
+                            "type": "invalid_request_error"
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+        };
         let name = field.name().unwrap_or("").to_string();
         match name.as_str() {
             "file" => {

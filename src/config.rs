@@ -458,7 +458,7 @@ pub struct AppConfig {
     /// because the official Antigravity client has no "off" level. Optional spoofing aid.
     #[serde(default)]
     pub thinking_off_to_low: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub show_experimental_models: bool,
     #[serde(default = "default_true")]
     pub dash_show_metrics: bool,
@@ -487,7 +487,7 @@ pub struct AppConfig {
     #[serde(default)]
     pub spoofing_unlocked: bool,
     /// Sends `anthropic-beta: claude-code-20250219` header on Claude upstream requests.
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub spoof_anthropic_beta: bool,
     /// Default maxOutputTokens injected for Claude requests when unspecified (64000 official).
     #[serde(default = "default_spoof_claude_max_tokens")]
@@ -511,6 +511,9 @@ pub struct AppConfig {
     pub enabled_connectors: Vec<String>,
     #[serde(default = "default_reasoning_mode_val")]
     pub default_reasoning_mode: String,
+    /// Optional wildcard allowlist for model IDs (empty = allow all).
+    #[serde(default)]
+    pub model_allowlist: Vec<String>,
 }
 
 fn default_reasoning_mode_val() -> String {
@@ -626,7 +629,7 @@ impl Default for AppConfig {
             quota_refresh_interval_secs: 300,
             request_timeout_secs: 120,
             heartbeat_interval_secs: 12,
-            default_fingerprint: "Claude Code 2.x".to_string(),
+            default_fingerprint: default_fingerprint(),
             quota_protection_threshold: 10,
             mcp_enabled: true,
             mcp_search_max_results: 5,
@@ -668,7 +671,7 @@ impl Default for AppConfig {
             spoof_sanitize_client_markers: true,
             waf_429_fold_retry: true,
             spoofing_unlocked: false,
-            spoof_anthropic_beta: true,
+            spoof_anthropic_beta: false,
             spoof_claude_max_tokens: default_spoof_claude_max_tokens(),
             spoof_session_id_fnv: true,
             spoof_thinking_signature: true,
@@ -680,11 +683,38 @@ impl Default for AppConfig {
             web_search_models: Vec::new(),
             enabled_connectors: Vec::new(),
             default_reasoning_mode: default_reasoning_mode_val(),
+            model_allowlist: Vec::new(),
         }
     }
 }
 
+static CUSTOM_CONFIG_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 impl AppConfig {
+    pub fn set_custom_config_path(path: PathBuf) {
+        let _ = CUSTOM_CONFIG_PATH.set(path);
+    }
+
+    pub fn portable_config_path() -> PathBuf {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("amr.json")))
+            .unwrap_or_else(|| PathBuf::from("amr.json"))
+    }
+
+    pub fn save_in_background(config: &std::sync::Arc<parking_lot::RwLock<AppConfig>>) {
+        let cfg_arc = std::sync::Arc::clone(config);
+        std::thread::spawn(move || {
+            static SAVE_LOCK: std::sync::OnceLock<parking_lot::Mutex<()>> =
+                std::sync::OnceLock::new();
+            let _guard = SAVE_LOCK
+                .get_or_init(|| parking_lot::Mutex::new(()))
+                .lock();
+            let snapshot = cfg_arc.read().clone();
+            let _ = snapshot.save();
+        });
+    }
+
     pub fn resolved_platform(&self) -> &'static str {
         match self.spoof_platform.to_uppercase().as_str() {
             "LINUX" => "LINUX",
@@ -695,6 +725,13 @@ impl AppConfig {
         }
     }
     pub fn config_path() -> PathBuf {
+        if let Some(custom) = CUSTOM_CONFIG_PATH.get() {
+            return custom.clone();
+        }
+        let exe_portable = Self::portable_config_path();
+        if exe_portable.exists() {
+            return exe_portable;
+        }
         let local_cfg = Path::new("amr.json");
         if local_cfg.exists() {
             return local_cfg.to_path_buf();
@@ -795,9 +832,33 @@ impl AppConfig {
         self.hide_unavailable_models
     }
 
+    fn wildcard_matches(pattern: &str, value: &str) -> bool {
+        let p = pattern.trim().to_ascii_lowercase();
+        let v = value.trim().to_ascii_lowercase();
+        if p == "*" {
+            return true;
+        }
+        if let Some(prefix) = p.strip_suffix('*') {
+            return v.starts_with(prefix);
+        }
+        if let Some(suffix) = p.strip_prefix('*') {
+            return v.ends_with(suffix);
+        }
+        v == p
+    }
+
     pub fn is_model_enabled(&self, id: &str) -> bool {
         let (base, _) = Self::strip_effort_suffix(id);
         let clean_base = base.strip_suffix("-disabled").unwrap_or(base);
+        if !self.model_allowlist.is_empty()
+            && !self.model_allowlist.iter().any(|pat| {
+                Self::wildcard_matches(pat, id)
+                    || Self::wildcard_matches(pat, base)
+                    || Self::wildcard_matches(pat, clean_base)
+            })
+        {
+            return false;
+        }
         if let Some(m) = self.models.iter().find(|m| {
             m.id.eq_ignore_ascii_case(id)
                 || m.id.eq_ignore_ascii_case(base)
@@ -1022,7 +1083,11 @@ impl AppConfig {
                         is_enabled,
                         supports_thinking: a.supports_thinking,
                         availability_status,
-                        quota_percent: if a.any_enabled { a.best_pct } else { 0 },
+                        quota_percent: if a.any_enabled && !a.accounts_ok.is_empty() {
+                            a.best_pct
+                        } else {
+                            0
+                        },
                         notice,
                         available_accounts_count: a.accounts_ok.len(),
                         max_tokens: a.max_tokens,
@@ -1481,7 +1546,7 @@ impl AppConfig {
     pub fn save(&self) -> std::io::Result<()> {
         use std::io::Write;
         let path = if self.portable_mode {
-            PathBuf::from("amr.json")
+            Self::portable_config_path()
         } else {
             Self::config_path()
         };

@@ -31,14 +31,13 @@ pub struct AppState {
     pub proxy_clients: Arc<parking_lot::RwLock<std::collections::HashMap<String, wreq::Client>>>,
 }
 
-pub fn resolve_tls_profile_idx(tls_profile: &str, account_id: &str) -> usize {
+pub fn resolve_tls_profile_idx(tls_profile: &str, _account_id: &str) -> usize {
     match tls_profile.trim().to_ascii_lowercase().as_str() {
         "chrome134" => 0,
         "chrome135" => 1,
         "chrome136" => 2,
-        _ => account_id
-            .bytes()
-            .fold(0usize, |acc, b| acc.wrapping_mul(31).wrapping_add(b as usize)),
+        // Neutral non-browser BoringSSL profile by default to avoid browser JA3/H2 + non-browser UA conflicts
+        _ => usize::MAX,
     }
 }
 
@@ -58,7 +57,7 @@ impl AppState {
         }
         let profile_idx = resolve_tls_profile_idx(&tls_profile, &account.id);
 
-        if let Ok(c) = build_gfe_wreq_client(profile_idx % 3, account.proxy_url.as_deref()) {
+        if let Ok(c) = build_gfe_wreq_client(profile_idx, account.proxy_url.as_deref()) {
             let mut w = self.proxy_clients.write();
             if w.len() >= 64 {
                 w.clear();
@@ -74,13 +73,7 @@ pub fn build_gfe_wreq_client(
     profile_idx: usize,
     proxy_url: Option<&str>,
 ) -> Result<wreq::Client, wreq::Error> {
-    let emulation = match profile_idx % 3 {
-        0 => wreq_util::Emulation::Chrome134,
-        1 => wreq_util::Emulation::Chrome135,
-        _ => wreq_util::Emulation::Chrome136,
-    };
     let mut builder = wreq::Client::builder()
-        .emulation(emulation)
         .tcp_nodelay(true)
         .connect_timeout(std::time::Duration::from_secs(10))
         .tcp_keepalive(Some(std::time::Duration::from_secs(30)))
@@ -89,6 +82,13 @@ pub fn build_gfe_wreq_client(
         .pool_max_idle_per_host(10)
         // Allow long thinking/reasoning streams (1h) while connect_timeout catches dead endpoints in 10s
         .timeout(std::time::Duration::from_secs(3600));
+
+    match profile_idx {
+        0 => builder = builder.emulation(wreq_util::Emulation::Chrome134),
+        1 => builder = builder.emulation(wreq_util::Emulation::Chrome135),
+        2 => builder = builder.emulation(wreq_util::Emulation::Chrome136),
+        _ => {}
+    }
 
     if let Some(p) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
         if let Ok(proxy) = wreq::Proxy::all(p) {
@@ -159,13 +159,67 @@ pub(crate) fn mark_account_auth_error(
             acc.is_active = false;
             acc.error_message = Some(helpful_err);
         }
-        let _ = cfg.save();
     }
+    AppConfig::save_in_background(&state.config);
     state.balancer.clear_session_bindings(&account.id);
     state.balancer.reset_health(&account.id);
     state
         .cfg_version
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Parses either a direct JSON upstream response or a sequence of SSE `data:` chunks into a
+/// single merged Antigravity `Value` so non-streaming mappers preserve all `parts`, `functionCall`s,
+/// `thoughtSignature`s, and final `usageMetadata`.
+pub(crate) fn lazy_pretty_json<T: serde::Serialize>(state: &AppState, val: &T) -> String {
+    if state.stats.logging_enabled.load(std::sync::atomic::Ordering::Relaxed) {
+        serde_json::to_string_pretty(val).unwrap_or_default()
+    } else {
+        String::new()
+    }
+}
+
+pub(crate) fn merge_sse_or_json_response(body_text: &str) -> Value {
+    if let Ok(direct_val) = serde_json::from_str::<Value>(body_text.trim()) {
+        return direct_val;
+    }
+    let mut merged_parts: Vec<Value> = Vec::new();
+    let mut last_actual: Option<Value> = None;
+    for line in body_text.lines() {
+        if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
+            let trimmed = data.trim();
+            if trimmed == "[DONE]" {
+                break;
+            }
+            if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
+                let actual = val.get("response").unwrap_or(&val).clone();
+                if let Some(parts) = actual
+                    .get("candidates")
+                    .and_then(|c| c.as_array())
+                    .and_then(|c| c.first())
+                    .and_then(|c| c.get("content"))
+                    .and_then(|c| c.get("parts"))
+                    .and_then(|p| p.as_array())
+                {
+                    merged_parts.extend(parts.iter().cloned());
+                }
+                last_actual = Some(actual);
+            }
+        }
+    }
+    if let Some(mut actual) = last_actual {
+        if !merged_parts.is_empty() {
+            if let Some(c0) = actual
+                .get_mut("candidates")
+                .and_then(|c| c.as_array_mut())
+                .and_then(|c| c.first_mut())
+            {
+                c0["content"]["parts"] = Value::Array(merged_parts);
+            }
+        }
+        return actual;
+    }
+    serde_json::json!({})
 }
 
 pub(crate) async fn refresh_account_token_and_save(
@@ -321,19 +375,7 @@ async fn require_master_api_key(
         }
     }
 
-    let query_key = if provided_key.is_none() {
-        req.uri().query().and_then(|q| {
-            q.split('&')
-                .filter_map(|pair| pair.split_once('='))
-                .find(|(k, _)| *k == "key")
-                .map(|(_, v)| v.to_string())
-        })
-    } else {
-        None
-    };
-
-    let candidate = provided_key.or(query_key.as_deref());
-    if let Some(k) = candidate {
+    if let Some(k) = provided_key {
         if constant_time_eq(k.as_bytes(), expected_key.as_bytes()) {
             return next.run(req).await;
         }
@@ -489,7 +531,7 @@ async fn oauth_callback(
 
     let ua = configured_hub_user_agent(&state);
     let tls_profile = state.config.read().spoof_tls_profile.clone();
-    let oauth_client = build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth") % 3, None)
+    let oauth_client = build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth"), None)
         .unwrap_or_else(|_| state.http_client.clone());
     let (
         access_token,
@@ -775,17 +817,26 @@ async fn gemini_content(
 ) -> Response {
     let start_time = Instant::now();
 
-    // Parse model_action: e.g. "gemini-3.8-flash:generateContent" or "gemini-3.8-flash:streamGenerateContent"
+    // Parse model_action: e.g. "gemini-3.8-flash:generateContent", ":streamGenerateContent", or ":countTokens"
     let clean_path = model_action.trim_start_matches('/');
-    let (raw_model, is_stream) = if let Some(idx) = clean_path.find(':') {
+    let (raw_model, is_stream, is_count_tokens) = if let Some(idx) = clean_path.find(':') {
         let (m, action) = clean_path.split_at(idx);
         let action_clean = action.trim_start_matches(':');
-        (m.to_string(), action_clean.contains("stream"))
+        (
+            m.to_string(),
+            action_clean.contains("stream"),
+            action_clean.eq_ignore_ascii_case("countTokens"),
+        )
     } else {
-        (clean_path.to_string(), false)
+        (clean_path.to_string(), false, false)
     };
 
     let requested_model = raw_model.trim_start_matches("models/").to_string();
+
+    if is_count_tokens {
+        let est = (payload.to_string().chars().count() as u64).div_ceil(4).max(1);
+        return Json(json!({ "totalTokens": est })).into_response();
+    }
 
     if !state.config.read().is_model_enabled(&requested_model) {
         let (lang, standardized, raw) = {
@@ -1061,14 +1112,16 @@ async fn gemini_content(
                             );
                         }
                         if auto_rotate_fp {
-                            let mut cfg = state.config.write();
-                            if let Some(acc) =
-                                cfg.accounts.iter_mut().find(|a| a.id == account.id)
                             {
-                                acc.device_profile =
-                                    Some(crate::config::DeviceProfile::generate());
-                                let _ = cfg.save();
+                                let mut cfg = state.config.write();
+                                if let Some(acc) =
+                                    cfg.accounts.iter_mut().find(|a| a.id == account.id)
+                                {
+                                    acc.device_profile =
+                                        Some(crate::config::DeviceProfile::generate());
+                                }
                             }
+                            AppConfig::save_in_background(&state.config);
                         }
                         break;
                     } else if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
@@ -1199,7 +1252,7 @@ async fn gemini_content(
                     reasoning_effort: "default".to_string(),
                     request_headers: "Content-Type: application/json; Accept: text/event-stream"
                         .to_string(),
-                    request_body: serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                    request_body: lazy_pretty_json(&state, &payload),
                     start_time,
                 };
 
@@ -1238,7 +1291,7 @@ async fn gemini_content(
                     let mut last_response: Option<Value> = None;
                     for line in body_text.lines() {
                         let trimmed = line.trim();
-                        if let Some(json_str) = trimmed.strip_prefix("data: ") {
+                        if let Some(json_str) = trimmed.strip_prefix("data:").map(str::trim_start) {
                             if json_str == "[DONE]" {
                                 continue;
                             }
