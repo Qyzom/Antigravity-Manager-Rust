@@ -2,7 +2,7 @@
 
 All notable changes to **Antigravity-Manager-Rust (AMR)** will be documented in this file.
 
-## [1.3.1] - 2026-12-04
+## [1.3.0] - 2026-12-04
 
 ### Bug Fixes
 - Add `x-goog-user-project` (`apply_user_project_header`) to token-refresh retry requests in Claude, OpenAI, and Gemini handlers, as well as initial and retry headers in `probe_model_health`.

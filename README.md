@@ -4,7 +4,7 @@
 
 # Antigravity-Manager-Rust (AMR)
 
-[![Version](https://img.shields.io/badge/Version-v1.3.1-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.3.0-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
