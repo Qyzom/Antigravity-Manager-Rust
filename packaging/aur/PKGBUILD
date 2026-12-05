@@ -1,0 +1,27 @@
+# Maintainer: Qyzom <t0lotsmail@gmail.com>
+pkgname=antigravity-manager-rust
+pkgver=1.2.0
+pkgrel=1
+pkgdesc="Ultra-lightweight AI API proxy & protocol emulator in Rust (Antigravity Manager Rust)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Qyzom/Antigravity-Manager-Rust"
+license=('MIT')
+depends=('gtk3' 'fontconfig' 'freetype2' 'libxkbcommon' 'hicolor-icon-theme')
+makedepends=('cargo')
+provides=('amr')
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/Qyzom/Antigravity-Manager-Rust/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "Antigravity-Manager-Rust-${pkgver}"
+    cargo build --release --locked
+}
+
+package() {
+    cd "Antigravity-Manager-Rust-${pkgver}"
+    install -Dm755 "target/release/amr" "$pkgdir/usr/bin/amr"
+    install -Dm644 "packaging/linux/amr.desktop" "$pkgdir/usr/share/applications/amr.desktop"
+    install -Dm644 "packaging/linux/amr.metainfo.xml" "$pkgdir/usr/share/metainfo/amr.metainfo.xml"
+    install -Dm644 "assets/icons/logo_256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/amr.png"
+    install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}
