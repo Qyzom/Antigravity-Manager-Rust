@@ -2,17 +2,23 @@
 
 All notable changes to **Antigravity-Manager-Rust (AMR)** will be documented in this file.
 
-## [1.3.0] - 2026-12-04
+## [1.3.0] - 2026-12-05
 
-### Features & Security
-- **8-Language Localization:** Added `UK`, `DE`, `FR`, `ES`, and `PT` translation bundles alongside `EN`, `RU`, and `ZH` (386 keys each), with live UI language switching.
-- **Per-Account Concurrency Limiter & Auth/Ban Unification:** Added per-account concurrency semaphores and request pacing, unified 401/403/ToS error handling across inference/health/OAuth paths, and preserved model catalogs while reporting `0` servable models for banned accounts.
-- **Spoofing & Proxy UI Overhaul:** Added scrollable Spoofing settings with an unlockable safety lock and dynamic risk indicators, `auto_start_proxy` support, and updated Models/Language UI polish.
-- **Audio & Header Hardening:** Wired `acquire_account_slot`, `mark_account_auth_error`, `format_amr_error_message`, and `x-goog-user-project` governance into `src/proxy/audio.rs` and token-refresh/health-probe paths.
+### Protocol, Streaming & Security
+- **P0/P1/P2 Protocol & Streaming Fixes:** Hardened OpenAI (`/v1/chat/completions`), Anthropic (`/v1/messages`), and Gemini (`/v1beta/*`) handlers, SSE UTF-8 streaming (`SseByteBuffer`), OAuth token flow, `thoughtSignature` caching, and envelope alignment.
+- **Per-Account Concurrency & Auth/Ban Unification:** Added per-account concurrency semaphores and request pacing (`acquire_account_slot`), unified 401/403/ToS error handling across inference, health probes, and OAuth, and enforced `0` servable models for banned accounts while keeping the model catalog visible.
+- **Deployment & Header Hardening:** Enforced mandatory `master_api_key` on non-loopback binds, `0o600` Unix permissions on `config.json`, `x-goog-user-project` governance on token-refresh retries and health probes, and wired concurrency/auth/error formatting into `src/proxy/audio.rs` (STT & `/v1/search`).
 
-### CI, Packaging & Fixes
-- **CI & Cross-Platform Builds:** Added Windows cross-check CI job, tracked `Cargo.lock` for reproducible `--locked` builds, and restored Windows target compilation.
-- **Tray & Model Visibility:** Isolated tray icon temp directory per app to prevent collisions and enabled showing non-recommended models by default.
+### Accounts, UI & Localization
+- **8-Language Localization:** Added `UK`, `DE`, `FR`, `ES`, and `PT` translation bundles alongside `EN`, `RU`, and `ZH` (386 keys each) with live UI language switching.
+- **PRO PROMO Tier Detection:** Distinguished `PRO PROMO` trial/promo plans from paid `PRO` accounts.
+- **Spoofing & Proxy UI Overhaul:** Added scrollable Spoofing settings with an unlockable safety lock and dynamic risk indicators, `auto_start_proxy` support, Models/Language UI polish, and enabled non-recommended models by default.
+- **Tray & Cleanup:** Isolated per-app tray icon temp directory to prevent collisions and removed unused stealth config flags, `show_about_tab`, dead UI bindings, and unused i18n keys.
+
+### Core Architecture, CI & Docs
+- **Headless-Ready Core (`gui` Feature Gate):** Gated `slint`, `tray-icon`, `arboard`, `image`, and `gtk` behind the default `gui` feature so `amr` core compiles cleanly without GUI dependencies (`--no-default-features --lib`).
+- **CI & Cross-Platform Builds:** Added Windows cross-check CI job, restored Windows target compilation, tracked `Cargo.lock` for `--locked` builds, and configured `.github/workflows/release.yml` to extract release notes from `CHANGELOG.md`.
+- **Documentation & Screenshots:** Overhauled `README.md` with an objective comparison vs. `lbjlaq/Antigravity-Manager`, stack badges, collapsible `v1.3.0` screenshots, and Roadmap.
 
 ---
 
