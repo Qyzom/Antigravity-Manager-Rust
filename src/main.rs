@@ -407,6 +407,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             move |action| {
                 let win_weak = w_tray.clone();
                 let vis = Arc::clone(&vis_tray);
+                if action == TrayAction::Exit {
+                    std::thread::spawn(|| {
+                        std::thread::sleep(std::time::Duration::from_millis(350));
+                        std::process::exit(0);
+                    });
+                }
                 let _ = slint::invoke_from_event_loop(move || match action {
                     TrayAction::Show => {
                         if let Some(w) = win_weak.upgrade() {
@@ -3067,24 +3073,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     );
 
-    // Window close intercept for Minimize to System Tray
-    let c_close = Arc::clone(&config_arc);
-    let w_close = window_handle.clone();
-    let vis_close = Arc::clone(&is_window_visible);
+    // Window manager close request (Super+Q, Alt+F4, Dock Quit) -> always quit cleanly
     let tray_close = Rc::clone(&tray_holder);
     main_window.window().on_close_requested(move || {
-        let has_tray = tray_close.borrow().is_some();
-        if c_close.read().minimize_to_tray && has_tray {
-            if let Some(w) = w_close.upgrade() {
-                hide_window_to_tray(&w);
-                vis_close.store(false, Ordering::SeqCst);
-            }
-            slint::CloseRequestResponse::HideWindow
-        } else {
-            *tray_close.borrow_mut() = None;
-            let _ = slint::quit_event_loop();
-            slint::CloseRequestResponse::HideWindow
-        }
+        *tray_close.borrow_mut() = None;
+        let _ = slint::quit_event_loop();
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            std::process::exit(0);
+        });
+        slint::CloseRequestResponse::HideWindow
     });
 
     if !args.start_minimized {
