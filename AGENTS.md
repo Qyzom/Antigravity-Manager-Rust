@@ -166,6 +166,6 @@ When bumping version `X.Y.Z`, update all of the following atomically:
 
 ### Release Format & Workflow
 - **Tag:** `vX.Y.Z`
-- **Release Title:** `Antigravity-Manager-Rust vX.Y.Z`
+- **Release Title:** `AMR vX.Y.Z`
 - **Release Notes Source:** `.github/workflows/release.yml` extracts `## [X.Y.Z]` from `CHANGELOG.md`.
 - **Verification before release:** `cargo clippy --locked --lib -- -D warnings && cargo test --locked`.
