@@ -65,7 +65,7 @@ Built in **Rust** with a native **Slint 1.9 (`femtovg`)** desktop UI, **Axum 0.8
 | **UI & Runtime** | `Slint 1.9` (`femtovg`) native UI + Rust backend | `Tauri v2` + `React` (WebView) + Rust backend |
 | **HTTP Server & TLS** | `Axum 0.8` + unified `wreq 6` (BoringSSL) | `Axum 0.7` + mixed `reqwest` (`rustls`) & `rquest 5.1` (BoringSSL) |
 | **Storage** | Atomic JSON files (`NamedTempFile` + `persist`, `0o600` config) | Bundled SQLite (`rusqlite 0.32`) + local app config (`~/.antigravity_tools/`) |
-| **IDE Account Switcher** | Not yet implemented (planned in Roadmap) | Built-in cross-platform IDE account switcher (`state.vscdb` & credential stores) |
+| **IDE Account Switcher** | Not yet implemented (planned in Roadmap) | Built-in IDE switcher (`state.vscdb` & credential stores; Linux users report process-matching/restart failures and session desync) |
 | **API Endpoints** | OpenAI (`/v1/chat/completions`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`), Search (`/v1/search`) | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/*`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`), Admin API |
 | **MCP Server** | Built-in `/mcp` & `/v1/mcp` (`google_web_search`, SSRF-hardened `fetch_web_page`) | No built-in MCP server |
 | **Routing & Caching** | `Failover` routing, single-probe guard, KV-cache affinity, per-account concurrency semaphore & pacing | Series/regex model router, tiered routing (Ultra/Pro/Free), sticky sessions, silent Flash downgrade |

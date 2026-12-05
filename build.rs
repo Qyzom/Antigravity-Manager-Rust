@@ -1,9 +1,12 @@
 fn main() {
-    println!("cargo:rerun-if-changed=ui/app.slint");
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=assets/icons/logo.ico");
 
-    slint_build::compile("ui/app.slint").expect("Failed to compile Slint UI");
+    #[cfg(feature = "gui")]
+    {
+        println!("cargo:rerun-if-changed=ui/app.slint");
+        println!("cargo:rerun-if-changed=assets/icons/logo.ico");
+        slint_build::compile("ui/app.slint").expect("Failed to compile Slint UI");
+    }
 
     #[cfg(windows)]
     {
