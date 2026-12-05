@@ -5,4 +5,5 @@ pub mod connectors;
 pub mod i18n;
 pub mod proxy;
 pub mod sys_metrics;
+#[cfg(feature = "gui")]
 pub mod tray;
