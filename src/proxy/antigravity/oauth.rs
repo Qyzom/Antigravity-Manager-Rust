@@ -249,6 +249,63 @@ pub async fn fetch_user_info_with_ua(
         .map_err(|e| format!("Failed to parse userinfo: {}", e))
 }
 
+/// Classifies an account tier (`"FREE"`, `"PRO"`, or `"PRO PROMO"`) from `loadCodeAssist` tier metadata.
+pub fn classify_tier_from_info(
+    paid_id: Option<&str>,
+    paid_name: Option<&str>,
+    current_id: Option<&str>,
+    current_name: Option<&str>,
+) -> String {
+    fn is_promo_or_trial(s: &str) -> bool {
+        let lower = s.to_lowercase();
+        lower.contains("trial") || lower.contains("promo")
+    }
+
+    fn classify_pair(id: Option<&str>, name: Option<&str>) -> Option<String> {
+        let parts: Vec<&str> = [id, name]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.is_empty() {
+            return None;
+        }
+        if parts.iter().any(|s| is_promo_or_trial(s)) {
+            return Some("PRO PROMO".to_string());
+        }
+        if parts.iter().any(|s| s.to_lowercase().contains("free")) {
+            return Some("FREE".to_string());
+        }
+        Some("PRO".to_string())
+    }
+
+    classify_pair(paid_id, paid_name)
+        .or_else(|| classify_pair(current_id, current_name))
+        .unwrap_or_else(|| "FREE".to_string())
+}
+
+/// Refines an account tier using fetched model catalog and Claude quota.
+/// Trial/promo plans (e.g. Jio, Google AI Pro · Trial) omit Paid Pro Claude models.
+pub fn refine_tier_from_models(
+    tier: &str,
+    models: &[crate::config::AccountModelStatus],
+    claude_percent: i32,
+) -> String {
+    if claude_percent > 0 {
+        return "PRO".to_string();
+    }
+    if tier == "PRO"
+        && !models.is_empty()
+        && !models
+            .iter()
+            .any(|m| m.id.to_lowercase().contains("claude"))
+    {
+        return "PRO PROMO".to_string();
+    }
+    tier.to_string()
+}
+
 pub async fn fetch_project_and_tier(
     client: &wreq::Client,
     access_token: &str,
@@ -286,19 +343,12 @@ pub async fn fetch_project_and_tier_with_ua(
                     if let Some(pid) = data.project_id.filter(|s| !s.trim().is_empty()) {
                         project_id = Some(pid);
                     }
-                    let raw_tier = data
-                        .paid_tier
-                        .and_then(|t| t.id.or(t.name))
-                        .or_else(|| data.current_tier.and_then(|t| t.id.or(t.name)))
-                        .unwrap_or_default();
-
-                    if !raw_tier.is_empty() {
-                        tier = if raw_tier.to_lowercase().contains("free") {
-                            "FREE".to_string()
-                        } else {
-                            "PRO".to_string()
-                        };
-                    }
+                    tier = classify_tier_from_info(
+                        data.paid_tier.as_ref().and_then(|t| t.id.as_deref()),
+                        data.paid_tier.as_ref().and_then(|t| t.name.as_deref()),
+                        data.current_tier.as_ref().and_then(|t| t.id.as_deref()),
+                        data.current_tier.as_ref().and_then(|t| t.name.as_deref()),
+                    );
                     loaded = true;
                     break;
                 }

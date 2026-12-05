@@ -1013,4 +1013,67 @@ mod tests {
         handle.await.unwrap();
         assert!(acquired.load(std::sync::atomic::Ordering::SeqCst));
     }
+
+    #[test]
+    fn test_classify_tier_from_info_detects_pro_promo_and_paid_pro() {
+        use amr::proxy::antigravity::{classify_tier_from_info, refine_tier_from_models};
+        use amr::config::AccountModelStatus;
+
+        // Paid Pro with Trial in name (e.g. Jio / Google AI Pro · Trial)
+        assert_eq!(
+            classify_tier_from_info(
+                Some("g1-pro-tier"),
+                Some("Google AI Pro · Trial"),
+                Some("free-tier"),
+                None,
+            ),
+            "PRO PROMO"
+        );
+        // Promo in tier id
+        assert_eq!(
+            classify_tier_from_info(Some("g1-pro-promo-tier"), None, None, None),
+            "PRO PROMO"
+        );
+        // Trial in currentTier when paidTier is absent
+        assert_eq!(
+            classify_tier_from_info(None, None, Some("standard-trial"), Some("Trial")),
+            "PRO PROMO"
+        );
+        // Standard Paid Pro
+        assert_eq!(
+            classify_tier_from_info(Some("g1-pro-tier"), Some("Google AI Pro"), None, None),
+            "PRO"
+        );
+        // Free tier
+        assert_eq!(
+            classify_tier_from_info(None, None, Some("free-tier"), Some("Free")),
+            "FREE"
+        );
+
+        // Refinement: PRO without any Claude models -> PRO PROMO
+        let gemini_only = vec![AccountModelStatus {
+            id: "gemini-4-hydrogen".into(),
+            ..Default::default()
+        }];
+        assert_eq!(refine_tier_from_models("PRO", &gemini_only, 0), "PRO PROMO");
+
+        // Refinement: PRO with Claude models (even at 0% quota) stays PRO
+        let with_claude = vec![
+            AccountModelStatus {
+                id: "gemini-4-hydrogen".into(),
+                ..Default::default()
+            },
+            AccountModelStatus {
+                id: "claude-sonnet-5-5".into(),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(refine_tier_from_models("PRO", &with_claude, 0), "PRO");
+
+        // Refinement: FREE stays FREE
+        assert_eq!(refine_tier_from_models("FREE", &gemini_only, 0), "FREE");
+
+        // Refinement: positive Claude quota always promotes to PRO
+        assert_eq!(refine_tier_from_models("PRO PROMO", &gemini_only, 80), "PRO");
+    }
 }

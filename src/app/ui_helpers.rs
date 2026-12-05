@@ -304,20 +304,26 @@ pub(crate) async fn sync_account_quota_and_models(
         configured_ua_for_config(&cfg)
     };
 
-    if ensure_project_id
-        && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
-    {
+    if ensure_project_id {
         let (pid_opt, tier) =
             antigravity::fetch_project_and_tier_with_ua(&client, &token, Some(&ua)).await;
-        if pid_opt.is_some() {
+        if pid_opt.is_some()
+            && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
+        {
             pid = pid_opt.clone();
-            let mut cfg = app_state.config.write();
-            if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-                acc.project_id = pid_opt;
-                acc.tier = tier;
-            }
-            let _ = cfg.save();
         }
+        let mut cfg = app_state.config.write();
+        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+            if let Some(new_pid) = pid_opt {
+                if acc.project_id.is_none()
+                    || acc.project_id.as_deref() == Some("aicode-consumers")
+                {
+                    acc.project_id = Some(new_pid);
+                }
+            }
+            acc.tier = tier;
+        }
+        let _ = cfg.save();
     }
 
     let mut quota_res = antigravity::fetch_account_models_and_quota_with_ua(
@@ -344,21 +350,27 @@ pub(crate) async fn sync_account_quota_and_models(
                     }
                     let _ = cfg.save();
                 }
-                if ensure_project_id
-                    && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
-                {
+                if ensure_project_id {
                     let (pid_opt, tier) =
                         antigravity::fetch_project_and_tier_with_ua(&client, &token, Some(&ua))
                             .await;
-                    if pid_opt.is_some() {
+                    if pid_opt.is_some()
+                        && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
+                    {
                         pid = pid_opt.clone();
-                        let mut cfg = app_state.config.write();
-                        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-                            acc.project_id = pid_opt;
-                            acc.tier = tier;
-                        }
-                        let _ = cfg.save();
                     }
+                    let mut cfg = app_state.config.write();
+                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                        if let Some(new_pid) = pid_opt {
+                            if acc.project_id.is_none()
+                                || acc.project_id.as_deref() == Some("aicode-consumers")
+                            {
+                                acc.project_id = Some(new_pid);
+                            }
+                        }
+                        acc.tier = tier;
+                    }
+                    let _ = cfg.save();
                 }
                 quota_res = antigravity::fetch_account_models_and_quota_with_ua(
                     &client,
@@ -396,9 +408,11 @@ pub(crate) async fn sync_account_quota_and_models(
                             "DISABLED".to_string()
                         };
                     }
-                    if detailed_quota.claude_percent > 0 {
-                        acc.tier = "PRO".to_string();
-                    }
+                    acc.tier = antigravity::refine_tier_from_models(
+                        &acc.tier,
+                        &acc.available_models,
+                        detailed_quota.claude_percent,
+                    );
                 }
                 cfg.rebuild_models_from_accounts();
                 let _ = cfg.save();

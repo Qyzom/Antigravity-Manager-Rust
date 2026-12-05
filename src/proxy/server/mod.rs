@@ -597,6 +597,11 @@ async fn oauth_callback(
                         (Vec::new(), None, 0, 100_000, "in 4h 00m".to_string(), det)
                     }
                 };
+            let tier = crate::proxy::antigravity::refine_tier_from_models(
+                &tier,
+                &acc_models,
+                det.claude_percent,
+            );
             (
                 acc_token, ref_token, email, tier, used, limit, reset, acc_models, models, det, project_id,
             )
