@@ -8,12 +8,41 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
+[![Tokio](https://img.shields.io/badge/Async-Tokio_1-black.svg?logo=rust)](https://tokio.rs/)
+[![Axum](https://img.shields.io/badge/HTTP-Axum_0.8-teal.svg)](https://github.com/tokio-rs/axum)
+[![BoringSSL](https://img.shields.io/badge/TLS-BoringSSL_(wreq)-success.svg)](https://github.com/0x676e67/wreq)
+[![Platforms](https://img.shields.io/badge/Platform-Linux_%7C_Windows_(x86__64_%2F_ARM64)-lightgrey.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 
 Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure Rust for Linux and Windows (`x86_64` & `ARM64`).
 
 <br/>
 
 <img src="assets/screenshots/dashboard.png" alt="AMR Dashboard" width="780"/>
+
+<details>
+<summary>📸 View all screenshots (Accounts, Models &amp; MCP, Proxy Layer, Spoofing, Logs, Stats, Settings, Connectors)</summary>
+<br/>
+
+<table>
+  <tr>
+    <td align="center"><b>Accounts</b><br/><img src="assets/screenshots/accounts.png" alt="Accounts" width="380"/></td>
+    <td align="center"><b>Models &amp; MCP</b><br/><img src="assets/screenshots/models.png" alt="Models &amp; MCP" width="380"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Proxy Layer &amp; Balancer</b><br/><img src="assets/screenshots/balancer.png" alt="Proxy Layer" width="380"/></td>
+    <td align="center"><b>Spoofing &amp; Anti-Detection</b><br/><img src="assets/screenshots/spoofing.png" alt="Spoofing" width="380"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Traffic Logs</b><br/><img src="assets/screenshots/logs.png" alt="Traffic Logs" width="380"/></td>
+    <td align="center"><b>Statistics</b><br/><img src="assets/screenshots/stats.png" alt="Statistics" width="380"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Settings</b><br/><img src="assets/screenshots/settings.png" alt="Settings" width="380"/></td>
+    <td align="center"><b>Agent Connectors</b><br/><img src="assets/screenshots/connectors.png" alt="Connectors" width="380"/></td>
+  </tr>
+</table>
+
+</details>
 
 </div>
 
