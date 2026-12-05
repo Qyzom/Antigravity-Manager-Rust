@@ -58,39 +58,35 @@ Built end-to-end in **Rust** with a native **Slint 1.9 (`femtovg`)** desktop UI,
 
 ## Comparison vs. Antigravity-Manager (`lbjlaq/Antigravity-Manager`)
 
-| Parameter | Antigravity-Manager-Rust (AMR) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) (Antigravity Tools) |
+| Parameter | Antigravity-Manager-Rust (AMR) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) (Antigravity Tools v5.0.5) |
 | :--- | :--- | :--- |
-| **Core Philosophy** | Strictly standalone API proxy & quota balancer; zero IDE coupling | Dual-role IDE account switcher + local API relay gateway |
-| **UI & Runtime Stack** | **Pure Rust + Slint 1.9 (`femtovg`)** native GPU/software rendering; **no WebView, JS, or Node.js** | **Tauri v2 + React** frontend rendered via OS WebView + Rust backend |
-| **IDE Invasion (`state.vscdb`)** | **0% invasive** — never requires Antigravity IDE and never touches `state.vscdb`, Keychain, or `storage.json` | Interacts with / injects tokens into Antigravity IDE `state.vscdb` and credential stores for account switching |
-| **Persistence & State** | **Atomic JSON files** (`NamedTempFile` + `persist`) with `0o600` permissions on `config.json`; **no SQLite** | Local app storage / SQLite-backed IDE state integration |
-| **HTTP / TLS Stack** | **BoringSSL (`wreq`)** with GFE-tuned connection pool, keepalive, and paired official Hub `User-Agent` / TLS profiles | Standard HTTP client stack |
-| **Protocol & Anti-WAF** | Strict `align_official_envelope` (`preserve_order`), markdown-fence-safe prompt sanitizer, `thoughtSignature` cache, WAF-429 fold (respecting `retry-after`) | Protocol conversion & `429` auto-heal / retry across accounts |
-| **Load Balancing** | `Failover` default routing, single-probe guard, KV-cache affinity, per-account concurrency semaphore & request pacing | Multi-account quota tracking & automatic failover on rate limits |
-| **Supported APIs** | OpenAI (`/v1/chat/completions`, `/v1/models`), Anthropic (`/v1/messages`), Gemini Native (`/v1beta/models/*`), STT (`/v1/audio/transcriptions`), Search (`/v1/search`) | OpenAI (`/v1/chat/completions`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), Admin API |
-| **Built-in MCP Server** | **Embedded `/mcp` & `/v1/mcp`** with `google_web_search` and SSRF-hardened `fetch_web_page` | MCP tool-call routing / companion bridge |
-| **Client Connectors** | **8 built-in one-click connectors** (BOM/JSONC-safe, split API & MCP config) | Manual / external client configuration for CLI & IDE tools |
-| **Security Hardening** | Mandatory `master_api_key` on non-loopback binds, SSRF-hardened web fetch, `0o600` config permissions, zero telemetry | Bearer API key authentication for proxy endpoints |
-| **Localization** | **8 languages** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`) | Multi-language UI (primarily EN / ZH) |
-| **Platforms** | Linux (`x86_64`, `ARM64` — AppImage, `.deb`, `.rpm`) & Windows (`x86_64`, `ARM64` — portable `.exe`) | Windows, macOS, Linux |
-| **License** | **MIT** (standard OSI open-source) | Custom / non-standard license |
+| **Scope** | Standalone API proxy & multi-account quota balancer | IDE account switcher + local API relay gateway |
+| **License** | `MIT` (permissive, commercial use allowed) | `CC-BY-NC-SA-4.0` (non-commercial, ShareAlike) |
+| **UI & Runtime** | Pure Rust + `Slint 1.9` (`femtovg`), no WebView or JS/Node.js | `Tauri v2` + `React` (OS WebView) + Rust backend |
+| **HTTP Server & TLS** | `Axum 0.8` + unified `wreq 6` (BoringSSL) | `Axum 0.7` + mixed `reqwest` (`rustls`) & `rquest 5.1` (BoringSSL) |
+| **IDE Integration** | None — never requires Antigravity IDE or touches `state.vscdb`, Keychain, or `storage.json` | Reads/writes Antigravity IDE `state.vscdb` and OS credential stores for one-click IDE switching |
+| **Storage** | Atomic JSON files (`NamedTempFile` + `persist`, `0o600` config); no SQLite | Bundled SQLite (`rusqlite 0.32`) + local app config (`~/.antigravity_tools/`) |
+| **API Endpoints** | OpenAI (`/v1/chat/completions`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`), Search (`/v1/search`) | OpenAI (`/v1/chat/completions`, Imagen 3 `size`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), Admin API |
+| **MCP Support** | Built-in `/mcp` & `/v1/mcp` server (`google_web_search`, SSRF-hardened `fetch_web_page`) | No built-in MCP server; relies on external/companion MCP setup |
+| **Routing & Balancing** | `Failover` routing, single-probe guard, KV-cache affinity, per-account concurrency semaphore & pacing | Series/regex model router, tiered routing (Ultra/Pro/Free), silent Flash downgrade for background tasks |
+| **Anti-WAF & Resilience** | `align_official_envelope` (`preserve_order`), markdown-safe sanitizer, `thoughtSignature` cache, `retry-after`-aware WAF-429 fold | Automatic `429`/`401` retry & account rotation; 100 MB configurable payload limit |
+| **Client Setup** | 8 built-in one-click connectors (BOM/JSONC-safe split API & MCP config) | Manual client configuration examples (+ `am` CLI in Manager edition) |
+| **Security** | Mandatory `master_api_key` on non-loopback binds, SSRF-hardened fetch, `0o600` config, zero telemetry | Bearer API key auth for proxy endpoints, AES-GCM credential encryption |
+| **UI Languages** | 8 (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`) | 12 (`AR`, `EN`, `ES`, `JA`, `KO`, `MY`, `PT`, `RU`, `TR`, `VI`, `ZH`, `ZH-TW`) |
+| **Platforms & Packaging** | Linux (`x86_64`, `ARM64`: AppImage, `.deb`, `.rpm`), Windows (`x86_64`, `ARM64`: portable `.exe`) | Windows (`.exe`), macOS (`.dmg`, Homebrew), Linux (`.deb`, `.rpm`, AppImage), Docker / headless `antigravity-server` |
 
 ---
 
 ## Features (Relative to `lbjlaq/Antigravity-Manager`)
 
-- **True Zero-Invasion Gateway (No `state.vscdb` Patching):** While `Antigravity-Manager` couples account switching with local IDE database/keyring manipulation, AMR operates completely independently—safe to run on headless servers, CI/build hosts, or workstations without Antigravity IDE installed.
-- **Native Rust UI Without WebView Overhead:** Instead of bundling a React frontend inside a Tauri WebView, AMR renders directly with **Slint 1.9 (`femtovg`)**, eliminating browser-engine memory overhead, JS runtime bloat, and WebView platform inconsistencies.
-- **BoringSSL Transport & Strict Upstream Alignment:** Uses `wreq` (BoringSSL) with unified GFE connection pooling and `align_official_envelope` (`serde_json/preserve_order`) to match official Hub `User-Agent`, UUIDv4 `requestId`, and `labels` ordering—reducing upstream `403`/`404`/WAF rejections compared to generic HTTP relays.
-- **Smarter Anti-WAF & Reasoning Preservation:** Includes a markdown-safe prompt sanitizer (preserving ```` ``` ```` / `~~~` code blocks), persistent atomic `thoughtSignature` caching (`thought_cache.json`), `retry-after`-aware WAF-429 fold retries, and localized error diagnostics (`400`–`504`).
-- **Quota-Aware Balancing with KV-Cache Affinity:** Goes beyond basic `429` failover with single-probe guarding, per-account concurrency semaphores, request pacing, and KV-cache affinity to maximize prompt cache hits across multi-turn agent sessions.
-- **All-in-One Endpoints Out of the Box:**
-  - **OpenAI:** `POST /v1/chat/completions`, `GET /v1/models`, `POST /v1/audio/transcriptions` (STT via `gemini-3.5-transcribe`), `POST /v1/search`.
-  - **Anthropic Claude:** `POST /v1/messages` (thinking blocks, `signature_delta`, parallel & non-streaming `tool_use` mapping).
-  - **Google Gemini Native:** `POST /v1beta/models/{model}:generateContent`, `:streamGenerateContent`, `:countTokens`.
-  - **Embedded MCP Server:** `POST /mcp`, `POST /v1/mcp` (`google_web_search` and SSRF-hardened `fetch_web_page`).
-- **8 One-Click Agent Connectors:** Automatically configures **OpenCode, Claude Code, Codex CLI, Gemini CLI, DeepSeek Harness, Cursor, Cline, and Roo Code** using BOM/JSONC-safe config writers.
-- **Hardened & Auditable by Default:** Atomic `NamedTempFile` persistence, `0o600` Unix permissions on `config.json`, enforced `master_api_key` when binding beyond loopback (`127.0.0.1` / `::1` / `localhost`), single-instance IPC, system tray, and 8-language UI (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`).
+- **Permissive `MIT` License:** Unlike `CC-BY-NC-SA-4.0`, AMR imposes no non-commercial or share-alike restrictions.
+- **Zero-Invasion Operation (No `state.vscdb` Access):** Operates purely as an API gateway without requiring Antigravity IDE or modifying IDE databases/keyrings.
+- **Native `Slint` UI Without WebView or SQLite:** Renders natively via `Slint 1.9` (`femtovg`) and stores state in atomic JSON files (`NamedTempFile`), avoiding OS WebView and bundled SQLite dependencies.
+- **Unified BoringSSL Transport & Envelope Alignment:** Uses a single `wreq 6` (BoringSSL) client pool paired with `align_official_envelope` (`preserve_order`), persistent `thoughtSignature` caching, markdown-fence-safe prompt sanitization, and `retry-after`-aware WAF-429 fold retries.
+- **KV-Cache Affinity & Concurrency Control:** Combines `Failover` routing, single-probe guarding, per-account concurrency semaphores, and session KV-cache affinity.
+- **Built-in STT, Search & MCP Server:** Exposes OpenAI (`POST /v1/chat/completions`, `GET /v1/models`), Anthropic (`POST /v1/messages`), Gemini (`POST /v1beta/models/{model}:generateContent`, `:streamGenerateContent`, `:countTokens`), STT (`POST /v1/audio/transcriptions` via `gemini-3.5-transcribe`), Search (`POST /v1/search`), and an embedded MCP server (`POST /mcp`, `POST /v1/mcp` with `google_web_search` and SSRF-hardened `fetch_web_page`).
+- **8 One-Click Agent Connectors:** Automatically configures **OpenCode, Claude Code, Codex CLI, Gemini CLI, DeepSeek Harness, Cursor, Cline, and Roo Code** with BOM/JSONC-safe writers.
+- **Deployment Hardening:** Enforces `master_api_key` on non-loopback binds (`127.0.0.1` / `::1` / `localhost`) and `0o600` Unix permissions on `config.json`.
 
 ---
 
