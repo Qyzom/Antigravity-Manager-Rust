@@ -757,6 +757,61 @@ mod tests {
     }
 
     #[test]
+    fn test_validation_url_prioritized_over_google_help_link() {
+        use amr::proxy::antigravity::{extract_clean_error_message, extract_validation_url};
+        use amr::proxy::server::classify_account_error;
+
+        let raw_google_json = r#"{
+            "error": {
+                "code": 403,
+                "message": "Verify your account to continue. Learn more: https://support.google.com/accounts/answer/15437069?p=ai_alert&rd=1",
+                "status": "PERMISSION_DENIED",
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.Help",
+                        "links": [
+                            {
+                                "description": "Learn more",
+                                "url": "https://support.google.com/accounts/answer/15437069?p=ai_alert&rd=1"
+                            }
+                        ]
+                    },
+                    {
+                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                        "reason": "VALIDATION_REQUIRED",
+                        "metadata": {
+                            "validation_url": "https://accounts.google.com/signin/continue?sarp=1&scc=1"
+                        }
+                    }
+                ]
+            }
+        }"#;
+
+        let extracted = extract_validation_url(raw_google_json).unwrap();
+        assert_eq!(
+            extracted,
+            "https://accounts.google.com/signin/continue?sarp=1&scc=1"
+        );
+
+        let clean = extract_clean_error_message(raw_google_json);
+        assert!(clean.contains("https://accounts.google.com/signin/continue?sarp=1&scc=1"));
+
+        let cls = classify_account_error(&format!("HTTP 403: VALIDATION_REQUIRED {}", clean), "ru");
+        assert_eq!(cls.kind, "verify");
+        assert_eq!(
+            cls.action_url,
+            "https://accounts.google.com/signin/continue?sarp=1&scc=1"
+        );
+
+        let only_help = classify_account_error(
+            "HTTP 403: VALIDATION_REQUIRED https://support.google.com/accounts/answer/15437069?p=ai_alert&rd=1",
+            "ru",
+        );
+        assert_eq!(only_help.kind, "verify");
+        assert_eq!(only_help.action_url, "https://accounts.google.com/");
+    }
+
+    #[test]
     fn test_error_account_excluded_from_balancer_and_tos_non_retryable() {
         use amr::proxy::balancer::LoadBalancer;
         use amr::proxy::server::is_non_retryable_auth_block;
