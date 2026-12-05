@@ -852,6 +852,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     };
 
+                let tier = antigravity::refine_tier_from_models(
+                    &tier,
+                    &acc_models,
+                    detailed_quota.claude_percent,
+                );
+
                 let new_acc = UpstreamAccount {
                     id: new_id,
                     name: email,

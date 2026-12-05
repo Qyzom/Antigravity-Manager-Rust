@@ -1184,8 +1184,14 @@ impl AppConfig {
                         if acc.added_at.is_none() || acc.added_at.unwrap_or(0) < 1740000000 {
                             acc.added_at = Some(now_ts);
                         }
-                        if acc.claude_percent > 0 || acc.tier.to_lowercase() == "pro" {
+                        let lower_tier = acc.tier.trim().to_lowercase();
+                        if acc.claude_percent > 0 || lower_tier == "pro" {
                             acc.tier = "PRO".to_string();
+                        } else if matches!(
+                            lower_tier.as_str(),
+                            "pro promo" | "pro_promo" | "pro-promo" | "pro · trial"
+                        ) {
+                            acc.tier = "PRO PROMO".to_string();
                         }
                         if acc.device_profile.is_none() {
                             acc.device_profile = Some(DeviceProfile::generate());
