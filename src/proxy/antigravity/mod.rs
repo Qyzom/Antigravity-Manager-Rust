@@ -95,24 +95,95 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     }
 }
 
+fn is_generic_google_help_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("support.google.com/accounts/answer/")
+}
+
+fn find_validation_url_in_json(val: &Value) -> Option<String> {
+    match val {
+        Value::Object(map) => {
+            for key in ["validation_url", "validationUrl"] {
+                if let Some(s) = map.get(key).and_then(|v| v.as_str()) {
+                    let trimmed = s.trim();
+                    if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+                        return Some(trimmed.to_string());
+                    }
+                }
+            }
+            if let Some(msg) = map.get("message").and_then(|v| v.as_str()) {
+                if let Ok(inner) = serde_json::from_str::<Value>(msg) {
+                    if let Some(found) = find_validation_url_in_json(&inner) {
+                        return Some(found);
+                    }
+                }
+            }
+            for (k, v) in map {
+                if k == "message" {
+                    continue;
+                }
+                if let Some(found) = find_validation_url_in_json(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => arr.iter().find_map(find_validation_url_in_json),
+        _ => None,
+    }
+}
+
+/// Extracts the actionable account verification URL from an upstream error payload,
+/// prioritizing structured `validation_url` / `validationUrl` fields over generic
+/// `support.google.com/accounts/answer/...` help links.
+pub fn extract_validation_url(raw: &str) -> Option<String> {
+    if let Ok(val) = serde_json::from_str::<Value>(raw) {
+        if let Some(url) = find_validation_url_in_json(&val) {
+            return Some(url);
+        }
+    }
+    let mut rest = raw;
+    while let Some(idx) = rest.find("https://") {
+        let slice = &rest[idx..];
+        let end = slice
+            .find(|c: char| {
+                c.is_whitespace() || c == '"' || c == '\'' || c == ')' || c == ']' || c == '>'
+            })
+            .unwrap_or(slice.len());
+        let url = slice[..end].trim_end_matches(['.', ',', ';']);
+        if url.len() > "https://".len() && !is_generic_google_help_url(url) {
+            return Some(url.to_string());
+        }
+        rest = &slice[end..];
+    }
+    None
+}
+
 pub fn extract_clean_error_message(raw: &str) -> String {
+    let mut base_msg = raw.to_string();
     if let Ok(val) = serde_json::from_str::<Value>(raw) {
         if let Some(msg) = val.pointer("/error/message").and_then(|m| m.as_str()) {
             if let Ok(inner) = serde_json::from_str::<Value>(msg) {
                 if let Some(inner_msg) = inner.pointer("/error/message").and_then(|m| m.as_str()) {
-                    return inner_msg.to_string();
+                    base_msg = inner_msg.to_string();
+                } else if let Some(inner_msg) = inner.get("message").and_then(|m| m.as_str()) {
+                    base_msg = inner_msg.to_string();
+                } else {
+                    base_msg = msg.to_string();
                 }
-                if let Some(inner_msg) = inner.get("message").and_then(|m| m.as_str()) {
-                    return inner_msg.to_string();
-                }
+            } else {
+                base_msg = msg.to_string();
             }
-            return msg.to_string();
-        }
-        if let Some(msg) = val.get("message").and_then(|m| m.as_str()) {
-            return msg.to_string();
+        } else if let Some(msg) = val.get("message").and_then(|m| m.as_str()) {
+            base_msg = msg.to_string();
         }
     }
-    raw.to_string()
+    if let Some(val_url) = extract_validation_url(raw) {
+        if !base_msg.contains(&val_url) {
+            return format!("{} (validation_url: {})", base_msg, val_url);
+        }
+    }
+    base_msg
 }
 
 #[derive(Debug, Deserialize)]

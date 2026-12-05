@@ -11,24 +11,68 @@ pub struct AccountErrorClassification {
     pub localized_summary: String,
 }
 
-fn extract_first_https_url(text: &str) -> Option<String> {
-    let idx = text.find("https://")?;
-    let slice = &text[idx..];
-    let end = slice
-        .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ')' || c == ']' || c == '>')
-        .unwrap_or(slice.len());
-    let url = slice[..end].trim_end_matches(['.', ',', ';']);
-    if url.len() > "https://".len() {
-        Some(url.to_string())
-    } else {
-        None
+fn extract_all_https_urls(text: &str) -> Vec<String> {
+    let mut urls = Vec::new();
+    let mut rest = text;
+    while let Some(idx) = rest.find("https://") {
+        let slice = &rest[idx..];
+        let end = slice
+            .find(|c: char| {
+                c.is_whitespace() || c == '"' || c == '\'' || c == ')' || c == ']' || c == '>'
+            })
+            .unwrap_or(slice.len());
+        let url = slice[..end].trim_end_matches(['.', ',', ';']);
+        if url.len() > "https://".len() {
+            urls.push(url.to_string());
+        }
+        rest = &slice[end..];
     }
+    urls
+}
+
+fn is_generic_google_help_url(url: &str) -> bool {
+    url.to_ascii_lowercase()
+        .contains("support.google.com/accounts/answer/")
+}
+
+fn extract_action_url(raw: &str, prefer_verify: bool) -> Option<String> {
+    if prefer_verify {
+        if let Some(url) = crate::proxy::antigravity::extract_validation_url(raw) {
+            return Some(url);
+        }
+        let lower = raw.to_ascii_lowercase();
+        for marker in ["validation_url:", "validation_url=", "validationurl:"] {
+            if let Some(pos) = lower.find(marker) {
+                let after = &raw[pos + marker.len()..];
+                if let Some(url) = extract_all_https_urls(after).into_iter().next() {
+                    if !is_generic_google_help_url(&url) {
+                        return Some(url);
+                    }
+                }
+            }
+        }
+    }
+
+    let non_help_urls: Vec<String> = extract_all_https_urls(raw)
+        .into_iter()
+        .filter(|u| !is_generic_google_help_url(u))
+        .collect();
+
+    if prefer_verify {
+        if let Some(acct_url) = non_help_urls.iter().find(|u| {
+            let l = u.to_ascii_lowercase();
+            l.contains("accounts.google.com") || l.contains("myaccount.google.com")
+        }) {
+            return Some(acct_url.clone());
+        }
+    }
+
+    non_help_urls.into_iter().next()
 }
 
 pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassification {
     let lower = raw.to_ascii_lowercase();
     let lang_norm = lang.to_ascii_lowercase();
-    let extracted_url = extract_first_https_url(raw);
 
     if lower.contains("validation_required")
         || lower.contains("validation_url")
@@ -42,7 +86,8 @@ pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassificati
         };
         return AccountErrorClassification {
             kind: "verify",
-            action_url: extracted_url.unwrap_or_else(|| "https://accounts.google.com/".to_string()),
+            action_url: extract_action_url(raw, true)
+                .unwrap_or_else(|| "https://accounts.google.com/".to_string()),
             localized_summary: summary,
         };
     }
@@ -60,7 +105,7 @@ pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassificati
         };
         return AccountErrorClassification {
             kind: "appeal",
-            action_url: extracted_url
+            action_url: extract_action_url(raw, false)
                 .unwrap_or_else(|| "https://support.google.com/accounts/contact/suspended".to_string()),
             localized_summary: summary,
         };
@@ -99,7 +144,7 @@ pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassificati
 
     AccountErrorClassification {
         kind: "relogin",
-        action_url: extracted_url.unwrap_or_default(),
+        action_url: extract_action_url(raw, false).unwrap_or_default(),
         localized_summary: raw.to_string(),
     }
 }
@@ -201,8 +246,10 @@ pub async fn run_account_health_check(
                 }
                 let clean = crate::proxy::antigravity::extract_clean_error_message(&body);
                 last_err = format!("HTTP {}: {}", status.as_u16(), clean);
-                // If upstream returned a validation_url in raw JSON, preserve it in last_err
-                if let Some(raw_url) = extract_first_https_url(&body) {
+                // If upstream returned a validation_url or appeal URL in raw JSON, preserve it in last_err
+                if let Some(raw_url) = crate::proxy::antigravity::extract_validation_url(&body)
+                    .or_else(|| extract_action_url(&body, false))
+                {
                     if !last_err.contains(&raw_url) {
                         last_err.push_str(&format!(" ({})", raw_url));
                     }
