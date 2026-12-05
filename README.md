@@ -94,6 +94,7 @@ Built in **Rust** with a native **Slint 1.9 (`femtovg`)** desktop UI, **Axum 0.8
 - **Production Docker & WebAssembly (Wasm):** Optimized production Docker image and Wasm-based headless/server build for lightweight cloud and self-hosted deployments.
 - **macOS Release:** Porting, testing, and packaging native macOS builds (`Apple Silicon` & `Intel`).
 - **API & Routing Parity:** Support for `/v1/responses` (Codex CLI), `/v1/images/generations` (`size` / aspect ratio), regex/series model routing, and an optional headless Web Admin UI.
+- **Modular Refactoring:** Split monolithic files (`ui/app.slint`, `src/main.rs`, `src/config.rs`, `src/proxy/stream.rs`, `src/connectors.rs`) into focused, maintainable modules and UI components.
 
 ---
 
