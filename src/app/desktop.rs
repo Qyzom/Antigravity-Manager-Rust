@@ -91,11 +91,14 @@ pub(crate) fn setup_linux_desktop_integration() {
         };
 
         let desktop_file = app_dir.join("amr.desktop");
+        let managed_by_integrator = std::fs::read_to_string(&desktop_file)
+            .map(|c| c.contains("DESKTOPINTEGRATION=1") || c.contains("X-AppImage-Name="))
+            .unwrap_or(false);
         if has_external_desktop {
-            if desktop_file.exists() {
+            if desktop_file.exists() && !managed_by_integrator {
                 let _ = std::fs::remove_file(&desktop_file);
             }
-        } else {
+        } else if !managed_by_integrator {
             let _ = std::fs::write(&desktop_file, desktop_content);
         }
 
