@@ -2,7 +2,13 @@
 
 All notable changes to **Antigravity-Manager-Rust (AMR)** will be documented in this file.
 
-## [1.3.0] - 2026-12-05
+## [1.3.0] - 2026-12-06
+
+### Fixes & Packaging (Updated)
+- **Wayland / Dock Quit & Tray Exit:** Allowed Dock/WM Quit requests to close cleanly and ensured tray `Exit` terminates the process reliably on Wayland.
+- **AppImage Desktop Integration:** Preserved existing `amr.desktop` entries managed by AppImage integrators (e.g. Gear Lever) instead of overwriting them on startup.
+- **403 Validation Link Priority:** Prioritized `validation_url` over generic Google help links on `403 VALIDATION_REQUIRED` responses.
+- **Packaging & CI:** Updated AUR `PKGBUILD` / `.SRCINFO`, standardized release workflow titles, and updated README roadmap.
 
 ### Protocol, Streaming & Security
 - **P0/P1/P2 Protocol & Streaming Fixes:** Hardened OpenAI (`/v1/chat/completions`), Anthropic (`/v1/messages`), and Gemini (`/v1beta/*`) handlers, SSE UTF-8 streaming (`SseByteBuffer`), OAuth token flow, `thoughtSignature` caching, and envelope alignment.
