@@ -345,11 +345,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(not(windows))]
     {
+        let start_minimized = args.start_minimized;
         // Enforce Winit backend with FemtoVG renderer for hardware-accelerated OpenGL and embedded fonts
         std::env::set_var("SLINT_BACKEND", "winit");
         // Ensure Wayland / X11 window manager associates window with amr.desktop / GNOME dock icon
         let mut backend_builder = i_slint_backend_winit::Backend::builder();
-        backend_builder = backend_builder.with_window_attributes_hook(|attrs| {
+        backend_builder = backend_builder.with_window_attributes_hook(move |attrs| {
+            let attrs = attrs.with_visible(!start_minimized);
             #[cfg(target_os = "linux")]
             {
                 use i_slint_backend_winit::winit::platform::wayland::WindowAttributesExtWayland;
@@ -3089,6 +3091,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.show()?;
     } else {
         is_window_visible.store(false, Ordering::SeqCst);
+        let _ = main_window.hide();
     }
 
     slint::run_event_loop_until_quit()?;
