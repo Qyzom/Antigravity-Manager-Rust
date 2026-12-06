@@ -387,9 +387,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Launch Slint GUI
-    let main_window = MainWindow::new()?;
-    let window_handle = main_window.as_weak();
+    thread_local! {
+        static AMR_WIN: std::cell::RefCell<Option<MainWindow>> = const { std::cell::RefCell::new(None) };
+        static AMR_WIN_FACTORY: std::cell::RefCell<Option<Box<dyn Fn() -> Option<MainWindow>>>> = const { std::cell::RefCell::new(None) };
+        static AMR_TIMER: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn ensure_main_window() -> Option<slint::Weak<MainWindow>> {
+        AMR_WIN.with(|cell| {
+            if let Some(w) = cell.borrow().as_ref() {
+                return Some(w.as_weak());
+            }
+            let created = AMR_WIN_FACTORY.with(|f| f.borrow().as_ref().and_then(|func| func()));
+            if let Some(w) = created {
+                let weak = w.as_weak();
+                *cell.borrow_mut() = Some(w);
+                Some(weak)
+            } else {
+                None
+            }
+        })
+    }
 
     let initial_visible = !args.start_minimized;
     let is_window_visible = Arc::new(AtomicBool::new(initial_visible));
@@ -400,14 +418,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let initial_lang = Language::from_str_code(&config_arc.read().language);
         let t_init = get_translations(initial_lang);
-        let w_tray = window_handle.clone();
         let vis_tray = Arc::clone(&is_window_visible);
         if let Ok(tray) = SystemTray::new(
             &t_init.lbl_tray_show,
             &t_init.lbl_tray_exit,
             &t_init.lbl_tray_tooltip,
             move |action| {
-                let win_weak = w_tray.clone();
                 let vis = Arc::clone(&vis_tray);
                 if action == TrayAction::Exit {
                     std::thread::spawn(|| {
@@ -417,13 +433,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let _ = slint::invoke_from_event_loop(move || match action {
                     TrayAction::Show => {
-                        if let Some(w) = win_weak.upgrade() {
+                        if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
                             show_and_focus_window(&w);
                             vis.store(true, Ordering::SeqCst);
                         }
                     }
                     TrayAction::Toggle => {
-                        if let Some(w) = win_weak.upgrade() {
+                        if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
                             use i_slint_backend_winit::WinitWindowAccessor;
                             let is_showing = w
                                 .window()
@@ -452,13 +468,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if let Some(ref mut guard) = single_instance_guard {
-        let w_ipc = window_handle.clone();
         let vis_ipc = Arc::clone(&is_window_visible);
         guard.start_activation_listener(move || {
-            let win_weak = w_ipc.clone();
             let vis = Arc::clone(&vis_ipc);
             let _ = slint::invoke_from_event_loop(move || {
-                if let Some(w) = win_weak.upgrade() {
+                if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
                     show_and_focus_window(&w);
                     vis.store(true, Ordering::SeqCst);
                 }
@@ -480,6 +494,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         timer
     };
+
+    {
+        let config_arc = Arc::clone(&config_arc);
+        let stats_arc = Arc::clone(&stats_arc);
+        let balancer_arc = Arc::clone(&balancer_arc);
+        let cfg_version = Arc::clone(&cfg_version);
+        let proxy_running = Arc::clone(&proxy_running);
+        let proxy_enable_tx = proxy_enable_tx.clone();
+        let proxy_reload_tx = proxy_reload_tx.clone();
+        let tray_holder = Rc::clone(&tray_holder);
+
+        AMR_WIN_FACTORY.with(|cell| {
+            *cell.borrow_mut() = Some(Box::new(move || {
+                let main_window = match MainWindow::new() {
+                    Ok(w) => w,
+                    Err(e) => {
+                        log::error!("Failed to create MainWindow: {:?}", e);
+                        return None;
+                    }
+                };
+                let window_handle = main_window.as_weak();
 
     // Accounts model
     let accounts_model = Rc::new(VecModel::<AccountData>::default());
@@ -3087,14 +3122,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         slint::CloseRequestResponse::HideWindow
     });
 
+    AMR_TIMER.with(|t| *t.borrow_mut() = Some(timer));
+    Some(main_window)
+            }));
+        });
+    }
+
     if !args.start_minimized {
-        main_window.show()?;
+        if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
+            w.show()?;
+        }
     } else {
         is_window_visible.store(false, Ordering::SeqCst);
-        let _ = main_window.hide();
     }
 
     slint::run_event_loop_until_quit()?;
+
+    AMR_TIMER.with(|t| *t.borrow_mut() = None);
+    AMR_WIN.with(|w| *w.borrow_mut() = None);
+    AMR_WIN_FACTORY.with(|f| *f.borrow_mut() = None);
 
     *tray_holder.borrow_mut() = None;
     drop(single_instance_guard);
