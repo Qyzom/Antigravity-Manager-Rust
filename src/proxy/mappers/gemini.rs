@@ -29,8 +29,10 @@ pub fn build_antigravity_from_gemini(
         "request": req_obj,
         "model": upstream_model,
         "userAgent": "antigravity",
-        "requestType": "agent",
     });
+    if let Some(rt) = crate::proxy::antigravity::configured_request_type_mode() {
+        payload["requestType"] = json!(rt);
+    }
     crate::proxy::antigravity::align_official_envelope(&mut payload);
     payload
 }

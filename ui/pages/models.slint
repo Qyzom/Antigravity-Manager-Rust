@@ -1,0 +1,345 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component ModelsPage inherits VerticalLayout {
+    in-out property <string> copied_model_id;
+    in-out property <bool> group_reasoning_clones;
+    in-out property <I18nData> i18n;
+    in-out property <bool> mcp_enabled;
+    in-out property <int> mcp_search_max_results;
+    in-out property <[ModelItemData]> models;
+    in-out property <string> proxy_host;
+    in-out property <int> proxy_port;
+    in-out property <bool> show_experimental_models;
+    in-out property <bool> show_mcp_test_dialog;
+    callback copy_model_id(string);
+    callback open_diagnostic_dialog(string);
+    callback open_mcp_config_dialog();
+    callback run_mcp_diagnostic();
+    callback set_mcp_search_max_results(int);
+    callback toggle_mcp_enabled();
+    callback toggle_model(string);
+    callback toggle_reasoning_clones_grouping();
+    callback toggle_show_experimental_models();
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 14px;
+
+                        // MCP Master Card
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 12px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: center;
+                                        Text { text: root.i18n.lbl_mcp_title; font-size: 13px; font-weight: 700; color: #ffffff; }
+                                        Text { text: root.i18n.lbl_mcp_desc; font-size: 11px; color: #71717a; }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.mcp_enabled;
+                                            toggled => { root.toggle_mcp_enabled(); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a; }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: "URL: http://" + root.proxy_host + ":" + root.proxy_port + "/mcp"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: root.i18n.btn_mcp_test;
+                                            is_primary: true;
+                                            is_accent: true;
+                                            custom_height: 28px;
+                                            clicked => {
+                                                root.show_mcp_test_dialog = true;
+                                                root.run_mcp_diagnostic();
+                                            }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_mcp_config;
+                                            is_primary: false;
+                                            custom_height: 28px;
+                                            clicked => { root.open_mcp_config_dialog(); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a; }
+
+                                // Web Search Results Limit
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: center;
+                                        Text { text: root.i18n.lbl_mcp_search_results; font-size: 12px; font-weight: 600; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_mcp_search_results_desc; font-size: 11px; color: #71717a; }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            text: "3";
+                                            is_primary: root.mcp_search_max_results == 3;
+                                            is_accent: root.mcp_search_max_results == 3;
+                                            custom_height: 26px;
+                                            clicked => { root.set_mcp_search_max_results(3); }
+                                        }
+                                        ActionButton {
+                                            text: "5";
+                                            is_primary: root.mcp_search_max_results == 5;
+                                            is_accent: root.mcp_search_max_results == 5;
+                                            custom_height: 26px;
+                                            clicked => { root.set_mcp_search_max_results(5); }
+                                        }
+                                        ActionButton {
+                                            text: "10";
+                                            is_primary: root.mcp_search_max_results == 10;
+                                            is_accent: root.mcp_search_max_results == 10;
+                                            custom_height: 26px;
+                                            clicked => { root.set_mcp_search_max_results(10); }
+                                        }
+                                        ActionButton {
+                                            text: "15";
+                                            is_primary: root.mcp_search_max_results == 15;
+                                            is_accent: root.mcp_search_max_results == 15;
+                                            custom_height: 26px;
+                                            clicked => { root.set_mcp_search_max_results(15); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Reasoning Clones Grouping Toggle (Inverted: Ungroup models)
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        Text { text: root.i18n.group_reasoning_title; font-size: 13px; font-weight: 700; color: #ffffff; }
+                                        Text { text: root.i18n.group_reasoning_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    ToggleSwitch {
+                                        checked: root.group_reasoning_clones;
+                                        toggled => { root.toggle_reasoning_clones_grouping(); }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a; }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_show_experimental_models; font-size: 13px; font-weight: 700; color: #ffffff; }
+                                        Text { text: root.i18n.lbl_show_experimental_models_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    ToggleSwitch {
+                                        checked: root.show_experimental_models;
+                                        toggled => { root.toggle_show_experimental_models(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text { text: root.i18n.lbl_catalog_models_header; font-size: 11px; font-weight: 700; color: #71717a; }
+
+                        if root.models.length == 0: Rectangle {
+                            height: 64px;
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+                            HorizontalLayout {
+                                alignment: center;
+                                Text {
+                                    text: "No models available — add an active account to sync catalog";
+                                    font-size: 12px;
+                                    color: #71717a;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Model Cards
+                        for model in root.models: Rectangle {
+                            height: 44px;
+                            background: #18181b;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                alignment: space-between;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text {
+                                                text: model.display_name;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                                color: model.is_enabled ? #ffffff : #71717a;
+                                                vertical-alignment: center;
+                                            }
+
+                                            // Interactive Model ID with Copy Icon
+                                            Rectangle {
+                                                height: 22px;
+                                                border-radius: 4px;
+                                                background: root.copied_model_id == model.id 
+                                                    ? #10b98126 
+                                                    : (id_touch.has-hover ? #27272a : #00000000);
+                                                border-width: 1px;
+                                                border-color: root.copied_model_id == model.id 
+                                                    ? #10b98160 
+                                                    : (id_touch.has-hover ? #3f3f46 : #00000000);
+                                                animate background { duration: 120ms; }
+                                                animate border-color { duration: 120ms; }
+
+                                                HorizontalLayout {
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
+                                                    spacing: 4px;
+                                                    alignment: center;
+
+                                                    Text {
+                                                        text: root.copied_model_id == model.id 
+                                                            ? root.i18n.lbl_copied 
+                                                            : "— " + model.id;
+                                                        font-size: 11px;
+                                                        font-weight: root.copied_model_id == model.id ? 700 : 500;
+                                                        color: root.copied_model_id == model.id 
+                                                            ? #34d399 
+                                                            : (id_touch.has-hover ? #e4e4e7 : #71717a);
+                                                        vertical-alignment: center;
+                                                        animate color { duration: 120ms; }
+                                                    }
+                                                }
+
+                                                id_touch := TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.copy_model_id(model.id); }
+                                                }
+                                            }
+
+                                            // Thinking badge (only shown when model supports thinking and is not STT)
+                                            if model.supports_thinking && model.modality != "stt": Rectangle {
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: #27272a80;
+                                                border-width: 1px;
+                                                border-color: #3f3f46;
+                                                HorizontalLayout {
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
+                                                    Text {
+                                                        text: root.i18n.lbl_badge_thinking;
+                                                        font-size: 9px;
+                                                        font-weight: 700;
+                                                        color: #a1a1aa;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+
+                                            // Availability / Quota / Notice badge
+                                            if model.availability_status != "available" : Rectangle {
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: model.availability_status == "disabled" ? #ef444420 :
+                                                            model.availability_status == "exhausted" ? #f59e0b20 :
+                                                            model.availability_status == "unavailable" ? #a1a1aa20 : #3b82f620;
+                                                border-width: 1px;
+                                                border-color: model.availability_status == "disabled" ? #ef444460 :
+                                                            model.availability_status == "exhausted" ? #f59e0b60 :
+                                                            model.availability_status == "unavailable" ? #a1a1aa60 : #3b82f660;
+                                                HorizontalLayout {
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
+                                                    Text {
+                                                        text: model.availability_status == "disabled" ? root.i18n.lbl_model_disabled :
+                                                              model.availability_status == "exhausted" ? root.i18n.lbl_model_exhausted :
+                                                              model.availability_status == "unavailable" ? root.i18n.lbl_model_unavailable :
+                                                              root.i18n.lbl_model_notice;
+                                                        font-size: 9px;
+                                                        font-weight: 700;
+                                                        color: model.availability_status == "disabled" ? #f87171 :
+                                                               model.availability_status == "exhausted" ? #fbbf24 :
+                                                               model.availability_status == "unavailable" ? #d4d4d8 : #60a5fa;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    alignment: end;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ActionButton {
+                                            text: root.i18n.btn_test_dialog;
+                                            is_primary: false;
+                                            custom_height: 26px;
+                                            clicked => { root.open_diagnostic_dialog(model.id); }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: model.is_enabled;
+                                            toggled => { root.toggle_model(model.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ==========================================
+
+}

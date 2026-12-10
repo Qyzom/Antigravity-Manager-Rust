@@ -1,0 +1,129 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component ConnectorsPage inherits VerticalLayout {
+    in-out property <string> conn_sync_flash_id;
+    in-out property <string> conn_syncing_id;
+    in-out property <[ConnectorItemData]> connectors_list;
+    in-out property <I18nData> i18n;
+    callback sync_connector_now(string);
+    callback toggle_connector(string, bool);
+
+                    VerticalLayout {
+                        spacing: 12px;
+
+                        for conn in root.connectors_list: Rectangle {
+                            background: conn.enabled ? #141916 : #141418;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: conn.enabled ? #22c55e44 : #27272a;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 10px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 12px;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            Text {
+                                                text: conn.name;
+                                                font-size: 14px;
+                                                font-weight: 700;
+                                                color: #ffffff;
+                                                vertical-alignment: center;
+                                            }
+                                            Rectangle {
+                                                height: 20px;
+                                                border-radius: 4px;
+                                                background: conn.status_kind == "synced" ? #12291b : (conn.status_kind == "outdated" ? #2c220f : (conn.status_kind == "error" ? #2d1414 : #1e1e24));
+                                                border-width: 1px;
+                                                border-color: conn.status_kind == "synced" ? #22c55e : (conn.status_kind == "outdated" ? #f59e0b : (conn.status_kind == "error" ? #ef4444 : #3f3f46));
+                                                HorizontalLayout {
+                                                    padding-left: 7px;
+                                                    padding-right: 7px;
+                                                    Text {
+                                                        text: conn.status_text;
+                                                        font-size: 9px;
+                                                        font-weight: 700;
+                                                        color: conn.status_kind == "synced" ? #4ade80 : (conn.status_kind == "outdated" ? #fbbf24 : (conn.status_kind == "error" ? #f87171 : #a1a1aa));
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: conn.description;
+                                            font-size: 11px;
+                                            color: #a1a1aa;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        alignment: end;
+
+                                        if conn.enabled: VerticalLayout {
+                                            alignment: center;
+                                            ActionButton {
+                                                text: root.conn_syncing_id == conn.id
+                                                    ? root.i18n.lbl_updating
+                                                    : (root.conn_sync_flash_id == conn.id ? root.i18n.conn_status_synced : root.i18n.conn_btn_sync_now);
+                                                is_accent: root.conn_sync_flash_id == conn.id;
+                                                is_disabled: root.conn_syncing_id == conn.id;
+                                                custom_height: 28px;
+                                                clicked => { root.sync_connector_now(conn.id); }
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: conn.enabled;
+                                                toggled => { root.toggle_connector(conn.id, !conn.enabled); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a80; }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: root.i18n.conn_lbl_config_path;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: #71717a;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: conn.config_path;
+                                        font-family: "monospace";
+                                        font-size: 10px;
+                                        color: #94a3b8;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 28px; }
+                    }
+}

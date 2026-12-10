@@ -1,0 +1,163 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component LogsPage inherits VerticalLayout {
+    in-out property <I18nData> i18n;
+    in-out property <[LogEntryData]> log_entries;
+    in-out property <bool> logging_enabled;
+    in-out property <int> max_log_capacity;
+    callback clear_logs();
+    callback open_log_details(string);
+    callback set_max_logs(int);
+    callback toggle_logging();
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 12px;
+
+                        // Logs Toolbar
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 16px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Text { text: root.i18n.lbl_enable_logging; font-size: 12px; font-weight: 600; color: #ffffff; vertical-alignment: center; }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: root.logging_enabled;
+                                                toggled => { root.toggle_logging(); }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 16px;
+                                        alignment: end;
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            Text { text: root.i18n.lbl_max_logs + ":"; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
+                                            ActionButton {
+                                                text: "50";
+                                                custom_height: 28px;
+                                                is_primary: root.max_log_capacity == 50;
+                                                is_accent: root.max_log_capacity == 50;
+                                                clicked => { root.set_max_logs(50); }
+                                            }
+                                            ActionButton {
+                                                text: "100";
+                                                custom_height: 28px;
+                                                is_primary: root.max_log_capacity == 100;
+                                                is_accent: root.max_log_capacity == 100;
+                                                clicked => { root.set_max_logs(100); }
+                                            }
+                                            ActionButton {
+                                                text: "250";
+                                                custom_height: 28px;
+                                                is_primary: root.max_log_capacity == 250;
+                                                is_accent: root.max_log_capacity == 250;
+                                                clicked => { root.set_max_logs(250); }
+                                            }
+                                            ActionButton {
+                                                text: "500";
+                                                custom_height: 28px;
+                                                is_primary: root.max_log_capacity == 500;
+                                                is_accent: root.max_log_capacity == 500;
+                                                clicked => { root.set_max_logs(500); }
+                                            }
+                                        }
+
+                                        ActionButton {
+                                            text: root.i18n.btn_clear_logs;
+                                            custom_height: 28px;
+                                            is_primary: false;
+                                            clicked => { root.clear_logs(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Logs Table
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 6px;
+
+                                // Table Header
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    Text { text: root.i18n.lbl_col_time; width: 70px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    Text { text: root.i18n.lbl_col_method; width: 60px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    Text { text: root.i18n.lbl_col_endpoint; horizontal-stretch: 1; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    Text { text: root.i18n.lbl_col_model; width: 160px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    Text { text: root.i18n.lbl_col_status; width: 75px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    Text { text: root.i18n.lbl_col_tokens; width: 60px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    Text { text: root.i18n.lbl_col_latency; width: 65px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                }
+
+                                for log in root.log_entries: Rectangle {
+                                    height: 32px;
+                                    border-radius: 6px;
+                                    background: #121214;
+
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        Text { text: log.time; width: 70px; font-size: 11px; color: #71717a; vertical-alignment: center; }
+                                        Text { text: log.method; width: 60px; font-size: 11px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                        Text { text: log.path; horizontal-stretch: 1; font-size: 11px; color: #d4d4d8; vertical-alignment: center; }
+                                        Text { text: log.model; width: 160px; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
+                                        Text {
+                                            text: log.status == 200 ? "200 OK" : (log.status + "");
+                                            width: 75px;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            color: log.status == 200 ? #4ade80 : #f87171;
+                                            vertical-alignment: center;
+                                        }
+                                        Text { text: log.tokens + ""; width: 60px; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
+                                        Text { text: log.latency_ms + "ms"; width: 65px; font-size: 11px; color: #71717a; vertical-alignment: center; }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.open_log_details(log.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ==========================================
+                    // TAB 6: STATISTICS
+                    // ==========================================
+
+}

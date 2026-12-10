@@ -19,6 +19,26 @@ pub mod envelope;
 pub use envelope::*;
 pub use thought_cache::*;
 
+static REQUEST_TYPE_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Sets upstream `requestType` mode (`"agent"` = 0, `"standard"` = 1, `"none"` = 2).
+pub fn set_request_type_mode(mode: &str) {
+    let code = match mode.trim().to_ascii_lowercase().as_str() {
+        "standard" => 1,
+        "none" => 2,
+        _ => 0,
+    };
+    REQUEST_TYPE_MODE.store(code, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn configured_request_type_mode() -> Option<&'static str> {
+    match REQUEST_TYPE_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Some("standard"),
+        2 => None,
+        _ => Some("agent"),
+    }
+}
+
 pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     let lower = requested.trim().to_lowercase();
     let clean = lower
@@ -1402,12 +1422,12 @@ pub fn build_antigravity_payload_with_meta(
         .unwrap_or(1)
         .max(1);
     let (request_id, _) = build_official_request_id(prefix, None, None, turn);
-    let request_type = if is_image_request {
-        "image_gen"
+    let request_type_opt: Option<&'static str> = if is_image_request {
+        Some("image_gen")
     } else if is_web_search_model {
-        "web_search"
+        Some("web_search")
     } else {
-        "agent"
+        configured_request_type_mode()
     };
 
     let mut payload = serde_json::json!({
@@ -1416,8 +1436,10 @@ pub fn build_antigravity_payload_with_meta(
         "request": inner_request,
         "model": upstream_model,
         "userAgent": "antigravity",
-        "requestType": request_type,
     });
+    if let Some(rt) = request_type_opt {
+        payload["requestType"] = Value::String(rt.to_string());
+    }
     align_official_envelope(&mut payload);
     payload
 }
@@ -1775,12 +1797,12 @@ pub fn build_antigravity_payload_from_claude_with_meta(
         .unwrap_or(1)
         .max(1);
     let (request_id, _) = build_official_request_id(prefix, None, None, turn);
-    let request_type = if is_image_request {
-        "image_gen"
+    let request_type_opt: Option<&'static str> = if is_image_request {
+        Some("image_gen")
     } else if is_web_search_model {
-        "web_search"
+        Some("web_search")
     } else {
-        "agent"
+        configured_request_type_mode()
     };
 
     let mut payload = serde_json::json!({
@@ -1789,8 +1811,10 @@ pub fn build_antigravity_payload_from_claude_with_meta(
         "request": inner_request,
         "model": upstream_model,
         "userAgent": "antigravity",
-        "requestType": request_type,
     });
+    if let Some(rt) = request_type_opt {
+        payload["requestType"] = Value::String(rt.to_string());
+    }
     align_official_envelope(&mut payload);
     payload
 }

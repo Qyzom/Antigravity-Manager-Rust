@@ -451,6 +451,10 @@ pub struct TranslationBundle {
     pub lbl_high_risk_tag: String,
     pub lbl_auto_start_proxy: String,
     pub lbl_auto_start_proxy_desc: String,
+    pub lbl_web_admin: String,
+    pub lbl_web_admin_desc: String,
+    pub lbl_request_type_mode: String,
+    pub lbl_request_type_mode_desc: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {

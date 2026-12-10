@@ -1,4 +1,4 @@
-use crate::{ConnectorItemData, MainWindow, ModelItemData};
+use crate::{AccountData, ConnectorItemData, MainWindow, ModelItemData};
 use amr::config::AppConfig;
 use amr::i18n::{get_translations, Language};
 use amr::proxy::antigravity;
@@ -484,5 +484,89 @@ pub(crate) fn get_display_models(cfg: &AppConfig) -> Vec<ModelItemData> {
         });
     }
     result
+}
+
+pub(crate) fn build_account_data_list(cfg: &AppConfig) -> Vec<AccountData> {
+    let is_ru = cfg.language.eq_ignore_ascii_case("ru");
+    let is_zh = cfg.language.eq_ignore_ascii_case("zh");
+    let lang = Language::from_str_code(&cfg.language);
+
+    cfg.accounts
+        .iter()
+        .map(|acc| AccountData {
+            id: acc.id.clone().into(),
+            name: acc.name.clone().into(),
+            provider: acc.provider.clone().into(),
+            base_url: acc.base_url.clone().into(),
+            api_key_masked: if acc.api_key.is_empty() {
+                "No key".into()
+            } else {
+                "••••••••".into()
+            },
+            fingerprint: acc.fingerprint.clone().into(),
+            tier: acc.tier.clone().into(),
+            quota_used: acc.quota_used as i32,
+            quota_limit: acc.quota_limit as i32,
+            quota_percent: acc.claude_percent,
+            quota_reset: AppConfig::localize_reset_str(&acc.claude_reset, is_ru, is_zh).into(),
+            claude_percent: acc.claude_percent,
+            claude_pct_text: cfg.format_percent_num(acc.claude_percent as f64).into(),
+            claude_reset: AppConfig::localize_reset_str(&acc.claude_reset, is_ru, is_zh).into(),
+            claude_weekly_percent: acc.claude_weekly_percent,
+            claude_weekly_pct_text: cfg
+                .format_percent_num(acc.claude_weekly_percent as f64)
+                .into(),
+            claude_weekly_reset: AppConfig::localize_reset_str(
+                &acc.claude_weekly_reset,
+                is_ru,
+                is_zh,
+            )
+            .into(),
+            gemini_percent: acc.gemini_percent,
+            gemini_pct_text: cfg.format_percent_num(acc.gemini_percent as f64).into(),
+            gemini_reset: AppConfig::localize_reset_str(&acc.gemini_reset, is_ru, is_zh).into(),
+            gemini_weekly_percent: acc.gemini_weekly_percent,
+            gemini_weekly_pct_text: cfg
+                .format_percent_num(acc.gemini_weekly_percent as f64)
+                .into(),
+            gemini_weekly_reset: AppConfig::localize_reset_str(
+                &acc.gemini_weekly_reset,
+                is_ru,
+                is_zh,
+            )
+            .into(),
+            status: acc.status.clone().into(),
+            is_active: acc.is_active,
+            error_message: acc.error_message.clone().unwrap_or_default().into(),
+            is_updating: false,
+            update_status_text: "".into(),
+            added_at_text: format_elapsed_time(acc.added_at.unwrap_or(0), lang).into(),
+            proxy_url: acc.proxy_url.clone().unwrap_or_default().into(),
+        })
+        .collect()
+}
+
+pub(crate) fn sync_dashboard_quota_summary(w: &MainWindow, cfg: &AppConfig) {
+    let (nearest_cl_time, nearest_cl_acc) = cfg.nearest_reset_details(true, false);
+    let (nearest_gm_time, nearest_gm_acc) = cfg.nearest_reset_details(false, false);
+    let (pool_act, pool_exh, pool_dis) = cfg.pool_status_counts();
+    w.set_global_claude_percent(cfg.aggregate_claude_percent());
+    w.set_global_claude_label(cfg.format_claude_quota().into());
+    w.set_global_claude_reset(nearest_cl_time.into());
+    w.set_dash_nearest_claude_account(nearest_cl_acc.into());
+    w.set_global_claude_weekly_percent(cfg.aggregate_claude_weekly_percent());
+    w.set_global_claude_weekly_label(cfg.format_claude_weekly_quota().into());
+    w.set_global_claude_weekly_reset(cfg.nearest_claude_weekly_reset().into());
+    w.set_global_gemini_percent(cfg.aggregate_gemini_percent());
+    w.set_global_gemini_label(cfg.format_gemini_quota().into());
+    w.set_global_gemini_reset(nearest_gm_time.into());
+    w.set_dash_nearest_gemini_account(nearest_gm_acc.into());
+    w.set_global_gemini_weekly_percent(cfg.aggregate_gemini_weekly_percent());
+    w.set_global_gemini_weekly_label(cfg.format_gemini_weekly_quota().into());
+    w.set_global_gemini_weekly_reset(cfg.nearest_gemini_weekly_reset().into());
+    w.set_dash_pool_summary(
+        format!("{} active | {} disabled", pool_act + pool_exh, pool_dis).into(),
+    );
+    w.set_healthy_accounts_count(cfg.accounts.iter().filter(|a| a.is_active).count() as i32);
 }
 

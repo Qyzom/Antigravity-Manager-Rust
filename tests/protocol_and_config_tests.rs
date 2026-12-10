@@ -1130,5 +1130,111 @@ mod tests {
 
         // Refinement: positive Claude quota always promotes to PRO
         assert_eq!(refine_tier_from_models("PRO PROMO", &gemini_only, 80), "PRO");
+
+        // Google AI Plus (g1-plus-tier) classification & refinement
+        assert_eq!(
+            classify_tier_from_info(Some("g1-plus-tier"), Some("Google AI Plus"), None, None),
+            "PLUS"
+        );
+        assert_eq!(refine_tier_from_models("PLUS", &gemini_only, 0), "PLUS");
+    }
+
+    #[test]
+    fn test_request_type_mode_configuration() {
+        use amr::proxy::antigravity::{configured_request_type_mode, set_request_type_mode};
+        set_request_type_mode("standard");
+        assert_eq!(configured_request_type_mode(), Some("standard"));
+        set_request_type_mode("none");
+        assert_eq!(configured_request_type_mode(), None);
+        set_request_type_mode("agent");
+        assert_eq!(configured_request_type_mode(), Some("agent"));
+    }
+
+    #[test]
+    fn test_late_oauth_state_completion() {
+        use amr::proxy::antigravity::{
+            consume_oauth_state, generate_oauth_state, is_oauth_state_recently_completed,
+            mark_oauth_state_completed,
+        };
+        let state = generate_oauth_state();
+        assert!(consume_oauth_state(&state));
+        assert!(!consume_oauth_state(&state));
+        mark_oauth_state_completed(&state);
+        assert!(is_oauth_state_recently_completed(&state));
+    }
+
+    #[test]
+    fn test_regex_and_series_model_routing() {
+        use amr::proxy::router::{apply_model_routing_rules, validate_routing_pattern};
+        let rules = vec![
+            ("^claude-3-5-sonnet.*".to_string(), "claude-sonnet-4-6".to_string()),
+            ("gpt-4*".to_string(), "gemini-3.8-flash".to_string()),
+            ("exact-model".to_string(), "target-model".to_string()),
+        ];
+        assert!(validate_routing_pattern("^claude-3-5-sonnet.*").is_ok());
+        assert!(validate_routing_pattern("[unclosed").is_err());
+
+        assert_eq!(
+            apply_model_routing_rules("claude-3-5-sonnet-20241022", &rules),
+            "claude-sonnet-4-6"
+        );
+        // Preserves reasoning effort suffix when matched on base
+        assert_eq!(
+            apply_model_routing_rules("gpt-4o (high)", &rules),
+            "gemini-3.8-flash (high)"
+        );
+        // Plain literal without regex syntax does not substring-match longer IDs
+        assert_eq!(
+            apply_model_routing_rules("exact-model-v2", &rules),
+            "exact-model-v2"
+        );
+        assert_eq!(
+            apply_model_routing_rules("gemini-2.5-pro", &rules),
+            "gemini-2.5-pro"
+        );
+    }
+
+    #[test]
+    fn test_images_size_and_responses_conversion() {
+        use amr::proxy::server::images_handler::parse_size_and_aspect_ratio;
+        use amr::proxy::server::responses_handler::{
+            convert_chat_json_to_responses, convert_responses_request_to_chat,
+        };
+        assert_eq!(
+            parse_size_and_aspect_ratio(Some("1792x1024"), None, Some("hd")),
+            (Some("16:9".to_string()), Some("2K".to_string()))
+        );
+        assert_eq!(
+            parse_size_and_aspect_ratio(Some("1024x1024"), Some("4:3"), Some("4k")),
+            (Some("4:3".to_string()), Some("4K".to_string()))
+        );
+
+        let resp_req = serde_json::json!({
+            "model": "gpt-5.4",
+            "instructions": "Be concise.",
+            "input": [
+                { "type": "reasoning", "summary": [] },
+                { "type": "message", "role": "user", "content": "Hello" },
+                { "type": "function_call", "call_id": "c1", "name": "fn_a", "arguments": "{}" },
+                { "type": "function_call", "call_id": "c2", "name": "fn_b", "arguments": "{}" }
+            ],
+            "max_output_tokens": 512,
+            "reasoning": { "effort": "high" }
+        });
+        let chat_req = convert_responses_request_to_chat(&resp_req);
+        assert_eq!(chat_req.model, "gpt-5.4");
+        // system + user + single grouped assistant message with 2 tool_calls (reasoning skipped)
+        assert_eq!(chat_req.messages.len(), 3);
+        assert_eq!(chat_req.messages[2].tool_calls.as_ref().map(|v| v.len()), Some(2));
+        assert_eq!(chat_req.reasoning_effort.as_deref(), Some("high"));
+
+        let chat_resp = serde_json::json!({
+            "choices": [{ "message": { "role": "assistant", "content": "Hi!" } }],
+            "usage": { "prompt_tokens": 10, "completion_tokens": 5 }
+        });
+        let converted = convert_chat_json_to_responses(&chat_resp, "gpt-5.4");
+        assert_eq!(converted["object"], "response");
+        assert_eq!(converted["output_text"], "Hi!");
+        assert_eq!(converted["usage"]["total_tokens"], 15);
     }
 }

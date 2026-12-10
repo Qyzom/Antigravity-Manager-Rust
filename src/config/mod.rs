@@ -1,0 +1,346 @@
+pub mod models;
+pub mod persistence;
+pub mod quota;
+pub mod types;
+
+pub use types::*;
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+pub(crate) static CUSTOM_CONFIG_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub port: u16,
+    pub host: String,
+    pub minimize_to_tray: bool,
+    #[serde(default)]
+    pub autostart: bool,
+    pub portable_mode: bool,
+    pub expose_reasoning_variants: bool, // Exposes (low), (medium), (high) model clones
+    #[serde(default)]
+    pub config_version: String,
+    #[serde(default)]
+    pub quota_show_hundredths: bool,
+    #[serde(default, rename = "quota_display_mode", skip_serializing)]
+    pub legacy_quota_display_mode: Option<String>,
+    #[serde(default = "default_quota_view_mode")]
+    pub quota_view_mode: String, // "both", "5hour", "weekly"
+    #[serde(default)]
+    pub hide_sidebar_brand: bool, // Collapses top brand in sidebar
+    #[serde(default = "default_language")]
+    pub language: String, // "en", "ru", "zh"
+    #[serde(default = "default_true")]
+    pub log_enabled: bool,
+    #[serde(default = "default_max_log_entries")]
+    pub max_log_entries: usize,
+    #[serde(default = "default_true")]
+    pub group_reasoning_clones: bool,
+    #[serde(default)]
+    pub routing_strategy: RoutingStrategy,
+    #[serde(default)]
+    pub cache_affinity_mode: CacheAffinityMode,
+    #[serde(default = "default_session_ttl")]
+    pub session_sticky_ttl_secs: u64,
+    #[serde(default = "default_imbalance_threshold")]
+    pub quota_imbalance_threshold: u32,
+    #[serde(default = "default_true")]
+    pub failover_on_429: bool,
+    #[serde(default = "default_refresh_interval")]
+    pub quota_refresh_interval_secs: u64,
+    #[serde(default = "default_timeout")]
+    pub request_timeout_secs: u64,
+    #[serde(default = "default_heartbeat")]
+    pub heartbeat_interval_secs: u64,
+    #[serde(default = "default_fingerprint")]
+    pub default_fingerprint: String,
+    #[serde(default = "default_protection_threshold")]
+    pub quota_protection_threshold: u8,
+    #[serde(default = "default_true")]
+    pub mcp_enabled: bool,
+    #[serde(default = "default_mcp_search_max_results")]
+    pub mcp_search_max_results: u32,
+    #[serde(default = "default_true")]
+    pub standardized_error_handling: bool,
+    #[serde(default = "default_true")]
+    pub lock_production_endpoints: bool,
+    #[serde(default = "default_true")]
+    pub cooldown_on_429: bool,
+    #[serde(default = "default_cooldown_duration")]
+    pub cooldown_duration_secs: u64,
+    #[serde(default = "default_jitter_percent")]
+    pub cooldown_jitter_percent: u8,
+    #[serde(default = "default_spoof_platform")]
+    pub spoof_platform: String,
+    #[serde(default = "default_spoof_ide_version")]
+    pub spoof_ide_version: String,
+    #[serde(default = "default_spoof_arch")]
+    pub spoof_arch: String,
+    #[serde(default = "default_true")]
+    pub auto_rotate_fp_on_limit: bool,
+    #[serde(default = "default_true")]
+    pub request_jitter: bool,
+    #[serde(default = "default_active_refresh_mins")]
+    pub active_account_refresh_mins: u32,
+    #[serde(default = "default_pool_refresh_mins")]
+    pub pool_account_refresh_mins: u32,
+    #[serde(default = "default_jitter_percent")]
+    pub cadence_jitter_percent: u8,
+    #[serde(default = "default_true")]
+    pub show_logs_tab: bool,
+    #[serde(default = "default_true")]
+    pub show_stats_tab: bool,
+    #[serde(default = "default_true")]
+    pub show_connectors_tab: bool,
+    #[serde(default = "default_true")]
+    pub enable_billing_emulation: bool,
+    #[serde(default = "default_true")]
+    pub check_updates_startup: bool,
+    #[serde(default)]
+    pub clear_logs_on_exit: bool,
+    #[serde(default)]
+    pub hide_unavailable_models: bool,
+    /// When enabled, requests with no thinking (off/none) are sent as "low" thinking
+    /// because the official Antigravity client has no "off" level. Optional spoofing aid.
+    #[serde(default)]
+    pub thinking_off_to_low: bool,
+    #[serde(default = "default_true")]
+    pub show_experimental_models: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_metrics: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_claude_quota: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_gemini_quota: bool,
+    #[serde(default = "default_true")]
+    pub dash_show_nearest_reset: bool,
+    /// Maximum simultaneous upstream requests allowed per Google account (0 = unlimited).
+    #[serde(default = "default_max_concurrent_per_account")]
+    pub max_concurrent_per_account: u32,
+    /// Minimum randomized interval (ms, ±20% jitter) between requests on the same account.
+    #[serde(default = "default_request_pacing_ms")]
+    pub request_pacing_ms: u64,
+    /// TLS/HTTP2 fingerprint emulation profile ("AUTO", "Chrome134", "Chrome135", "Chrome136").
+    #[serde(default = "default_spoof_tls_profile")]
+    pub spoof_tls_profile: String,
+    /// Neutralizes third-party CLI agent names and billing headers in prompts/systemInstruction.
+    #[serde(default = "default_true")]
+    pub spoof_sanitize_client_markers: bool,
+    /// Automatically folds systemInstruction into contents once on WAF-429 without Retry-After.
+    #[serde(default = "default_true")]
+    pub waf_429_fold_retry: bool,
+    /// Explicitly unlocked by the user after reading the anti-fraud warning and 5s wait.
+    #[serde(default)]
+    pub spoofing_unlocked: bool,
+    /// Sends `anthropic-beta: claude-code-20250219` header on Claude upstream requests.
+    #[serde(default)]
+    pub spoof_anthropic_beta: bool,
+    /// Default maxOutputTokens injected for Claude requests when unspecified (64000 official).
+    #[serde(default = "default_spoof_claude_max_tokens")]
+    pub spoof_claude_max_tokens: u32,
+    /// Derives FNV-1a negative-integer sessionId and deterministic UUIDv5-as-v4 conversationId.
+    #[serde(default = "default_true")]
+    pub spoof_session_id_fnv: bool,
+    /// Injects skip_thought_signature_validator for Gemini / strips thoughtSignature for Claude.
+    #[serde(default = "default_true")]
+    pub spoof_thinking_signature: bool,
+    #[serde(default = "default_master_api_key")]
+    pub master_api_key: String,
+    pub accounts: Vec<UpstreamAccount>,
+    pub active_account_id: Option<String>,
+    pub models: Vec<ModelCatalogItem>,
+    #[serde(default)]
+    pub default_agent_model: Option<String>,
+    #[serde(default)]
+    pub web_search_models: Vec<String>,
+    #[serde(default)]
+    pub enabled_connectors: Vec<String>,
+    #[serde(default = "default_reasoning_mode_val")]
+    pub default_reasoning_mode: String,
+    /// Optional wildcard allowlist for model IDs (empty = allow all).
+    #[serde(default)]
+    pub model_allowlist: Vec<String>,
+    /// Start the local proxy server automatically on application launch (default: false).
+    #[serde(default)]
+    pub auto_start_proxy: bool,
+    /// Upstream `requestType` mode for non-search/non-image requests: `"agent"` | `"standard"` | `"none"`.
+    #[serde(default = "default_request_type_mode")]
+    pub request_type_mode: String,
+    /// Custom regex/series model routing rules: `(pattern, target_model)`.
+    #[serde(default)]
+    pub model_routing_rules: Vec<(String, String)>,
+    /// Enable optional lightweight headless Web Admin UI at `/admin` (protected by `master_api_key`).
+    #[serde(default)]
+    pub web_admin_enabled: bool,
+}
+
+fn default_reasoning_mode_val() -> String {
+    "off".to_string()
+}
+
+fn default_master_api_key() -> String {
+    format!(
+        "sk-amr-{}",
+        &uuid::Uuid::new_v4().simple().to_string()[..16]
+    )
+}
+
+fn default_session_ttl() -> u64 {
+    900
+}
+
+fn default_imbalance_threshold() -> u32 {
+    25
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_cooldown_duration() -> u64 {
+    300
+}
+
+fn default_refresh_interval() -> u64 {
+    300
+}
+
+fn default_timeout() -> u64 {
+    120
+}
+
+fn default_heartbeat() -> u64 {
+    12
+}
+
+fn default_fingerprint() -> String {
+    "Google Antigravity Client (1.107.0)".to_string()
+}
+
+fn default_protection_threshold() -> u8 {
+    10
+}
+
+fn default_mcp_search_max_results() -> u32 {
+    5
+}
+
+fn default_active_refresh_mins() -> u32 {
+    2
+}
+
+fn default_pool_refresh_mins() -> u32 {
+    15
+}
+
+fn default_jitter_percent() -> u8 {
+    15
+}
+
+fn default_spoof_arch() -> String {
+    "AUTO".to_string()
+}
+
+fn default_max_concurrent_per_account() -> u32 {
+    2
+}
+
+fn default_request_pacing_ms() -> u64 {
+    250
+}
+
+fn default_spoof_tls_profile() -> String {
+    "AUTO".to_string()
+}
+
+fn default_spoof_claude_max_tokens() -> u32 {
+    64000
+}
+
+fn default_request_type_mode() -> String {
+    "agent".to_string()
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            port: 8045,
+            host: "127.0.0.1".to_string(),
+            minimize_to_tray: true,
+            autostart: false,
+            portable_mode: false,
+            expose_reasoning_variants: true,
+            config_version: default_config_version(),
+            quota_show_hundredths: false,
+            legacy_quota_display_mode: None,
+            quota_view_mode: "both".to_string(),
+            hide_sidebar_brand: false,
+            language: "en".to_string(),
+            log_enabled: true,
+            max_log_entries: 100,
+            group_reasoning_clones: true,
+            routing_strategy: RoutingStrategy::Failover,
+            cache_affinity_mode: CacheAffinityMode::Balanced,
+            session_sticky_ttl_secs: 900,
+            quota_imbalance_threshold: 25,
+            failover_on_429: true,
+            quota_refresh_interval_secs: 300,
+            request_timeout_secs: 120,
+            heartbeat_interval_secs: 12,
+            default_fingerprint: default_fingerprint(),
+            quota_protection_threshold: 10,
+            mcp_enabled: true,
+            mcp_search_max_results: 5,
+            standardized_error_handling: true,
+            lock_production_endpoints: true,
+            cooldown_on_429: true,
+            cooldown_duration_secs: 300,
+            cooldown_jitter_percent: 15,
+            spoof_platform: "AUTO".to_string(),
+            spoof_ide_version: VERSION_ANTIGRAVITY_LATEST.to_string(),
+            spoof_arch: "AUTO".to_string(),
+            auto_rotate_fp_on_limit: true,
+            request_jitter: true,
+            active_account_refresh_mins: 2,
+            pool_account_refresh_mins: 15,
+            cadence_jitter_percent: 15,
+            show_logs_tab: true,
+            show_stats_tab: true,
+            show_connectors_tab: true,
+            enable_billing_emulation: true,
+            check_updates_startup: true,
+            clear_logs_on_exit: false,
+            hide_unavailable_models: false,
+            thinking_off_to_low: false,
+            show_experimental_models: true,
+            dash_show_metrics: true,
+            dash_show_claude_quota: true,
+            dash_show_gemini_quota: true,
+            dash_show_nearest_reset: true,
+            max_concurrent_per_account: default_max_concurrent_per_account(),
+            request_pacing_ms: default_request_pacing_ms(),
+            spoof_tls_profile: default_spoof_tls_profile(),
+            spoof_sanitize_client_markers: true,
+            waf_429_fold_retry: true,
+            spoofing_unlocked: false,
+            spoof_anthropic_beta: false,
+            spoof_claude_max_tokens: default_spoof_claude_max_tokens(),
+            spoof_session_id_fnv: true,
+            spoof_thinking_signature: true,
+            master_api_key: default_master_api_key(),
+            accounts: Vec::new(),
+            active_account_id: None,
+            models: Vec::new(),
+            default_agent_model: None,
+            web_search_models: Vec::new(),
+            enabled_connectors: Vec::new(),
+            default_reasoning_mode: default_reasoning_mode_val(),
+            model_allowlist: Vec::new(),
+            auto_start_proxy: false,
+            request_type_mode: default_request_type_mode(),
+            model_routing_rules: Vec::new(),
+            web_admin_enabled: false,
+        }
+    }
+}
