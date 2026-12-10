@@ -369,6 +369,86 @@ pub fn resolve_model(requested_model: &str, account: &UpstreamAccount) -> String
     m
 }
 
+fn compile_routing_regex(pat: &str) -> Result<Option<regex::Regex>, String> {
+    let trimmed = pat.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let has_regex_syntax = trimmed.contains('^')
+        || trimmed.contains('$')
+        || trimmed.contains('[')
+        || trimmed.contains('|')
+        || trimmed.contains('\\')
+        || trimmed.contains('+')
+        || trimmed.contains('?')
+        || trimmed.contains('{')
+        || trimmed.contains(".*");
+
+    let regex_str = if !has_regex_syntax && trimmed.contains('*') {
+        format!("^(?i){}$", regex::escape(trimmed).replace(r"\*", ".*"))
+    } else if has_regex_syntax {
+        trimmed.to_string()
+    } else {
+        // Plain literal without regex metacharacters: exact case-insensitive match only
+        return Ok(None);
+    };
+
+    static REGEX_CACHE: std::sync::OnceLock<
+        parking_lot::RwLock<std::collections::HashMap<String, regex::Regex>>,
+    > = std::sync::OnceLock::new();
+    let cache = REGEX_CACHE.get_or_init(|| parking_lot::RwLock::new(std::collections::HashMap::new()));
+    if let Some(re) = cache.read().get(&regex_str) {
+        return Ok(Some(re.clone()));
+    }
+    let re = regex::Regex::new(&regex_str).map_err(|e| e.to_string())?;
+    let mut w = cache.write();
+    if w.len() >= 128 {
+        w.clear();
+    }
+    w.insert(regex_str, re.clone());
+    Ok(Some(re))
+}
+
+pub fn validate_routing_pattern(pattern: &str) -> Result<(), String> {
+    compile_routing_regex(pattern).map(|_| ())
+}
+
+fn routing_pattern_matches(pat: &str, candidate: &str) -> bool {
+    if pat.eq_ignore_ascii_case(candidate) {
+        return true;
+    }
+    if let Ok(Some(re)) = compile_routing_regex(pat) {
+        return re.is_match(candidate);
+    }
+    false
+}
+
+/// Applies user-configured regex / series routing rules (`(pattern, target_model)`)
+/// in order. Preserves reasoning effort suffixes when matching the base model name.
+pub fn apply_model_routing_rules(requested_model: &str, rules: &[(String, String)]) -> String {
+    let trimmed = requested_model.trim();
+    let (base, effort) = parse_model_and_reasoning(trimmed, None);
+    let suffix_part = trimmed.strip_prefix(&base).unwrap_or("");
+
+    for (pattern, target) in rules {
+        let pat = pattern.trim();
+        let tgt = target.trim();
+        if pat.is_empty() || tgt.is_empty() {
+            continue;
+        }
+        if routing_pattern_matches(pat, trimmed)
+            || (!suffix_part.is_empty() && routing_pattern_matches(pat, &base))
+        {
+            let (_, tgt_effort) = parse_model_and_reasoning(tgt, None);
+            if !suffix_part.is_empty() && tgt_effort.is_none() && effort.is_some() {
+                return format!("{}{}", tgt, suffix_part);
+            }
+            return tgt.to_string();
+        }
+    }
+    requested_model.to_string()
+}
+
 pub fn convert_openai_to_claude(
     req: &OpenAIChatRequest,
     target_model: &str,

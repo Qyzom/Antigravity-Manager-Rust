@@ -11,6 +11,12 @@ pub mod claude_handler;
 use claude_handler::claude_messages;
 pub mod diagnostics;
 pub use diagnostics::*;
+pub mod admin_ui;
+use admin_ui::{admin_page, admin_status, admin_toggle_account, admin_update_settings};
+pub mod images_handler;
+use images_handler::images_generations;
+pub mod responses_handler;
+use responses_handler::responses_endpoint;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -259,8 +265,6 @@ pub(crate) async fn refresh_account_token_and_save(
     }
     let config_arc = state.config.clone();
     tokio::task::spawn_blocking(move || {
-        static SAVE_LOCK: std::sync::OnceLock<parking_lot::Mutex<()>> = std::sync::OnceLock::new();
-        let _save_guard = SAVE_LOCK.get_or_init(|| parking_lot::Mutex::new(())).lock();
         let snapshot = config_arc.read().clone();
         let _ = snapshot.save();
     });
@@ -326,6 +330,8 @@ async fn require_master_api_key(
         || path == "/health"
         || path == "/health/"
         || path == "/oauth/callback"
+        || path == "/admin"
+        || path == "/admin/"
     {
         return next.run(req).await;
     }
@@ -339,7 +345,7 @@ async fn require_master_api_key(
     };
     if expected_key.is_empty() {
         let is_loopback = matches!(bound_host.as_str(), "127.0.0.1" | "::1" | "localhost" | "");
-        if is_loopback {
+        if is_loopback && !path.starts_with("/admin/api/") {
             return next.run(req).await;
         }
         return (
@@ -421,6 +427,14 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/v1/chat/completions/", post(chat_completions))
         .route("/chat/completions", post(chat_completions))
         .route("/chat/completions/", post(chat_completions))
+        .route("/v1/responses", post(responses_endpoint))
+        .route("/v1/responses/", post(responses_endpoint))
+        .route("/responses", post(responses_endpoint))
+        .route("/responses/", post(responses_endpoint))
+        .route("/v1/images/generations", post(images_generations))
+        .route("/v1/images/generations/", post(images_generations))
+        .route("/images/generations", post(images_generations))
+        .route("/images/generations/", post(images_generations))
         .route("/v1/messages", post(claude_messages))
         .route("/v1/messages/", post(claude_messages))
         .route("/v1/audio/transcriptions", post(crate::proxy::audio::handle_audio_transcriptions))
@@ -461,6 +475,11 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/v1/usage/", get(billing_usage))
         .route("/usage", get(billing_usage))
         .route("/usage/", get(billing_usage))
+        .route("/admin", get(admin_page))
+        .route("/admin/", get(admin_page))
+        .route("/admin/api/status", get(admin_status))
+        .route("/admin/api/settings", post(admin_update_settings))
+        .route("/admin/api/accounts/{id}/toggle", post(admin_toggle_account))
         .route("/oauth/callback", get(oauth_callback))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -510,6 +529,11 @@ async fn oauth_callback(
             .into_response();
     };
     if !crate::proxy::antigravity::consume_oauth_state(oauth_state) {
+        if crate::proxy::antigravity::is_oauth_state_recently_completed(oauth_state) {
+            return axum::response::Html(
+                "<!DOCTYPE html><html><body style='background:#09090b;color:#4ade80;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh'><h2>Account Already Connected — you can close this tab</h2></body></html>".to_string()
+            ).into_response();
+        }
         return (
             StatusCode::BAD_REQUEST,
             axum::response::Html(
@@ -531,8 +555,15 @@ async fn oauth_callback(
 
     let ua = configured_hub_user_agent(&state);
     let tls_profile = state.config.read().spoof_tls_profile.clone();
-    let oauth_client = build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth"), None)
-        .unwrap_or_else(|_| state.http_client.clone());
+    let oauth_client = wreq::Client::builder()
+        .tcp_nodelay(true)
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .unwrap_or_else(|_| {
+            build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth"), None)
+                .unwrap_or_else(|_| state.http_client.clone())
+        });
     let (
         access_token,
         refresh_token_opt,
@@ -690,8 +721,8 @@ async fn oauth_callback(
         } else if let Some(m) = models {
             cfg.models = m;
         }
-        let _ = cfg.save();
     }
+    crate::config::AppConfig::save_async(&state.config).await;
 
     state
         .cfg_version
@@ -712,6 +743,7 @@ async fn oauth_callback(
         });
     }
 
+    crate::proxy::antigravity::mark_oauth_state_completed(oauth_state);
     axum::response::Html(format!(
         r#"
         <!DOCTYPE html>
@@ -836,7 +868,11 @@ async fn gemini_content(
         (clean_path.to_string(), false, false)
     };
 
-    let requested_model = raw_model.trim_start_matches("models/").to_string();
+    let requested_model = {
+        let raw = raw_model.trim_start_matches("models/");
+        let rules = &state.config.read().model_routing_rules;
+        crate::proxy::router::apply_model_routing_rules(raw, rules)
+    };
 
     if is_count_tokens {
         let est = (payload.to_string().chars().count() as u64).div_ceil(4).max(1);

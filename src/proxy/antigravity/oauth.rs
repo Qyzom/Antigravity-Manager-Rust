@@ -91,6 +91,10 @@ pub fn generate_oauth_state() -> String {
     state
 }
 
+static COMPLETED_OAUTH_STATES: OnceLock<
+    parking_lot::Mutex<std::collections::VecDeque<(String, std::time::Instant)>>,
+> = OnceLock::new();
+
 pub fn consume_oauth_state(state: &str) -> bool {
     let now = std::time::Instant::now();
     let q = OAUTH_STATES
@@ -103,6 +107,29 @@ pub fn consume_oauth_state(state: &str) -> bool {
     } else {
         false
     }
+}
+
+pub fn mark_oauth_state_completed(state: &str) {
+    let now = std::time::Instant::now();
+    let q = COMPLETED_OAUTH_STATES
+        .get_or_init(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
+    let mut guard = q.lock();
+    guard.retain(|(_, created)| now.duration_since(*created).as_secs() < OAUTH_STATE_TTL_SECS);
+    while guard.len() >= 32 {
+        guard.pop_front();
+    }
+    if !guard.iter().any(|(s, _)| s == state) {
+        guard.push_back((state.to_string(), now));
+    }
+}
+
+pub fn is_oauth_state_recently_completed(state: &str) -> bool {
+    let now = std::time::Instant::now();
+    let q = COMPLETED_OAUTH_STATES
+        .get_or_init(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
+    let mut guard = q.lock();
+    guard.retain(|(_, created)| now.duration_since(*created).as_secs() < OAUTH_STATE_TTL_SECS);
+    guard.iter().any(|(s, _)| s == state)
 }
 
 pub fn get_oauth_authorization_url(port: u16) -> String {
@@ -249,7 +276,7 @@ pub async fn fetch_user_info_with_ua(
         .map_err(|e| format!("Failed to parse userinfo: {}", e))
 }
 
-/// Classifies an account tier (`"FREE"`, `"PRO"`, or `"PRO PROMO"`) from `loadCodeAssist` tier metadata.
+/// Classifies an account tier (`"FREE"`, `"PLUS"`, `"PRO"`, or `"PRO PROMO"`) from `loadCodeAssist` tier metadata.
 pub fn classify_tier_from_info(
     paid_id: Option<&str>,
     paid_name: Option<&str>,
@@ -259,6 +286,11 @@ pub fn classify_tier_from_info(
     fn is_promo_or_trial(s: &str) -> bool {
         let lower = s.to_lowercase();
         lower.contains("trial") || lower.contains("promo")
+    }
+
+    fn is_plus_tier(s: &str) -> bool {
+        let lower = s.to_lowercase();
+        lower.contains("g1-plus") || lower == "plus" || lower.contains("ai plus")
     }
 
     fn classify_pair(id: Option<&str>, name: Option<&str>) -> Option<String> {
@@ -273,6 +305,9 @@ pub fn classify_tier_from_info(
         }
         if parts.iter().any(|s| is_promo_or_trial(s)) {
             return Some("PRO PROMO".to_string());
+        }
+        if parts.iter().any(|s| is_plus_tier(s)) {
+            return Some("PLUS".to_string());
         }
         if parts.iter().any(|s| s.to_lowercase().contains("free")) {
             return Some("FREE".to_string());
@@ -292,6 +327,9 @@ pub fn refine_tier_from_models(
     models: &[crate::config::AccountModelStatus],
     claude_percent: i32,
 ) -> String {
+    if tier.eq_ignore_ascii_case("PLUS") {
+        return "PLUS".to_string();
+    }
     if claude_percent > 0 {
         return "PRO".to_string();
     }
@@ -360,9 +398,9 @@ pub async fn fetch_project_and_tier_with_ua(
         log::warn!("loadCodeAssist did not return cloudaicompanionProject");
     }
 
-    // Double check via quota summary: any account with Claude quota is definitely PRO
+    // Double check via quota summary: upgrade FREE/PRO PROMO with Claude quota to PRO (preserve PLUS)
     let quota_summary = fetch_user_quota_summary_with_ua(client, access_token, Some(&ua)).await;
-    if quota_summary.claude_percent > 0 {
+    if quota_summary.claude_percent > 0 && !tier.eq_ignore_ascii_case("PLUS") {
         tier = "PRO".to_string();
     }
 

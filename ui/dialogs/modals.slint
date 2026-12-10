@@ -1,0 +1,1263 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component AppModals inherits Rectangle {
+    in-out property <bool> account_test_is_running;
+    in-out property <string> account_test_status;
+    in-out property <string> copied_model_id;
+    in-out property <string> diag_accounts_breakdown;
+    in-out property <bool> diag_is_running;
+    in-out property <string> diag_last_error;
+    in-out property <string> diag_latency_text;
+    in-out property <string> diag_model_id;
+    in-out property <string> diag_model_name;
+    in-out property <string> diag_model_notice;
+    in-out property <bool> diag_model_thinking;
+    in-out property <string> diag_status_text;
+    in-out property <I18nData> i18n;
+    in-out property <string> info_account_added_at;
+    in-out property <int> info_account_claude_5h_pct;
+    in-out property <string> info_account_claude_5h_reset;
+    in-out property <int> info_account_claude_week_pct;
+    in-out property <string> info_account_claude_week_reset;
+    in-out property <string> info_account_device_id;
+    in-out property <string> info_account_error;
+    in-out property <string> info_account_error_action;
+    in-out property <string> info_account_error_summary;
+    in-out property <string> info_account_error_url;
+    in-out property <int> info_account_gemini_5h_pct;
+    in-out property <string> info_account_gemini_5h_reset;
+    in-out property <int> info_account_gemini_week_pct;
+    in-out property <string> info_account_gemini_week_reset;
+    in-out property <int> info_account_health_level;
+    in-out property <string> info_account_health_reason;
+    in-out property <string> info_account_health_remaining;
+    in-out property <string> info_account_health_stage;
+    in-out property <string> info_account_id;
+    in-out property <bool> info_account_is_cooling;
+    in-out property <string> info_account_machine_id;
+    in-out property <string> info_account_models;
+    in-out property <string> info_account_models_summary;
+    in-out property <string> info_account_name;
+    in-out property <string> info_account_proxy_url;
+    in-out property <string> info_account_status;
+    in-out property <bool> mcp_is_testing;
+    in-out property <string> mcp_test_result_text;
+    in-out property <string> mcp_test_status;
+    in-out property <int> modal_inspector_tab;
+    in-out property <string> modal_log_account;
+    in-out property <bool> modal_log_copied;
+    in-out property <string> modal_log_effort;
+    in-out property <string> modal_log_error;
+    in-out property <string> modal_log_headers;
+    in-out property <string> modal_log_latency;
+    in-out property <string> modal_log_method;
+    in-out property <string> modal_log_model;
+    in-out property <string> modal_log_path;
+    in-out property <string> modal_log_req_body;
+    in-out property <string> modal_log_req_body_full;
+    in-out property <string> modal_log_resp_body;
+    in-out property <string> modal_log_resp_body_full;
+    in-out property <string> modal_log_status;
+    in-out property <string> modal_log_time;
+    in-out property <string> modal_log_tokens;
+    in-out property <string> proxy_host;
+    in-out property <int> proxy_port;
+    in-out property <bool> proxy_test_is_running;
+    in-out property <string> proxy_test_status;
+    in-out property <bool> show_account_info;
+    in-out property <bool> show_diagnostic_dialog;
+    in-out property <bool> show_log_modal;
+    in-out property <bool> show_mcp_config_dialog;
+    in-out property <bool> show_mcp_test_dialog;
+    in-out property <bool> show_spoofing_unlock_modal;
+    in-out property <int> spoofing_unlock_countdown;
+    callback add_account_browser_oauth();
+    callback confirm_unlock_spoofing();
+    callback copy_model_id(string);
+    callback copy_text_to_clipboard(string);
+    callback open_external_url(string);
+    callback regenerate_account_device_fingerprint(string);
+    callback reset_account_quarantine(string);
+    callback run_mcp_diagnostic();
+    callback run_model_diagnostic(string);
+    callback save_account_proxy(string, string);
+    callback test_account_connection(string);
+    callback test_account_proxy(string);
+
+    // ============================================================
+    // MODAL 1: ACCOUNT DETAILS DIALOG
+    // ============================================================
+    Rectangle {
+        visible: root.show_account_info || self.opacity > 0.01;
+        opacity: root.show_account_info ? 1.0 : 0.0;
+        background: #000000aa;
+        animate opacity { duration: 200ms; easing: ease-in-out; }
+
+        TouchArea {
+            clicked => { root.show_account_info = false; }
+            scroll-event(event) => { accept }
+        }
+
+        modal_card1 := Rectangle {
+            width: 680px;
+            height: min(parent.height - 48px, 680px);
+            background: #141416;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #27272a;
+            clip: true;
+            y: root.show_account_info ? round((parent.height - self.height) / 2px) * 1px : (round((parent.height - self.height) / 2px) + 20) * 1px;
+            animate y { duration: 200ms; easing: ease-in-out; }
+
+            // Absorb touches inside so clicking inside won't close modal
+            TouchArea { clicked => { } }
+
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                content-width: self.visible-width;
+                content-height: modal_inner1.preferred-height;
+
+                modal_inner1 := VerticalLayout {
+                    alignment: start;
+                    padding: 16px;
+                    padding-bottom: 24px;
+                    spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text { text: root.info_account_name; font-size: 13px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
+                        VerticalLayout {
+                            alignment: center;
+                            Badge {
+                                text: root.info_account_status == "ACTIVE" ? root.i18n.lbl_status_active : (root.info_account_status == "ERROR" ? root.i18n.lbl_status_error : root.i18n.lbl_status_disabled);
+                                is_green: root.info_account_status == "ACTIVE";
+                                is_danger: root.info_account_status == "ERROR";
+                                is_amber: root.info_account_status != "ACTIVE" && root.info_account_status != "ERROR";
+                            }
+                        }
+                    }
+                    ActionButton {
+                        text: root.i18n.btn_close;
+                        is_primary: false;
+                        clicked => { root.show_account_info = false; }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: root.i18n.lbl_added_at + " " + (root.info_account_added_at != "" ? root.info_account_added_at : root.i18n.lbl_just_now);
+                        font-size: 11px;
+                        color: #a1a1aa;
+                    }
+                }
+
+                Rectangle { height: 1px; background: #27272a; }
+
+                // Claude & GPT Quota Card
+                Rectangle {
+                    background: #1a1a1e;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+
+                        Text { text: root.i18n.lbl_modal_claude_quota; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: root.i18n.lbl_modal_5h; font-size: 10px; color: #a1a1aa; }
+                                    Text {
+                                        text: root.info_account_claude_5h_pct + "% (" + root.info_account_claude_5h_reset + ")";
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: root.info_account_claude_5h_pct <= 0 ? #ef4444 : (root.info_account_claude_5h_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                                Rectangle {
+                                    height: 5px;
+                                    border-radius: 2.5px;
+                                    background: #27272a;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        height: 5px;
+                                        border-radius: 2.5px;
+                                        width: parent.width * (root.info_account_claude_5h_pct / 100.0);
+                                        background: root.info_account_claude_5h_pct <= 0 ? #ef4444 : (root.info_account_claude_5h_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: root.i18n.lbl_modal_week; font-size: 10px; color: #a1a1aa; }
+                                    Text {
+                                        text: root.info_account_claude_week_pct + "% (" + root.info_account_claude_week_reset + ")";
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: root.info_account_claude_week_pct <= 0 ? #ef4444 : (root.info_account_claude_week_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                                Rectangle {
+                                    height: 5px;
+                                    border-radius: 2.5px;
+                                    background: #27272a;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        height: 5px;
+                                        border-radius: 2.5px;
+                                        width: parent.width * (root.info_account_claude_week_pct / 100.0);
+                                        background: root.info_account_claude_week_pct <= 0 ? #ef4444 : (root.info_account_claude_week_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Gemini Quota Card
+                Rectangle {
+                    background: #1a1a1e;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+
+                        Text { text: root.i18n.lbl_modal_gemini_quota; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: root.i18n.lbl_modal_5h; font-size: 10px; color: #a1a1aa; }
+                                    Text {
+                                        text: root.info_account_gemini_5h_pct + "% (" + root.info_account_gemini_5h_reset + ")";
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: root.info_account_gemini_5h_pct <= 0 ? #ef4444 : (root.info_account_gemini_5h_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                                Rectangle {
+                                    height: 5px;
+                                    border-radius: 2.5px;
+                                    background: #27272a;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        height: 5px;
+                                        border-radius: 2.5px;
+                                        width: parent.width * (root.info_account_gemini_5h_pct / 100.0);
+                                        background: root.info_account_gemini_5h_pct <= 0 ? #ef4444 : (root.info_account_gemini_5h_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: root.i18n.lbl_modal_week; font-size: 10px; color: #a1a1aa; }
+                                    Text {
+                                        text: root.info_account_gemini_week_pct + "% (" + root.info_account_gemini_week_reset + ")";
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: root.info_account_gemini_week_pct <= 0 ? #ef4444 : (root.info_account_gemini_week_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                                Rectangle {
+                                    height: 5px;
+                                    border-radius: 2.5px;
+                                    background: #27272a;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        height: 5px;
+                                        border-radius: 2.5px;
+                                        width: parent.width * (root.info_account_gemini_week_pct / 100.0);
+                                        background: root.info_account_gemini_week_pct <= 0 ? #ef4444 : (root.info_account_gemini_week_pct <= 20 ? #eab308 : #4ade80);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Health & Quarantine Status Card (429 backoff only; ERROR/DISABLED are
+                // shown by the top status badge + the error card below)
+                if root.info_account_status == "ACTIVE": Rectangle {
+                    background: root.info_account_is_cooling ? #251414 : #1a1a1e;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: root.info_account_is_cooling ? #7f1d1d : #27272a;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: root.i18n.lbl_modal_health_title;
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: root.info_account_is_cooling ? #f87171 : #ffffff;
+                                vertical-alignment: center;
+                            }
+                            Badge {
+                                text: root.info_account_health_stage != "" ? root.info_account_health_stage : root.i18n.lbl_stage_healthy;
+                                is_green: !root.info_account_is_cooling && root.info_account_health_level == 0 && root.info_account_status == "ACTIVE";
+                                is_amber: (root.info_account_is_cooling && root.info_account_health_level < 4) || root.info_account_status == "DISABLED";
+                                is_danger: (root.info_account_is_cooling && root.info_account_health_level >= 4) || root.info_account_status == "ERROR";
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_modal_quarantine_remaining + ":"; width: 140px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
+                            Text {
+                                text: root.info_account_is_cooling ? root.info_account_health_remaining : root.i18n.lbl_modal_quarantine_active;
+                                horizontal-stretch: 1;
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: root.info_account_is_cooling ? #fbbf24 : #4ade80;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_modal_quarantine_reason + ":"; width: 140px; font-size: 10px; color: #a1a1aa; vertical-alignment: top; }
+                            Text {
+                                text: root.info_account_health_reason != "" ? root.info_account_health_reason : root.i18n.lbl_modal_quarantine_no_error;
+                                horizontal-stretch: 1;
+                                font-size: 10px;
+                                color: root.info_account_is_cooling ? #fca5a5 : #e4e4e7;
+                                horizontal-alignment: right;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.info_account_is_cooling: HorizontalLayout {
+                            alignment: start;
+                            padding-top: 4px;
+                            ActionButton {
+                                text: root.i18n.btn_modal_reset_quarantine;
+                                is_accent: true;
+                                custom_height: 26px;
+                                clicked => {
+                                    root.reset_account_quarantine(root.info_account_id);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Upstream Metadata & Session Identity Card (Hardware Isolation)
+                Rectangle {
+                    background: #1a1a1e;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_modal_device_id; min-width: 175px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
+                            Text { text: root.info_account_device_id != "" ? root.info_account_device_id : root.i18n.lbl_auto_device_id; horizontal-stretch: 1; min-width: 0px; overflow: elide; font-size: 10px; color: #e4e4e7; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_modal_machine_id; min-width: 175px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
+                            Text { text: root.info_account_machine_id != "" ? root.info_account_machine_id : root.i18n.lbl_auto_device_id; horizontal-stretch: 1; min-width: 0px; overflow: elide; font-size: 10px; color: #e4e4e7; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_modal_endpoint; min-width: 175px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
+                            Text { text: "Google Cloud Code Pa API"; horizontal-stretch: 1; min-width: 0px; overflow: elide; font-size: 10px; color: #e4e4e7; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_modal_models; min-width: 175px; font-size: 10px; color: #a1a1aa; vertical-alignment: center; }
+                            Text { text: root.info_account_models; horizontal-stretch: 1; min-width: 0px; overflow: elide; font-size: 10px; color: #e4e4e7; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ActionButton {
+                                    text: root.i18n.btn_regenerate_fp;
+                                    custom_height: 24px;
+                                    is_primary: false;
+                                    clicked => { root.regenerate_account_device_fingerprint(root.info_account_id); }
+                                }
+                                ActionButton {
+                                    text: root.account_test_is_running ? root.i18n.lbl_testing_account : root.i18n.btn_test_account;
+                                    custom_height: 24px;
+                                    is_primary: true;
+                                    is_disabled: root.account_test_is_running;
+                                    clicked => { root.test_account_connection(root.info_account_id); }
+                                }
+                            }
+                            if root.account_test_status != "": Text {
+                                text: root.account_test_status;
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: root.info_account_error != "" ? #f87171 : #4ade80;
+                                vertical-alignment: center;
+                                horizontal-alignment: right;
+                            }
+                        }
+                    }
+                }
+
+                // Dedicated Account Proxy Card
+                Rectangle {
+                    background: #1a1a1e;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        Text { text: root.i18n.lbl_modal_proxy_url; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                placeholder-text: root.i18n.lbl_modal_proxy_placeholder;
+                                text <=> root.info_account_proxy_url;
+                                horizontal-stretch: 1;
+                            }
+                            ActionButton {
+                                text: root.proxy_test_is_running ? root.i18n.lbl_testing_proxy : (root.proxy_test_status != "" ? root.proxy_test_status : root.i18n.btn_test_proxy);
+                                is_primary: false;
+                                is_disabled: root.proxy_test_is_running;
+                                custom_height: 30px;
+                                clicked => {
+                                    root.test_account_proxy(root.info_account_proxy_url);
+                                }
+                            }
+                            ActionButton {
+                                text: root.i18n.btn_save_proxy;
+                                is_primary: true;
+                                custom_height: 30px;
+                                clicked => {
+                                    root.save_account_proxy(root.info_account_id, root.info_account_proxy_url);
+                                }
+                            }
+                        }
+
+                        // Account Models Overview
+                        if root.info_account_models_summary != "": HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 8px;
+                            Text { text: root.i18n.lbl_account_models_header + ":"; font-size: 10px; font-weight: 700; color: #a1a1aa; vertical-alignment: center; }
+                            Text { text: root.info_account_models_summary; horizontal-stretch: 1; min-width: 0px; font-size: 10px; color: root.info_account_status == "ACTIVE" ? #4ade80 : #f87171; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+                        }
+                    }
+                }
+
+                if root.info_account_error != "": Rectangle {
+                    border-radius: 6px;
+                    background: #2b1414;
+                    border-width: 1px;
+                    border-color: #7f1d1d;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        Text { text: root.i18n.lbl_modal_error_details; font-size: 10px; font-weight: 700; color: #f87171; }
+                        if root.info_account_error_summary != "": Text { text: root.info_account_error_summary; font-size: 11px; font-weight: 600; color: #fecaca; wrap: word-wrap; }
+                        if root.info_account_error_summary == "": Text { text: root.info_account_error; font-size: 10px; color: #fca5a5; wrap: word-wrap; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            if root.info_account_error_action == "verify": ActionButton {
+                                text: root.i18n.btn_verify_account;
+                                is_accent: true;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.open_external_url(root.info_account_error_url);
+                                }
+                            }
+                            if root.info_account_error_action == "appeal": ActionButton {
+                                text: root.i18n.btn_submit_appeal;
+                                is_accent: true;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.open_external_url(root.info_account_error_url);
+                                }
+                            }
+                            if root.info_account_error_action != "verify" && root.info_account_error_action != "appeal": ActionButton {
+                                text: root.i18n.btn_login_oauth;
+                                is_accent: true;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.show_account_info = false;
+                                    root.add_account_browser_oauth();
+                                }
+                            }
+                        }
+                        if root.info_account_error_action == "appeal": Text {
+                            text: root.i18n.lbl_appeal_hint;
+                            font-size: 10px;
+                            color: #d4d4d8;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+
+    // ============================================================
+    // MODAL 2: MODEL STATUS & DIAGNOSTICS DIALOG
+    // ============================================================
+    Rectangle {
+        visible: root.show_diagnostic_dialog || self.opacity > 0.01;
+        opacity: root.show_diagnostic_dialog ? 1.0 : 0.0;
+        background: #000000aa;
+        animate opacity { duration: 200ms; easing: ease-in-out; }
+
+        TouchArea {
+            clicked => { root.show_diagnostic_dialog = false; }
+            scroll-event(event) => { accept }
+        }
+
+        modal_card_diag := Rectangle {
+            width: 680px;
+            height: modal_inner_diag.min-height;
+            background: #141416;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #27272a;
+            clip: true;
+            y: root.show_diagnostic_dialog ? round((parent.height - self.height) / 2px) * 1px : (round((parent.height - self.height) / 2px) + 20) * 1px;
+            animate y { duration: 200ms; easing: ease-in-out; }
+
+            TouchArea { clicked => { } }
+
+            modal_inner_diag := VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: root.i18n.diag_dialog_title + ": " + root.diag_model_name; font-size: 14px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
+                    ActionButton {
+                        text: root.i18n.btn_close;
+                        is_primary: false;
+                        custom_height: 26px;
+                        clicked => { root.show_diagnostic_dialog = false; }
+                    }
+                }
+
+                Rectangle { height: 1px; background: #27272a; }
+
+                // Model Metadata Card
+                Rectangle {
+                    background: #18181b;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            Rectangle {
+                                background: #27272a80;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: #3f3f46;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                    Text {
+                                        text: root.diag_model_id;
+                                        font-family: "monospace";
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: #38bdf8;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            ActionButton {
+                                custom_height: 24px;
+                                text: root.copied_model_id == root.diag_model_id ? root.i18n.lbl_copied : root.i18n.btn_copy;
+                                is_primary: false;
+                                clicked => { root.copy_model_id(root.diag_model_id); }
+                            }
+                        }
+
+                        if root.diag_model_thinking: VerticalLayout {
+                            alignment: center;
+                            Badge {
+                                text: root.i18n.lbl_badge_thinking;
+                            }
+                        }
+                    }
+                }
+
+                // Model Notice (if present)
+                if root.diag_model_notice != "": Rectangle {
+                    background: #1e293b60;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #3b82f640;
+                    VerticalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 4px;
+                        Text { text: root.i18n.lbl_model_notice; font-size: 11px; font-weight: 700; color: #60a5fa; }
+                        Text { text: root.diag_model_notice; font-size: 11px; color: #93c5fd; wrap: word-wrap; }
+                    }
+                }
+
+                // Availability Breakdown Across Accounts
+                Rectangle {
+                    background: #18181b;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text { text: root.i18n.lbl_account_breakdown_header; font-size: 11px; font-weight: 700; color: #ffffff; }
+                        Text {
+                            text: root.diag_accounts_breakdown != "" ? root.diag_accounts_breakdown : "No accounts currently provide this model.";
+                            font-size: 11px;
+                            color: #a1a1aa;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Last Error / Diagnostic Result (scrollable, contained)
+                if root.diag_last_error != "": Rectangle {
+                    background: #2b1414;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #7f1d1d;
+                    max-height: 160px;
+                    clip: true;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text { text: root.i18n.lbl_diag_error; font-size: 11px; font-weight: 700; color: #f87171; }
+                        ScrollView {
+                            content-width: self.visible-width;
+                            Text {
+                                text: root.diag_last_error;
+                                font-family: "monospace";
+                                font-size: 11px;
+                                color: #fca5a5;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // Diagnostic Test Action & Result Box
+                Rectangle {
+                    background: #0d0d0f;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.diag_status_text != "" ? root.diag_status_text : "Ready for diagnostics";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: #ffffff;
+                                    wrap: word-wrap;
+                                }
+                                Text { text: "Latency: " + root.diag_latency_text; font-size: 11px; color: #71717a; }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                ActionButton {
+                                    text: root.diag_is_running ? root.i18n.lbl_diag_testing : root.i18n.btn_run_diagnostic;
+                                    is_accent: true;
+                                    is_disabled: root.diag_is_running;
+                                    custom_height: 32px;
+                                    clicked => { root.run_model_diagnostic(root.diag_model_id); }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.i18n.lbl_diag_quota_notice;
+                            font-size: 10px;
+                            color: #71717a;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ============================================================
+    // MODAL 4: MCP CLIENT CONFIGURATION DIALOG
+    // ============================================================
+    Rectangle {
+        visible: root.show_mcp_config_dialog || self.opacity > 0.01;
+        opacity: root.show_mcp_config_dialog ? 1.0 : 0.0;
+        background: #000000aa;
+        animate opacity { duration: 200ms; easing: ease-in-out; }
+
+        TouchArea {
+            clicked => { root.show_mcp_config_dialog = false; }
+            scroll-event(event) => { accept }
+        }
+
+        modal_card_mcp_cfg := Rectangle {
+            width: 680px;
+            height: modal_inner_mcp_cfg.min-height;
+            background: #141416;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #27272a;
+            clip: true;
+            y: root.show_mcp_config_dialog ? round((parent.height - self.height) / 2px) * 1px : (round((parent.height - self.height) / 2px) + 20) * 1px;
+            animate y { duration: 200ms; easing: ease-in-out; }
+
+            TouchArea { clicked => { } }
+
+            modal_inner_mcp_cfg := VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: root.i18n.lbl_mcp_config_title; font-size: 14px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
+                    ActionButton { text: root.i18n.btn_close; is_primary: false; clicked => { root.show_mcp_config_dialog = false; } }
+                }
+
+                Text { text: root.i18n.lbl_mcp_config_desc; font-size: 11px; color: #a1a1aa; }
+
+                Rectangle { height: 1px; background: #27272a; }
+
+                Rectangle {
+                    height: 200px;
+                    border-radius: 8px;
+                    background: #0d0d0f;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    ScrollView {
+                        VerticalLayout {
+                            padding: 12px;
+                            alignment: start;
+                            Text {
+                                text: "{\n  \"mcpServers\": {\n    \"amr\": {\n      \"url\": \"http://" + root.proxy_host + ":" + root.proxy_port + "/mcp\"\n    }\n  }\n}";
+                                font-family: "monospace";
+                                font-size: 12px;
+                                color: #38bdf8;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    ActionButton {
+                        text: root.i18n.btn_copy;
+                        is_primary: true;
+                        is_accent: true;
+                        custom_height: 30px;
+                        clicked => {
+                            root.copy_text_to_clipboard("{\n  \"mcpServers\": {\n    \"amr\": {\n      \"url\": \"http://" + root.proxy_host + ":" + root.proxy_port + "/mcp\"\n    }\n  }\n}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ============================================================
+    // MODAL 3: LOG DETAILS INSPECTOR (BROWSER DEVTOOLS STYLE)
+    // ============================================================
+    Rectangle {
+        visible: root.show_log_modal || self.opacity > 0.01;
+        opacity: root.show_log_modal ? 1.0 : 0.0;
+        background: #000000bb;
+        animate opacity { duration: 200ms; easing: ease-in-out; }
+
+        TouchArea {
+            clicked => { root.show_log_modal = false; }
+            scroll-event(event) => { accept }
+        }
+
+        modal_card3 := Rectangle {
+            width: 900px;
+            height: 580px;
+            background: #141416;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #27272a;
+            clip: true;
+            y: root.show_log_modal ? round((parent.height - self.height) / 2px) * 1px : (round((parent.height - self.height) / 2px) + 20) * 1px;
+            animate y { duration: 200ms; easing: ease-in-out; }
+
+            // Absorb touches inside so clicking inside won't close modal
+            TouchArea { clicked => { } }
+
+            modal_inner3 := VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                // Top Header Row
+                HorizontalLayout {
+                    alignment: space-between;
+                    height: 32px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: root.i18n.lbl_inspector_title; font-size: 15px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
+                        VerticalLayout {
+                            alignment: center;
+                            Badge { text: root.modal_log_account; }
+                        }
+                    }
+                    ActionButton {
+                        text: root.i18n.btn_close;
+                        is_primary: false;
+                        clicked => { root.show_log_modal = false; }
+                    }
+                }
+
+                // Request Summary Hero Card
+                Rectangle {
+                    background: #18181b;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            VerticalLayout { alignment: center; Badge { text: root.modal_log_method; is_green: true; } }
+                            Text { text: root.modal_log_path; font-family: "monospace"; font-size: 12px; font-weight: 700; color: #f4f4f5; vertical-alignment: center; }
+                            VerticalLayout { alignment: center; Badge { text: root.modal_log_status; is_green: root.modal_log_status == "200 OK"; is_danger: root.modal_log_status != "" && root.modal_log_status != "200 OK"; } }
+                            VerticalLayout { alignment: center; Badge { text: root.modal_log_model; } }
+                            if root.modal_log_effort != "": VerticalLayout { alignment: center; Badge { text: root.i18n.lbl_modal_effort_prefix + root.modal_log_effort; is_amber: root.modal_log_effort != "off" && root.modal_log_effort != "default"; is_green: root.modal_log_effort == "off" || root.modal_log_effort == "default"; } }
+                        }
+                    }
+                }
+
+                // Tabs Toolbar & Copy Button
+                HorizontalLayout {
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ActionButton {
+                            custom_height: 28px;
+                            text: root.i18n.lbl_inspector_req_body;
+                            is_primary: root.modal_inspector_tab == 0;
+                            is_accent: root.modal_inspector_tab == 0;
+                            clicked => { root.modal_inspector_tab = 0; }
+                        }
+                        ActionButton {
+                            custom_height: 28px;
+                            text: root.i18n.lbl_inspector_resp_body;
+                            is_primary: root.modal_inspector_tab == 1;
+                            is_accent: root.modal_inspector_tab == 1;
+                            clicked => { root.modal_inspector_tab = 1; }
+                        }
+                        ActionButton {
+                            custom_height: 28px;
+                            text: root.i18n.lbl_inspector_headers;
+                            is_primary: root.modal_inspector_tab == 2;
+                            is_accent: root.modal_inspector_tab == 2;
+                            clicked => { root.modal_inspector_tab = 2; }
+                        }
+                    }
+
+                    ActionButton {
+                        custom_height: 28px;
+                        text: root.modal_log_copied ? root.i18n.lbl_copied : root.i18n.btn_copy;
+                        is_primary: root.modal_log_copied;
+                        clicked => {
+                            root.modal_log_copied = true;
+                            if root.modal_inspector_tab == 0 {
+                                root.copy_text_to_clipboard(root.modal_log_req_body_full != "" ? root.modal_log_req_body_full : root.modal_log_req_body);
+                            } else if root.modal_inspector_tab == 1 {
+                                root.copy_text_to_clipboard(root.modal_log_resp_body_full != "" ? root.modal_log_resp_body_full : root.modal_log_resp_body);
+                            } else {
+                                root.copy_text_to_clipboard(root.modal_log_headers);
+                            }
+                        }
+                    }
+                }
+
+                // Inspector Body Area
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: #09090b;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    clip: true;
+
+                    ScrollView {
+                        VerticalLayout {
+                            padding: 14px;
+                            alignment: start;
+
+                            if root.modal_inspector_tab == 0: Text {
+                                text: root.modal_log_req_body != "" ? root.modal_log_req_body : "{}";
+                                font-family: "monospace";
+                                font-size: 11px;
+                                color: #e4e4e7;
+                                wrap: word-wrap;
+                            }
+
+                            if root.modal_inspector_tab == 1: Text {
+                                text: root.modal_log_resp_body != "" ? root.modal_log_resp_body : root.i18n.lbl_empty_response;
+                                font-family: "monospace";
+                                font-size: 11px;
+                                color: root.modal_log_error != "" ? #fca5a5 : #e4e4e7;
+                                wrap: word-wrap;
+                            }
+
+                            if root.modal_inspector_tab == 2: VerticalLayout {
+                                spacing: 10px;
+
+                                // Metadata Grid Cards
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: #141416;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #27272a;
+                                        VerticalLayout {
+                                            padding: 10px;
+                                            spacing: 6px;
+                                            Text { text: "Session & Model"; font-size: 11px; font-weight: 800; color: #71717a; }
+                                            Text { text: root.i18n.log_detail_account + root.modal_log_account; font-size: 11px; font-weight: 600; color: #ffffff; }
+                                            Text { text: root.i18n.log_detail_model + root.modal_log_model; font-size: 11px; color: #a1a1aa; }
+                                            if root.modal_log_effort != "": Text { text: root.i18n.lbl_reasoning_effort + ": " + root.modal_log_effort; font-size: 11px; font-weight: 700; color: root.modal_log_effort == "off" ? #4ade80 : #fbbf24; }
+                                            Text { text: root.i18n.log_detail_timestamp + root.modal_log_time; font-size: 11px; color: #71717a; }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: #141416;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #27272a;
+                                        VerticalLayout {
+                                            padding: 10px;
+                                            spacing: 6px;
+                                            Text { text: "Performance & Status"; font-size: 11px; font-weight: 800; color: #71717a; }
+                                            Text { text: "Status: " + root.modal_log_status; font-size: 11px; font-weight: 700; color: root.modal_log_status == "200 OK" ? #4ade80 : #f87171; }
+                                            Text { text: root.i18n.log_detail_latency + root.modal_log_latency; font-size: 11px; color: #a1a1aa; }
+                                            Text { text: root.i18n.log_detail_tokens + root.modal_log_tokens; font-size: 11px; color: #a1a1aa; }
+                                        }
+                                    }
+                                }
+
+                                if root.modal_log_error != "": Rectangle {
+                                    background: #450a0a33;
+                                    border-radius: 6px;
+                                    border-width: 1px;
+                                    border-color: #ef444455;
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 4px;
+                                        Text { text: "Error Details"; font-size: 11px; font-weight: 800; color: #f87171; }
+                                        Text { text: root.modal_log_error; font-size: 11px; color: #fca5a5; wrap: word-wrap; }
+                                    }
+                                }
+
+                                Rectangle {
+                                    background: #141416;
+                                    border-radius: 6px;
+                                    border-width: 1px;
+                                    border-color: #27272a;
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 6px;
+                                        Text { text: root.i18n.log_detail_headers; font-size: 11px; font-weight: 800; color: #71717a; }
+                                        Text { text: root.modal_log_headers != "" ? root.modal_log_headers : "Content-Type: application/json"; font-family: "monospace"; font-size: 11px; color: #94a3b8; wrap: word-wrap; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ============================================================
+    // MODAL 5: MCP TOOLS TEST DIALOG
+    // ============================================================
+    Rectangle {
+        visible: root.show_mcp_test_dialog || self.opacity > 0.01;
+        opacity: root.show_mcp_test_dialog ? 1.0 : 0.0;
+        background: #000000aa;
+        animate opacity { duration: 200ms; easing: ease-in-out; }
+
+        TouchArea {
+            clicked => { root.show_mcp_test_dialog = false; }
+            scroll-event(event) => { accept }
+        }
+
+        Rectangle {
+            width: 560px;
+            height: mcp_test_inner.min-height;
+            background: #141416;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #27272a;
+            clip: true;
+            y: root.show_mcp_test_dialog ? round((parent.height - self.height) / 2px) * 1px : (round((parent.height - self.height) / 2px) + 20) * 1px;
+            animate y { duration: 200ms; easing: ease-in-out; }
+
+            TouchArea { clicked => { } }
+
+            mcp_test_inner := VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: root.i18n.mcp_test_dialog_title; font-size: 14px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
+                    ActionButton {
+                        text: root.i18n.btn_close;
+                        is_primary: false;
+                        custom_height: 26px;
+                        clicked => { root.show_mcp_test_dialog = false; }
+                    }
+                }
+
+                Rectangle { height: 1px; background: #27272a; }
+
+                Rectangle {
+                    background: #18181b;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: space-between;
+                        Text {
+                            text: "http://" + root.proxy_host + ":" + root.proxy_port + "/mcp";
+                            font-family: "monospace";
+                            font-size: 11px;
+                            color: #38bdf8;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "google_web_search • fetch_web_page";
+                            font-size: 10px;
+                            color: #71717a;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    background: #0d0d0f;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+                                Text {
+                                    text: root.mcp_test_status != "" ? root.mcp_test_status : "Ready";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: #ffffff;
+                                }
+                                if root.mcp_test_result_text != "": Text {
+                                    text: root.mcp_test_result_text;
+                                    font-family: "monospace";
+                                    font-size: 11px;
+                                    color: #4ade80;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                ActionButton {
+                                    text: root.i18n.btn_mcp_test;
+                                    is_accent: true;
+                                    is_disabled: root.mcp_is_testing;
+                                    custom_height: 30px;
+                                    clicked => { root.run_mcp_diagnostic(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5-second countdown timer for Spoofing Unlock Confirmation Modal
+    Timer {
+        interval: 1s;
+        running: root.show_spoofing_unlock_modal && root.spoofing_unlock_countdown > 0;
+        triggered => {
+            if root.spoofing_unlock_countdown > 0 {
+                root.spoofing_unlock_countdown -= 1;
+            }
+        }
+    }
+
+    // ============================================================
+    // MODAL 6: SPOOFING UNLOCK CONFIRMATION (5s COUNTDOWN)
+    // ============================================================
+    Rectangle {
+        visible: root.show_spoofing_unlock_modal || self.opacity > 0.01;
+        opacity: root.show_spoofing_unlock_modal ? 1.0 : 0.0;
+        animate opacity { duration: 150ms; }
+        background: #000000aa;
+
+        TouchArea {
+            clicked => { root.show_spoofing_unlock_modal = false; }
+        }
+
+        Rectangle {
+            width: 460px;
+            height: 210px;
+            x: round((parent.width - self.width) / 2px) * 1px;
+            y: round((parent.height - self.height) / 2px) * 1px;
+            background: #18181b;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #ef4444;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                Text {
+                    text: root.i18n.lbl_unlock_modal_title;
+                    font-size: 14px;
+                    font-weight: 800;
+                    color: #f87171;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: root.i18n.lbl_unlock_modal_desc;
+                    font-size: 12px;
+                    color: #fca5a5;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    ActionButton {
+                        text: root.i18n.btn_close;
+                        custom_height: 32px;
+                        clicked => { root.show_spoofing_unlock_modal = false; }
+                    }
+
+                    ActionButton {
+                        text: root.spoofing_unlock_countdown > 0 ? root.i18n.btn_unlock_wait + " (" + root.spoofing_unlock_countdown + "s)" : root.i18n.btn_unlock_confirm;
+                        is_danger: true;
+                        is_disabled: root.spoofing_unlock_countdown > 0;
+                        custom_height: 32px;
+                        clicked => {
+                            root.show_spoofing_unlock_modal = false;
+                            root.confirm_unlock_spoofing();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+}

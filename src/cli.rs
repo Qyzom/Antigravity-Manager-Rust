@@ -22,4 +22,8 @@ pub struct CliArgs {
     /// Capture UI screenshots in English to target directory and exit
     #[arg(long)]
     pub take_screenshots: Option<String>,
+
+    /// Enable the optional headless Web Admin UI at /admin
+    #[arg(long)]
+    pub web_admin: bool,
 }

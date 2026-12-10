@@ -1,0 +1,693 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component SpoofingPage inherits VerticalLayout {
+    in-out property <I18nData> i18n;
+    in-out property <bool> show_spoofing_unlock_modal;
+    in-out property <int> spoofing_unlock_countdown;
+    in-out property <bool> spoofing_unlocked;
+    in-out property <bool> stealth_anthropic_beta;
+    in-out property <bool> stealth_auto_rotate_fp;
+    in-out property <int> stealth_claude_max_tokens;
+    in-out property <bool> stealth_cooldown_429;
+    in-out property <int> stealth_cooldown_duration;
+    in-out property <int> stealth_cooldown_jitter_pct;
+    in-out property <bool> stealth_lock_prod;
+    in-out property <int> stealth_max_concurrent_per_account;
+    in-out property <int> stealth_request_pacing_ms;
+    in-out property <bool> stealth_sanitize_client_markers;
+    in-out property <bool> stealth_session_id_fnv;
+    in-out property <string> stealth_spoof_arch;
+    in-out property <string> stealth_spoof_ide_version;
+    in-out property <string> stealth_spoof_platform;
+    in-out property <bool> stealth_thinking_signature;
+    in-out property <string> stealth_tls_profile;
+    in-out property <string> stealth_request_type_mode;
+    callback set_stealth_request_type_mode(string);
+    in-out property <bool> stealth_waf_fold_retry;
+    in-out property <bool> thinking_off_to_low;
+    callback reset_spoofing_defaults();
+    callback set_stealth_arch(string);
+    callback set_stealth_claude_max_tokens(int);
+    callback set_stealth_cooldown_duration(int);
+    callback set_stealth_cooldown_jitter(int);
+    callback set_stealth_ide_version(string);
+    callback set_stealth_max_concurrent(int);
+    callback set_stealth_pacing_ms(int);
+    callback set_stealth_platform(string);
+    callback set_stealth_tls_profile(string);
+    callback toggle_stealth_anthropic_beta();
+    callback toggle_stealth_auto_rotate_fp();
+    callback toggle_stealth_cooldown_429();
+    callback toggle_stealth_lock_prod();
+    callback toggle_stealth_sanitize_client_markers();
+    callback toggle_stealth_session_id_fnv();
+    callback toggle_stealth_thinking_signature();
+    callback toggle_stealth_waf_fold_retry();
+    callback toggle_thinking_off_to_low();
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        padding-bottom: 18px;
+
+                        // Anti-Fraud Caution Banner (always visible; Unlock button hides once unlocked)
+                        Rectangle {
+                            background: #2a1215;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #ef4444;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+                                Text {
+                                    text: root.i18n.lbl_spoofing_warning_title;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: #f87171;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.i18n.lbl_spoofing_warning_desc;
+                                    font-size: 11px;
+                                    color: #fca5a5;
+                                    wrap: word-wrap;
+                                }
+                                if !root.spoofing_unlocked: HorizontalLayout {
+                                    alignment: start;
+                                    ActionButton {
+                                        text: root.i18n.btn_unlock_spoofing;
+                                        is_danger: true;
+                                        custom_height: 30px;
+                                        clicked => {
+                                            root.spoofing_unlock_countdown = 5;
+                                            root.show_spoofing_unlock_modal = true;
+                                        }
+                                    }
+                                }
+                                if root.spoofing_unlocked: HorizontalLayout {
+                                    alignment: start;
+                                    ActionButton {
+                                        text: root.i18n.btn_reset_spoofing_defaults;
+                                        is_danger: true;
+                                        custom_height: 30px;
+                                        clicked => {
+                                            root.reset_spoofing_defaults();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Card 1: Official Go SDK & Network Signatures
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+
+                                Text { text: root.i18n.lbl_stealth_sec_protocol; font-size: 12px; font-weight: 700; color: #e4e4e7; }
+
+                                // Lock Production Endpoints
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: (!root.stealth_lock_prod ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_lock_prod_endpoints;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_lock_prod ? 700 : 600;
+                                            color: !root.stealth_lock_prod ? #f87171 : #fafafa;
+                                        }
+                                        Text { text: root.i18n.lbl_lock_prod_endpoints_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_lock_prod;
+                                            toggled => { root.toggle_stealth_lock_prod(); }
+                                        }
+                                    }
+                                }
+
+                                // Anthropic Beta Header
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: (root.stealth_anthropic_beta ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_anthropic_beta;
+                                            font-size: 11px;
+                                            font-weight: root.stealth_anthropic_beta ? 700 : 600;
+                                            color: root.stealth_anthropic_beta ? #f87171 : #fafafa;
+                                        }
+                                        Text { text: root.i18n.lbl_spoof_anthropic_beta_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_anthropic_beta;
+                                            toggled => { root.toggle_stealth_anthropic_beta(); }
+                                        }
+                                    }
+                                }
+
+                                // FNV-1a sessionId & Deterministic conversationId
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: (!root.stealth_session_id_fnv ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_session_id_fnv;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_session_id_fnv ? 700 : 600;
+                                            color: !root.stealth_session_id_fnv ? #f87171 : #fafafa;
+                                        }
+                                        Text { text: root.i18n.lbl_spoof_session_id_fnv_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_session_id_fnv;
+                                            toggled => { root.toggle_stealth_session_id_fnv(); }
+                                        }
+                                    }
+                                }
+
+                                // Thought Signature Validator Spoofing
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: (!root.stealth_thinking_signature ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_thinking_sig;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_thinking_signature ? 700 : 600;
+                                            color: !root.stealth_thinking_signature ? #f87171 : #fafafa;
+                                        }
+                                        Text { text: root.i18n.lbl_spoof_thinking_sig_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_thinking_signature;
+                                            toggled => { root.toggle_stealth_thinking_signature(); }
+                                        }
+                                    }
+                                }
+
+                                // Treat 'No Thinking' as Low
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_thinking_off_to_low; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_thinking_off_to_low_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.thinking_off_to_low;
+                                            toggled => { root.toggle_thinking_off_to_low(); }
+                                        }
+                                    }
+                                }
+
+                                // Claude Default maxOutputTokens Selector
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_spoof_claude_max_tokens + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_spoof_claude_max_tokens_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "64000 " + root.i18n.lbl_tag_default;
+                                            is_primary: root.stealth_claude_max_tokens == 64000;
+                                            is_accent: root.stealth_claude_max_tokens == 64000;
+                                            clicked => { root.set_stealth_claude_max_tokens(64000); }
+                                        }
+                                        ActionButton {
+                                            text: "32000";
+                                            is_primary: root.stealth_claude_max_tokens == 32000;
+                                            is_accent: root.stealth_claude_max_tokens == 32000;
+                                            clicked => { root.set_stealth_claude_max_tokens(32000); }
+                                        }
+                                        ActionButton {
+                                            text: "16384";
+                                            is_primary: root.stealth_claude_max_tokens == 16384;
+                                            is_accent: root.stealth_claude_max_tokens == 16384;
+                                            clicked => { root.set_stealth_claude_max_tokens(16384); }
+                                        }
+                                        ActionButton {
+                                            text: "8192";
+                                            is_primary: root.stealth_claude_max_tokens == 8192;
+                                            is_accent: root.stealth_claude_max_tokens == 8192;
+                                            clicked => { root.set_stealth_claude_max_tokens(8192); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
+                            }
+                        }
+
+                        // Card 2: Client Identity & Operating System Platform
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+
+                                Text { text: root.i18n.lbl_stealth_sec_identity; font-size: 12px; font-weight: 700; color: #e4e4e7; }
+
+                                // Platform Selector
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: (root.stealth_spoof_platform != "AUTO" ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_platform + ":";
+                                        font-size: 11px;
+                                        font-weight: root.stealth_spoof_platform != "AUTO" ? 700 : 600;
+                                        color: root.stealth_spoof_platform != "AUTO" ? #f87171 : #a1a1aa;
+                                        vertical-alignment: center;
+                                    }
+                                    ActionButton {
+                                        text: root.i18n.lbl_platform_auto;
+                                        is_primary: root.stealth_spoof_platform == "AUTO";
+                                        is_accent: root.stealth_spoof_platform == "AUTO";
+                                        clicked => { root.set_stealth_platform("AUTO"); }
+                                    }
+                                    ActionButton {
+                                        text: "Linux";
+                                        is_primary: root.stealth_spoof_platform == "LINUX";
+                                        is_accent: root.stealth_spoof_platform == "LINUX";
+                                        clicked => { root.set_stealth_platform("LINUX"); }
+                                    }
+                                    ActionButton {
+                                        text: "Windows";
+                                        is_primary: root.stealth_spoof_platform == "WINDOWS";
+                                        is_accent: root.stealth_spoof_platform == "WINDOWS";
+                                        clicked => { root.set_stealth_platform("WINDOWS"); }
+                                    }
+                                    ActionButton {
+                                        text: "macOS";
+                                        is_primary: root.stealth_spoof_platform == "MACOS";
+                                        is_accent: root.stealth_spoof_platform == "MACOS";
+                                        clicked => { root.set_stealth_platform("MACOS"); }
+                                    }
+                                }
+
+                                // App Version Selector
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: root.i18n.lbl_spoof_ide_version + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+                                    ActionButton {
+                                        text: root.i18n.lbl_version_amr_release;
+                                        is_primary: root.stealth_spoof_ide_version == "2.33.0";
+                                        is_accent: root.stealth_spoof_ide_version == "2.33.0";
+                                        clicked => { root.set_stealth_ide_version("2.33.0"); }
+                                    }
+                                    ActionButton {
+                                        text: root.i18n.lbl_version_antigravity_latest;
+                                        is_primary: root.stealth_spoof_ide_version == "2.29.1";
+                                        is_accent: root.stealth_spoof_ide_version == "2.29.1";
+                                        clicked => { root.set_stealth_ide_version("2.29.1"); }
+                                    }
+                                }
+
+                                // CPU Architecture Selector
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: (root.stealth_spoof_arch != "AUTO" ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_arch + ":";
+                                        font-size: 11px;
+                                        font-weight: root.stealth_spoof_arch != "AUTO" ? 700 : 600;
+                                        color: root.stealth_spoof_arch != "AUTO" ? #f87171 : #a1a1aa;
+                                        vertical-alignment: center;
+                                    }
+                                    ActionButton {
+                                        text: root.i18n.lbl_platform_auto;
+                                        is_primary: root.stealth_spoof_arch == "AUTO";
+                                        is_accent: root.stealth_spoof_arch == "AUTO";
+                                        clicked => { root.set_stealth_arch("AUTO"); }
+                                    }
+                                    ActionButton {
+                                        text: "amd64";
+                                        is_primary: root.stealth_spoof_arch == "amd64";
+                                        is_accent: root.stealth_spoof_arch == "amd64";
+                                        clicked => { root.set_stealth_arch("amd64"); }
+                                    }
+                                    ActionButton {
+                                        text: "arm64";
+                                        is_primary: root.stealth_spoof_arch == "arm64";
+                                        is_accent: root.stealth_spoof_arch == "arm64";
+                                        clicked => { root.set_stealth_arch("arm64"); }
+                                    }
+                                }
+
+                                // WAF-429 System Prompt Folding Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_waf_fold_retry; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_waf_fold_retry_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_waf_fold_retry;
+                                            toggled => { root.toggle_stealth_waf_fold_retry(); }
+                                        }
+                                    }
+                                }
+
+                                // Sanitize 3rd-Party Client Markers Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: (!root.stealth_sanitize_client_markers ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_sanitize_client_markers;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_sanitize_client_markers ? 700 : 600;
+                                            color: !root.stealth_sanitize_client_markers ? #f87171 : #fafafa;
+                                        }
+                                        Text { text: root.i18n.lbl_sanitize_client_markers_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_sanitize_client_markers;
+                                            toggled => { root.toggle_stealth_sanitize_client_markers(); }
+                                        }
+                                    }
+                                }
+
+                                // TLS / HTTP2 Fingerprint Profile Selector
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text {
+                                        text: (root.stealth_tls_profile != "AUTO" ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_spoof_tls_profile + ":";
+                                        font-size: 11px;
+                                        font-weight: root.stealth_tls_profile != "AUTO" ? 700 : 600;
+                                        color: root.stealth_tls_profile != "AUTO" ? #f87171 : #a1a1aa;
+                                    }
+                                    Text { text: root.i18n.lbl_spoof_tls_profile_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: root.i18n.lbl_platform_auto;
+                                            is_primary: root.stealth_tls_profile == "AUTO";
+                                            is_accent: root.stealth_tls_profile == "AUTO";
+                                            clicked => { root.set_stealth_tls_profile("AUTO"); }
+                                        }
+                                        ActionButton {
+                                            text: "Chrome 136";
+                                            is_primary: root.stealth_tls_profile == "Chrome136";
+                                            is_accent: root.stealth_tls_profile == "Chrome136";
+                                            clicked => { root.set_stealth_tls_profile("Chrome136"); }
+                                        }
+                                        ActionButton {
+                                            text: "Chrome 135";
+                                            is_primary: root.stealth_tls_profile == "Chrome135";
+                                            is_accent: root.stealth_tls_profile == "Chrome135";
+                                            clicked => { root.set_stealth_tls_profile("Chrome135"); }
+                                        }
+                                        ActionButton {
+                                            text: "Chrome 134";
+                                            is_primary: root.stealth_tls_profile == "Chrome134";
+                                            is_accent: root.stealth_tls_profile == "Chrome134";
+                                            clicked => { root.set_stealth_tls_profile("Chrome134"); }
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a; }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_request_type_mode; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_request_type_mode_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: end;
+                                        ActionButton {
+                                            text: "agent";
+                                            is_primary: root.stealth_request_type_mode == "agent";
+                                            is_accent: root.stealth_request_type_mode == "agent";
+                                            clicked => { root.set_stealth_request_type_mode("agent"); }
+                                        }
+                                        ActionButton {
+                                            text: "standard";
+                                            is_primary: root.stealth_request_type_mode == "standard";
+                                            is_accent: root.stealth_request_type_mode == "standard";
+                                            clicked => { root.set_stealth_request_type_mode("standard"); }
+                                        }
+                                        ActionButton {
+                                            text: "none";
+                                            is_primary: root.stealth_request_type_mode == "none";
+                                            is_accent: root.stealth_request_type_mode == "none";
+                                            clicked => { root.set_stealth_request_type_mode("none"); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
+                            }
+                        }
+
+                        // Card 3: Adaptive Exponential Backoff Ladder & Auto-Heal
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+
+                                Text { text: root.i18n.lbl_stealth_sec_backoff; font-size: 12px; font-weight: 700; color: #fbbf24; }
+
+                                // Cooldown 429 Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: (!root.stealth_cooldown_429 ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_cooldown_429;
+                                            font-size: 11px;
+                                            font-weight: !root.stealth_cooldown_429 ? 700 : 600;
+                                            color: !root.stealth_cooldown_429 ? #f87171 : #fafafa;
+                                        }
+                                        Text { text: root.i18n.lbl_cooldown_429_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_cooldown_429;
+                                            toggled => { root.toggle_stealth_cooldown_429(); }
+                                        }
+                                    }
+                                }
+
+                                // Auto-Rotate Fingerprint on 429
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_auto_rotate_fp; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_auto_rotate_fp_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_auto_rotate_fp;
+                                            toggled => { root.toggle_stealth_auto_rotate_fp(); }
+                                        }
+                                    }
+                                }
+
+                                // Max Concurrent Requests Per Account
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text {
+                                        text: ((root.stealth_max_concurrent_per_account == 0 || root.stealth_max_concurrent_per_account >= 4) ? root.i18n.lbl_high_risk_tag + " " : "") + root.i18n.lbl_max_concurrent_account + ":";
+                                        font-size: 11px;
+                                        font-weight: (root.stealth_max_concurrent_per_account == 0 || root.stealth_max_concurrent_per_account >= 4) ? 700 : 600;
+                                        color: (root.stealth_max_concurrent_per_account == 0 || root.stealth_max_concurrent_per_account >= 4) ? #f87171 : #a1a1aa;
+                                    }
+                                    Text { text: root.i18n.lbl_max_concurrent_account_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "1";
+                                            is_primary: root.stealth_max_concurrent_per_account == 1;
+                                            is_accent: root.stealth_max_concurrent_per_account == 1;
+                                            clicked => { root.set_stealth_max_concurrent(1); }
+                                        }
+                                        ActionButton {
+                                            text: "2";
+                                            is_primary: root.stealth_max_concurrent_per_account == 2;
+                                            is_accent: root.stealth_max_concurrent_per_account == 2;
+                                            clicked => { root.set_stealth_max_concurrent(2); }
+                                        }
+                                        ActionButton {
+                                            text: "4";
+                                            is_primary: root.stealth_max_concurrent_per_account == 4;
+                                            is_accent: root.stealth_max_concurrent_per_account == 4;
+                                            clicked => { root.set_stealth_max_concurrent(4); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.lbl_unlimited;
+                                            is_primary: root.stealth_max_concurrent_per_account == 0;
+                                            is_accent: root.stealth_max_concurrent_per_account == 0;
+                                            clicked => { root.set_stealth_max_concurrent(0); }
+                                        }
+                                    }
+                                }
+
+                                // Anti-Burst Request Pacing (ms)
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_request_pacing_ms + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_request_pacing_ms_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "0 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 0;
+                                            is_accent: root.stealth_request_pacing_ms == 0;
+                                            clicked => { root.set_stealth_pacing_ms(0); }
+                                        }
+                                        ActionButton {
+                                            text: "250 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 250;
+                                            is_accent: root.stealth_request_pacing_ms == 250;
+                                            clicked => { root.set_stealth_pacing_ms(250); }
+                                        }
+                                        ActionButton {
+                                            text: "500 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 500;
+                                            is_accent: root.stealth_request_pacing_ms == 500;
+                                            clicked => { root.set_stealth_pacing_ms(500); }
+                                        }
+                                        ActionButton {
+                                            text: "1000 ms";
+                                            is_primary: root.stealth_request_pacing_ms == 1000;
+                                            is_accent: root.stealth_request_pacing_ms == 1000;
+                                            clicked => { root.set_stealth_pacing_ms(1000); }
+                                        }
+                                    }
+                                }
+
+                                Text { text: root.i18n.lbl_ladder_backoff_info; font-size: 10px; color: #a1a1aa; }
+
+                                // Jitter Spread Selector
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: root.i18n.lbl_cooldown_jitter + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+                                    ActionButton {
+                                        text: "5%";
+                                        is_primary: root.stealth_cooldown_jitter_pct == 5;
+                                        is_accent: root.stealth_cooldown_jitter_pct == 5;
+                                        clicked => { root.set_stealth_cooldown_jitter(5); }
+                                    }
+                                    ActionButton {
+                                        text: "10%";
+                                        is_primary: root.stealth_cooldown_jitter_pct == 10;
+                                        is_accent: root.stealth_cooldown_jitter_pct == 10;
+                                        clicked => { root.set_stealth_cooldown_jitter(10); }
+                                    }
+                                    ActionButton {
+                                        text: "15% " + root.i18n.lbl_tag_default;
+                                        is_primary: root.stealth_cooldown_jitter_pct == 15;
+                                        is_accent: root.stealth_cooldown_jitter_pct == 15;
+                                        clicked => { root.set_stealth_cooldown_jitter(15); }
+                                    }
+                                    ActionButton {
+                                        text: "20%";
+                                        is_primary: root.stealth_cooldown_jitter_pct == 20;
+                                        is_accent: root.stealth_cooldown_jitter_pct == 20;
+                                        clicked => { root.set_stealth_cooldown_jitter(20); }
+                                    }
+                                    ActionButton {
+                                        text: "25%";
+                                        is_primary: root.stealth_cooldown_jitter_pct == 25;
+                                        is_accent: root.stealth_cooldown_jitter_pct == 25;
+                                        clicked => { root.set_stealth_cooldown_jitter(25); }
+                                    }
+                                }
+
+                                // Max Quarantine Duration
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: root.i18n.lbl_cooldown_duration + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+                                    ActionButton {
+                                        text: "60s";
+                                        is_primary: root.stealth_cooldown_duration == 60;
+                                        is_accent: root.stealth_cooldown_duration == 60;
+                                        clicked => { root.set_stealth_cooldown_duration(60); }
+                                    }
+                                    ActionButton {
+                                        text: "180s (3m)";
+                                        is_primary: root.stealth_cooldown_duration == 180;
+                                        is_accent: root.stealth_cooldown_duration == 180;
+                                        clicked => { root.set_stealth_cooldown_duration(180); }
+                                    }
+                                    ActionButton {
+                                        text: "300s (5m)";
+                                        is_primary: root.stealth_cooldown_duration == 300;
+                                        is_accent: root.stealth_cooldown_duration == 300;
+                                        clicked => { root.set_stealth_cooldown_duration(300); }
+                                    }
+                                    ActionButton {
+                                        text: "600s (10m)";
+                                        is_primary: root.stealth_cooldown_duration == 600;
+                                        is_accent: root.stealth_cooldown_duration == 600;
+                                        clicked => { root.set_stealth_cooldown_duration(600); }
+                                    }
+                                }
+                            }
+
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
+                            }
+                        }
+                    }
+
+                    // ==========================================
+                    // TAB 5: TRAFFIC LOGS
+                    // ==========================================
+
+}

@@ -1,0 +1,603 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component SettingsPage inherits VerticalLayout {
+    in-out property <string> config_folder_path;
+    in-out property <string> config_folder_size;
+    in-out property <int> current_language;
+    in-out property <bool> dash_show_claude_quota;
+    in-out property <bool> dash_show_gemini_quota;
+    in-out property <bool> dash_show_metrics;
+    in-out property <bool> dash_show_nearest_reset;
+    in-out property <bool> github_checking_update;
+    in-out property <string> github_update_status;
+    in-out property <bool> hide_sidebar_brand;
+    in-out property <I18nData> i18n;
+    in-out property <bool> quota_show_hundredths;
+    in-out property <string> quota_view_mode;
+    in-out property <bool> setting_auto_start_proxy;
+    in-out property <bool> setting_web_admin_enabled;
+    callback toggle_web_admin_enabled();
+    in-out property <bool> setting_autostart;
+    in-out property <bool> setting_check_updates;
+    in-out property <bool> setting_clear_logs_exit;
+    in-out property <bool> setting_minimize_tray;
+    in-out property <bool> setting_portable_mode;
+    in-out property <bool> show_connectors_tab;
+    in-out property <bool> show_logs_tab;
+    in-out property <bool> show_stats_tab;
+    callback check_github_updates();
+    callback open_config_folder();
+    callback open_github_releases();
+    callback set_language(int);
+    callback set_quota_view_mode(string);
+    callback toggle_auto_start_proxy();
+    callback toggle_autostart();
+    callback toggle_check_updates();
+    callback toggle_clear_logs_exit();
+    callback toggle_dash_show_claude_quota();
+    callback toggle_dash_show_gemini_quota();
+    callback toggle_dash_show_metrics();
+    callback toggle_dash_show_nearest_reset();
+    callback toggle_hide_brand();
+    callback toggle_minimize_tray();
+    callback toggle_portable_mode();
+    callback toggle_quota_show_hundredths();
+    callback toggle_show_connectors();
+    callback toggle_show_logs();
+    callback toggle_show_stats();
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 14px;
+
+                        // AMR System & Architecture Info Card
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 18px;
+                                spacing: 14px;
+
+                                HorizontalLayout {
+                                    spacing: 14px;
+                                    alignment: start;
+                                    Image {
+                                        source: @image-url("../../assets/icons/logo_128.png");
+                                        width: 44px;
+                                        height: 44px;
+                                        vertical-alignment: center;
+                                    }
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: center;
+                                        Text { text: "AMR — Antigravity Manager Rust"; font-family: "Unbounded"; font-size: 15px; font-weight: 800; color: #ffffff; }
+                                        Text { text: root.i18n.about_app_desc; font-size: 11px; color: #a1a1aa; }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a; }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 12px;
+
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        alignment: center;
+                                        Text { text: root.i18n.about_spec_runtime + ": " + root.i18n.about_spec_runtime_val + " • " + root.i18n.about_spec_transport + ": " + root.i18n.about_spec_transport_val; font-size: 11px; color: #a1a1aa; wrap: word-wrap; }
+                                        Text { text: root.i18n.about_spec_gui + ": " + root.i18n.about_spec_gui_val; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: end;
+                                        ActionButton {
+                                            text: root.github_update_status;
+                                            is_primary: true;
+                                            is_accent: false;
+                                            custom_height: 28px;
+                                            is_disabled: root.github_checking_update;
+                                            clicked => { root.check_github_updates(); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_github_releases;
+                                            is_primary: false;
+                                            custom_height: 28px;
+                                            clicked => { root.open_github_releases(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Visual Preferences Section
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 14px;
+
+                                Text { text: root.i18n.sec_visual; font-size: 13px; font-weight: 700; color: #ffffff; }
+
+                                // Language Switcher
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_language; font-size: 12px; color: #e4e4e7; wrap: word-wrap; }
+                                        Text { text: root.i18n.lbl_language_desc; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        alignment: end;
+                                        ActionButton {
+                                            text: "EN";
+                                            is_primary: root.current_language == 0;
+                                            is_accent: root.current_language == 0;
+                                            clicked => { root.set_language(0); }
+                                        }
+                                        ActionButton {
+                                            text: "RU";
+                                            is_primary: root.current_language == 1;
+                                            is_accent: root.current_language == 1;
+                                            clicked => { root.set_language(1); }
+                                        }
+                                        ActionButton {
+                                            text: "ZH";
+                                            is_primary: root.current_language == 2;
+                                            is_accent: root.current_language == 2;
+                                            clicked => { root.set_language(2); }
+                                        }
+                                        ActionButton {
+                                            text: "UK";
+                                            is_primary: root.current_language == 3;
+                                            is_accent: root.current_language == 3;
+                                            clicked => { root.set_language(3); }
+                                        }
+                                        ActionButton {
+                                            text: "DE";
+                                            is_primary: root.current_language == 4;
+                                            is_accent: root.current_language == 4;
+                                            clicked => { root.set_language(4); }
+                                        }
+                                        ActionButton {
+                                            text: "FR";
+                                            is_primary: root.current_language == 5;
+                                            is_accent: root.current_language == 5;
+                                            clicked => { root.set_language(5); }
+                                        }
+                                        ActionButton {
+                                            text: "ES";
+                                            is_primary: root.current_language == 6;
+                                            is_accent: root.current_language == 6;
+                                            clicked => { root.set_language(6); }
+                                        }
+                                        ActionButton {
+                                            text: "PT";
+                                            is_primary: root.current_language == 7;
+                                            is_accent: root.current_language == 7;
+                                            clicked => { root.set_language(7); }
+                                        }
+                                    }
+                                }
+
+                                // Show Hundredths of Percent
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_quota_show_hundredths; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_quota_show_hundredths_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.quota_show_hundredths;
+                                            toggled => {
+                                                root.quota_show_hundredths = !root.quota_show_hundredths;
+                                                root.toggle_quota_show_hundredths();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Quota Window View Mode
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_quota_view_mode; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_quota_view_mode_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            text: root.i18n.opt_quota_both;
+                                            is_primary: root.quota_view_mode == "both";
+                                            is_accent: root.quota_view_mode == "both";
+                                            clicked => { root.set_quota_view_mode("both"); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.opt_quota_5h;
+                                            is_primary: root.quota_view_mode == "5hour";
+                                            is_accent: root.quota_view_mode == "5hour";
+                                            clicked => { root.set_quota_view_mode("5hour"); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.opt_quota_weekly;
+                                            is_primary: root.quota_view_mode == "weekly";
+                                            is_accent: root.quota_view_mode == "weekly";
+                                            clicked => { root.set_quota_view_mode("weekly"); }
+                                        }
+                                    }
+                                }
+
+                                // Hide Brand in Sidebar Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_hide_brand; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_hide_brand_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.hide_sidebar_brand;
+                                            toggled => {
+                                                root.hide_sidebar_brand = !root.hide_sidebar_brand;
+                                                root.toggle_hide_brand();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Show Traffic Logs in Sidebar Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_show_logs; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_show_logs_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.show_logs_tab;
+                                            toggled => {
+                                                root.show_logs_tab = !root.show_logs_tab;
+                                                root.toggle_show_logs();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Show Statistics in Sidebar Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_show_stats; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_show_stats_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.show_stats_tab;
+                                            toggled => {
+                                                root.show_stats_tab = !root.show_stats_tab;
+                                                root.toggle_show_stats();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Show Connectors in Sidebar Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_show_connectors; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_show_connectors_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.show_connectors_tab;
+                                            toggled => {
+                                                root.show_connectors_tab = !root.show_connectors_tab;
+                                                root.toggle_show_connectors();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Dashboard Block Visibility Toggles
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_metrics; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_metrics_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_metrics;
+                                            toggled => {
+                                                root.dash_show_metrics = !root.dash_show_metrics;
+                                                root.toggle_dash_show_metrics();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_claude; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_claude_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_claude_quota;
+                                            toggled => {
+                                                root.dash_show_claude_quota = !root.dash_show_claude_quota;
+                                                root.toggle_dash_show_claude_quota();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_gemini; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_gemini_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_gemini_quota;
+                                            toggled => {
+                                                root.dash_show_gemini_quota = !root.dash_show_gemini_quota;
+                                                root.toggle_dash_show_gemini_quota();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_dash_show_reset; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_dash_show_reset_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.dash_show_nearest_reset;
+                                            toggled => {
+                                                root.dash_show_nearest_reset = !root.dash_show_nearest_reset;
+                                                root.toggle_dash_show_nearest_reset();
+                                            }
+                                        }
+                                    }
+                                }
+
+
+                            }
+                        }
+
+                        // System & Storage Preferences Section
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 14px;
+
+                                Text { text: root.i18n.sec_system; font-size: 13px; font-weight: 700; color: #ffffff; }
+
+                                // Config & Data Directory
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_app_folder; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.config_folder_path + " (" + root.config_folder_size + ") • " + root.i18n.lbl_config_files_hint; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    ActionButton {
+                                        text: root.i18n.btn_open_folder;
+                                        is_primary: false;
+                                        clicked => { root.open_config_folder(); }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_tray; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_tray_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_minimize_tray;
+                                            toggled => {
+                                                root.setting_minimize_tray = !root.setting_minimize_tray;
+                                                root.toggle_minimize_tray();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_autostart; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_autostart_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_autostart;
+                                            toggled => {
+                                                root.setting_autostart = !root.setting_autostart;
+                                                root.toggle_autostart();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_auto_start_proxy; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_auto_start_proxy_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_auto_start_proxy;
+                                            toggled => {
+                                                root.setting_auto_start_proxy = !root.setting_auto_start_proxy;
+                                                root.toggle_auto_start_proxy();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_web_admin; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_web_admin_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_web_admin_enabled;
+                                            toggled => {
+                                                root.setting_web_admin_enabled = !root.setting_web_admin_enabled;
+                                                root.toggle_web_admin_enabled();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_portable; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_portable_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_portable_mode;
+                                            toggled => {
+                                                root.setting_portable_mode = !root.setting_portable_mode;
+                                                root.toggle_portable_mode();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_check_updates; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_check_updates_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_check_updates;
+                                            toggled => {
+                                                root.setting_check_updates = !root.setting_check_updates;
+                                                root.toggle_check_updates();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_clear_logs_exit; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_clear_logs_exit_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_clear_logs_exit;
+                                            toggled => {
+                                                root.setting_clear_logs_exit = !root.setting_clear_logs_exit;
+                                                root.toggle_clear_logs_exit();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bottom spacer padding so lowest settings are comfortably visible
+                        Rectangle { height: 28px; }
+                    }
+
+                    // ==========================================
+                    // TAB 8: CONNECTORS
+
+}

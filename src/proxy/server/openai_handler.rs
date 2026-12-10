@@ -29,7 +29,10 @@ pub(super) async fn chat_completions(
     Json(payload): Json<OpenAIChatRequest>,
 ) -> Response {
     let start_time = Instant::now();
-    let requested_model = payload.model.clone();
+    let requested_model = {
+        let rules = &state.config.read().model_routing_rules;
+        crate::proxy::router::apply_model_routing_rules(&payload.model, rules)
+    };
 
     if !state.config.read().is_model_enabled(&requested_model) {
         let (lang, standardized, raw) = {

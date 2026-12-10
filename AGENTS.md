@@ -22,17 +22,19 @@
 ├── i18n/                       # Localization bundles (en, ru, zh, uk, de, fr, es, pt)
 ├── packaging/linux/            # AppImage, DEB, RPM build scripts & .desktop / metainfo.xml
 ├── ui/
-│   ├── app.slint               # MainWindow layout, pages & dialogs
+│   ├── app.slint               # MainWindow shell, sidebar & tab router
 │   ├── types.slint             # Exported Slint structs (I18nData, AccountData, ModelItemData, etc.)
+│   ├── pages/                  # Modular tab views (dashboard, accounts, models, proxy, spoofing, logs, stats, settings, connectors)
+│   ├── dialogs/                # Modal dialogs (modals.slint)
 │   ├── components/common.slint # Reusable widgets (NavItem, ActionButton, ToggleSwitch, StatCard, Badge)
 │   ├── fonts/                  # Bundled display font (Unbounded.ttf)
 │   └── images/                 # Embedded UI logo assets
 ├── src/
-│   ├── main.rs                 # Desktop entry point, Slint callbacks & timers
+│   ├── main.rs                 # Desktop entry point & window lifecycle
 │   ├── lib.rs                  # Public library exports for integration tests
-│   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized, --take-screenshots)
-│   ├── config.rs               # AppConfig, config_version migration, atomic persistence, effort sorting, reset math
-│   ├── connectors.rs           # Split API & MCP client connectors (BOM/JSONC safe)
+│   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized, --take-screenshots, --web-admin)
+│   ├── config/                 # AppConfig (mod.rs, types.rs, persistence.rs, models.rs, quota.rs)
+│   ├── connectors/             # Split API & MCP client connectors (mod.rs, jsonc.rs, writers.rs)
 │   ├── i18n.rs                 # TranslationBundle loader (EN / RU / ZH / UK / DE / FR / ES / PT)
 │   ├── instance.rs             # Single-instance IPC lock & window restore signaling
 │   ├── autostart.rs            # XDG Desktop (Linux) & Registry (Windows) autostart
@@ -42,7 +44,10 @@
 │   │   ├── mod.rs              # Desktop app helper exports
 │   │   ├── i18n_bridge.rs      # Slint I18nData population
 │   │   ├── desktop.rs          # Linux desktop integration & screenshot generator
-│   │   └── ui_helpers.rs       # Window lifecycle, model display & account sync helpers
+│   │   ├── ui_helpers.rs       # Window lifecycle, model display & account sync helpers
+│   │   ├── server_runner.rs    # Background proxy server & dual-cadence refresh loops
+│   │   ├── timers.rs           # Slint periodic UI/stats/log sync timer
+│   │   └── callbacks_*.rs      # Modular Slint callbacks (accounts, proxy, settings)
 │   └── proxy/
 │       ├── mod.rs              # Proxy module exports
 │       ├── server/
@@ -50,19 +55,22 @@
 │       │   ├── headers.rs      # Upstream header builders & x-goog-user-project governance
 │       │   ├── diagnostics.rs  # Localized API error normalization (400..504) & diagnostics
 │       │   ├── openai_handler.rs # OpenAI /v1/chat/completions handler
-│       │   └── claude_handler.rs # Anthropic /v1/messages handler
+│       │   ├── claude_handler.rs # Anthropic /v1/messages handler
+│       │   ├── images_handler.rs # OpenAI /v1/images/generations handler
+│       │   ├── responses_handler.rs # OpenAI /v1/responses (Codex CLI) handler
+│       │   └── admin_ui.rs     # Optional headless Web Admin UI (/admin, /admin/api/*)
 │       ├── antigravity/
-│       │   ├── mod.rs          # Model discovery, quota parsing & payload builders
+│       │   ├── mod.rs          # Model discovery, quota parsing, requestType mode & payload builders
 │       │   ├── headers.rs      # Official Hub UA (2.33.0 / amd64) & endpoint constants
 │       │   ├── envelope.rs     # align_official_envelope, UUIDv4 requestId, device binding, WAF fold
 │       │   ├── sanitizer.rs    # Markdown-safe prompt sanitizer & 429 quota/capacity detector
-│       │   ├── oauth.rs        # OAuth2 CSRF state, token exchange & loadCodeAssist
+│       │   ├── oauth.rs        # OAuth2 CSRF state, token exchange, g1-plus-tier & loadCodeAssist
 │       │   ├── response.rs     # Antigravity -> OpenAI / Claude response mappers
 │       │   └── thought_cache.rs # Persistent atomic thoughtSignature cache (thought_cache.json)
 │       ├── fingerprint.rs      # Client fingerprint profiles
 │       ├── balancer.rs         # Quota-aware load balancing, single-probe guard, KV cache affinity
-│       ├── router.rs           # Model name resolution & reasoning effort parsing
-│       ├── stream.rs           # UTF-8 safe SseByteBuffer, heartbeat (: ping), thinking/tool_use translation
+│       ├── router.rs           # Model name resolution, regex/series routing & reasoning effort parsing
+│       ├── stream/             # Modular SSE streaming (mod.rs, sse_buffer.rs, openai.rs, claude.rs)
 │       ├── stats.rs            # Lock-free atomic metrics, time-range stats, thinking tokens, atomic stats.json
 │       ├── audio.rs            # STT (/v1/audio/transcriptions via gemini-3.5-transcribe)
 │       ├── mcp.rs              # Embedded MCP server (/mcp, /v1/mcp) with SSRF-hardened web fetch & search
@@ -79,7 +87,7 @@
 1. **Official Upstream Alignment (`src/proxy/antigravity/`):**
    - `serde_json` **must** keep `features = ["preserve_order"]`.
    - Every outgoing Cloud Code Pa payload must pass through `align_official_envelope` (which invokes `sanitize_antigravity_payload` first):
-     - Top-level key order: `project -> requestId -> request -> model -> userAgent -> requestType`.
+     - Top-level key order: `project -> requestId -> request -> model -> userAgent -> requestType` (`requestType` respects `configured_request_type_mode()`: `agent` | `standard` | `none` for non-search/non-image requests).
      - Inner `request` key order: `contents -> systemInstruction -> tools -> toolConfig -> labels -> generationConfig`.
      - `requestId` format: `{prefix}/{conv_uuid_v4}/{timestamp_ms}/{trajectory_uuid_v4}/{turn}` (full hyphenated UUIDv4s; never synthetic `stt-` / `stt-diag-` prefixes).
      - `request.labels`: `model_enum`, `trajectory_id`, `request_id` (`<traj>-<turn_0_based>`), plus `used_claude`, `used_claude_conservative`, `used_non_gemini_model` for Claude.
@@ -94,12 +102,13 @@
 3. **Google GFE Transport (`build_gfe_wreq_client`):**
    - Unify all `wreq` clients on `connect_timeout(10s)`, `pool_idle_timeout(15s)`, `pool_max_idle_per_host(10)`, `tcp_keepalive(30s)`, and `timeout(3600s)`.
 4. **Atomic Persistence & Lock-Free Concurrency:**
-   - All disk persistence (`config.json`, `stats.json`, `thought_cache.json`) must use `tempfile::NamedTempFile::new_in(parent)` + `persist(&path)`, with `0o600` permissions on `config.json` (Unix).
+   - All disk persistence (`config.json`, `stats.json`, `thought_cache.json`) must use `tempfile::NamedTempFile::new_in(parent)` + `persist(&path)`, with `0o600` permissions on `config.json` (Unix) and unified `SAVE_LOCK` serialization (`AppConfig::save_async` in async handlers).
    - Never hold `parking_lot` / `std::sync` locks across `.await` points; offload disk I/O to `spawn_blocking`.
-   - Non-loopback bindings (`host` != `127.0.0.1` / `::1` / `localhost`) must require a non-empty `master_api_key`.
+   - Non-loopback bindings (`host` != `127.0.0.1` / `::1` / `localhost`) and `/admin/api/*` routes must require a non-empty `master_api_key`.
    - All account-scoped requests (inference, quota sync, health check, token refresh, OAuth) must share the same `resolve_tls_profile_idx` + `configured_hub_user_agent`, and inference paths must acquire `LoadBalancer::acquire_account_slot` and call `mark_account_auth_error` on 401/403/ToS blocks.
-5. **Model Catalog & Config Migration (`src/config.rs`):**
+5. **Model Catalog, Tiers & Config Migration (`src/config/models.rs`, `src/config/persistence.rs`):**
    - Sort model variants via `AppConfig::compare_model_ids_by_effort` (`none/off < minimal < low < medium < high < xhigh < max < thinking/tiered`).
+   - Preserve `g1-plus-tier` (`PLUS`) separately from `PRO` / `PRO PROMO` in `oauth.rs` and `AppConfig::load()`.
    - Increment/adapt `AppConfig::migrate_if_needed()` whenever `config.json` fields change.
 
 ---
@@ -131,11 +140,11 @@ Use this table to jump straight to the right file for any issue:
 | **Upstream 403 / 404 / UA mismatch** | `src/proxy/antigravity/headers.rs`, `src/proxy/server/headers.rs` | Keep `OFFICIAL_HUB_VERSION` + `OFFICIAL_HUB_CL` paired with `os_type=windows; arch=amd64`; attach `x-goog-user-project` only for non-`aicode-consumers`. |
 | **Upstream 429 WAF / false rate-limit** | `src/proxy/antigravity/sanitizer.rs`, `src/proxy/antigravity/envelope.rs`, `src/proxy/server/mod.rs` (`post_upstream_with_waf_retry`) | Preserve markdown code fences; skip WAF fold retry if `retry-after` header is present. |
 | **400 `functionDeclarations` / `thoughtSignature` error** | `src/proxy/antigravity/envelope.rs`, `src/proxy/antigravity/thought_cache.rs` | Split multi-decl `tools` into singletons; strip `thoughtSignature` for Claude; inject `skip_thought_signature_validator` for Gemini `model` turns. |
-| **Unclear / untranslated API error message** | `src/proxy/server/diagnostics.rs` (`format_amr_error_message`) | All handler error responses (`openai_handler.rs`, `claude_handler.rs`, `server/mod.rs`) must route through `format_amr_error_message`. |
-| **Model missing after sync / wrong effort order** | `src/config.rs` (`rebuild_models_from_accounts`, `compare_model_ids_by_effort`) | `show_experimental_models` must keep non-image models regardless of `recommended`; sort efforts `none < minimal < low < medium < high < xhigh < max`. |
-| **Stats reset / wrong % / time-range filter** | `src/proxy/stats.rs`, `src/main.rs` (timer block) | Persist `stats.json` atomically on every request; `get_stats_for_range(0..=3)` drives `Today / 7D / 30D / All Time`. |
-| **Old `config.json` breaks on update** | `src/config.rs` (`migrate_if_needed`) | Bump/adapt `config_version` migration rules when changing `AppConfig` fields. |
-| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 8 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
+| **Unclear / untranslated API error message** | `src/proxy/server/diagnostics.rs` (`format_amr_error_message`) | All handler error responses (`openai_handler.rs`, `claude_handler.rs`, `images_handler.rs`, `server/mod.rs`) must route through `format_amr_error_message`. |
+| **Model missing after sync / wrong effort order** | `src/config/models.rs` (`rebuild_models_from_accounts`, `compare_model_ids_by_effort`) | `show_experimental_models` must keep non-image models regardless of `recommended`; sort efforts `none < minimal < low < medium < high < xhigh < max`. |
+| **Stats reset / wrong % / time-range filter** | `src/proxy/stats.rs`, `src/app/timers.rs` | Persist `stats.json` atomically on every request; `get_stats_for_range(0..=3)` drives `Today / 7D / 30D / All Time`. |
+| **Old `config.json` breaks on update** | `src/config/persistence.rs` (`migrate_if_needed`) | Bump/adapt `config_version` migration rules when changing `AppConfig` fields. |
+| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/pages/*`, `ui/dialogs/modals.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 8 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
 
 
 

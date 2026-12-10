@@ -1,0 +1,471 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component StatsPage inherits VerticalLayout {
+    in-out property <string> avg_latency;
+    in-out property <I18nData> i18n;
+    in-out property <string> stat_cache_hit_rate;
+    in-out property <string> stat_catalog_refreshes;
+    in-out property <int> stat_claude_pct;
+    in-out property <int> stat_comp_pct;
+    in-out property <string> stat_completion_tokens;
+    in-out property <string> stat_error_count;
+    in-out property <int> stat_error_pct;
+    in-out property <int> stat_gemini_pct;
+    in-out property <string> stat_max_latency;
+    in-out property <string> stat_mcp_fetch;
+    in-out property <string> stat_mcp_search;
+    in-out property <string> stat_mcp_total;
+    in-out property <string> stat_p50_latency;
+    in-out property <string> stat_p95_latency;
+    in-out property <string> stat_p99_latency;
+    in-out property <int> stat_prompt_pct;
+    in-out property <string> stat_prompt_tokens;
+    in-out property <int> stat_success_pct;
+    in-out property <string> stat_success_rate;
+    in-out property <int> stat_think_pct;
+    in-out property <string> stat_thinking_tokens;
+    in-out property <int> stat_time_range_index;
+    in-out property <string> total_tokens;
+    callback reset_stats();
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 12px;
+
+                        // Time Range Toolbar & Reset Stats
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: space-between;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: root.i18n.lbl_time_range + ":"; font-size: 11px; font-weight: 700; color: #71717a; vertical-alignment: center; }
+                                ActionButton {
+                                    text: root.i18n.btn_time_today;
+                                    is_primary: root.stat_time_range_index == 0;
+                                    is_accent: root.stat_time_range_index == 0;
+                                    clicked => { root.stat_time_range_index = 0; }
+                                }
+                                ActionButton {
+                                    text: root.i18n.btn_time_7d;
+                                    is_primary: root.stat_time_range_index == 1;
+                                    is_accent: root.stat_time_range_index == 1;
+                                    clicked => { root.stat_time_range_index = 1; }
+                                }
+                                ActionButton {
+                                    text: root.i18n.btn_time_30d;
+                                    is_primary: root.stat_time_range_index == 2;
+                                    is_accent: root.stat_time_range_index == 2;
+                                    clicked => { root.stat_time_range_index = 2; }
+                                }
+                                ActionButton {
+                                    text: root.i18n.btn_time_all;
+                                    is_primary: root.stat_time_range_index == 3;
+                                    is_accent: root.stat_time_range_index == 3;
+                                    clicked => { root.stat_time_range_index = 3; }
+                                }
+                            }
+                            ActionButton {
+                                text: root.i18n.btn_reset_stats;
+                                is_primary: false;
+                                is_danger: false;
+                                is_accent: true;
+                                clicked => { root.reset_stats(); }
+                            }
+                        }
+
+                        // Metric Stat Cards: 3 per row for high digit capacity (up to 12 digits)
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StatCard {
+                                title: root.i18n.stat_card_prompt_tok;
+                                value: root.stat_prompt_tokens;
+                                subtext: root.i18n.stat_sub_prompt;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_output_tok;
+                                value: root.stat_completion_tokens;
+                                subtext: root.i18n.stat_sub_output;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_thinking_tok;
+                                value: root.stat_thinking_tokens;
+                                subtext: root.i18n.stat_sub_thinking;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StatCard {
+                                title: root.i18n.stat_card_total_tok;
+                                value: root.total_tokens;
+                                subtext: root.i18n.stat_sub_total_tok;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_avg_lat;
+                                value: root.avg_latency;
+                                subtext: root.i18n.stat_sub_avg_lat;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_success_rate;
+                                value: root.stat_success_rate;
+                                subtext: root.i18n.stat_sub_success_rate;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StatCard {
+                                title: root.i18n.stat_card_failovers;
+                                value: root.stat_error_count;
+                                subtext: root.i18n.stat_sub_failovers;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_peak_lat;
+                                value: root.stat_max_latency;
+                                subtext: root.i18n.stat_sub_peak_lat;
+                            }
+                        }
+
+                        // Distribution Blocks: Tokens Structure & QoS Reliability
+                        HorizontalLayout {
+                            spacing: 12px;
+
+                            // Block 1: Token Breakdown
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.i18n.lbl_stat_composition; font-size: 12px; font-weight: 700; color: #ffffff; }
+                                        Text { text: root.total_tokens + " " + root.i18n.lbl_tokens_upper; font-size: 11px; font-weight: 700; color: #71717a; }
+                                    }
+
+                                    // Prompt Progress
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #3b82f6; y: 4px; }
+                                                Text { text: root.i18n.lbl_donut_prompt; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_prompt_pct + "% (" + root.stat_prompt_tokens + ")"; font-size: 11px; font-weight: 700; color: #3b82f6; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_prompt_pct / 100.0);
+                                                background: #3b82f6;
+                                            }
+                                        }
+                                    }
+
+                                    // Output Progress
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #10b981; y: 4px; }
+                                                Text { text: root.i18n.lbl_donut_output; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_comp_pct + "% (" + root.stat_completion_tokens + ")"; font-size: 11px; font-weight: 700; color: #10b981; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_comp_pct / 100.0);
+                                                background: #10b981;
+                                            }
+                                        }
+                                    }
+
+                                    // Thinking Progress
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #f59e0b; y: 4px; }
+                                                Text { text: root.i18n.lbl_donut_thinking; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_think_pct + "% (" + root.stat_thinking_tokens + ")"; font-size: 11px; font-weight: 700; color: #f59e0b; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_think_pct / 100.0);
+                                                background: #f59e0b;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Block 2: QoS Health & Protocol Reliability
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.i18n.lbl_stat_reliability; font-size: 12px; font-weight: 700; color: #ffffff; }
+                                        Text { text: root.stat_success_rate; font-size: 11px; font-weight: 700; color: #10b981; }
+                                    }
+
+                                    // Success Progress
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #10b981; y: 4px; }
+                                                Text { text: root.i18n.lbl_stat_success; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_success_rate; font-size: 11px; font-weight: 700; color: #10b981; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_success_pct / 100.0);
+                                                background: #10b981;
+                                            }
+                                        }
+                                    }
+
+                                    // Error Progress
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #ef4444; y: 4px; }
+                                                Text { text: root.i18n.lbl_stat_error; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_error_pct + "% (" + root.stat_error_count + ")"; font-size: 11px; font-weight: 700; color: root.stat_error_pct > 0 ? #ef4444 : #71717a; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_error_pct / 100.0);
+                                                background: #ef4444;
+                                            }
+                                        }
+                                    }
+
+                                    // Max Latency Status Row
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #a1a1aa; y: 4px; }
+                                                Text { text: root.i18n.stat_card_peak_lat; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_max_latency; font-size: 11px; font-weight: 700; color: #a1a1aa; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width;
+                                                background: #3f3f46;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Full-Width Block: Model Traffic Share & Historical Distribution
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 12px;
+
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Text { text: root.i18n.lbl_stat_model_share; font-size: 12px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                }
+
+                                // Interactive Distribution Bars for Claude & Gemini Models
+                                VerticalLayout {
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #a855f7; y: 4px; }
+                                                Text { text: "Anthropic Claude"; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_claude_pct + "%"; font-size: 11px; font-weight: 700; color: #a855f7; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_claude_pct / 100.0);
+                                                background: #a855f7;
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #06b6d4; y: 4px; }
+                                                Text { text: "Google Gemini"; font-size: 11px; color: #e4e4e7; }
+                                            }
+                                            Text { text: root.stat_gemini_pct + "%"; font-size: 11px; font-weight: 700; color: #06b6d4; }
+                                        }
+                                        Rectangle {
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: #27272a;
+                                            Rectangle {
+                                                x: 0px;
+                                                y: 0px;
+                                                height: 6px;
+                                                border-radius: 3px;
+                                                width: parent.width * (root.stat_gemini_pct / 100.0);
+                                                background: #06b6d4;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Latency & Cache Direct Stat Cards
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StatCard {
+                                title: root.i18n.stat_card_cache_hit;
+                                value: root.stat_cache_hit_rate;
+                                subtext: root.i18n.stat_sub_cache_match;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_p50;
+                                value: root.stat_p50_latency;
+                                subtext: root.i18n.stat_sub_median_lat;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_p95;
+                                value: root.stat_p95_latency;
+                                subtext: root.i18n.stat_sub_stream_lat;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_card_p99;
+                                value: root.stat_p99_latency;
+                                subtext: root.i18n.stat_sub_max_regular_lat;
+                            }
+                        }
+                    
+                        // MCP & Dynamic Catalog Metrics
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StatCard {
+                                title: "MCP Requests";
+                                value: root.stat_mcp_total;
+                                subtext: "Total MCP calls";
+                            }
+                            StatCard {
+                                title: "Web Searches";
+                                value: root.stat_mcp_search;
+                                subtext: "Grounding queries";
+                            }
+                            StatCard {
+                                title: "Page Fetches";
+                                value: root.stat_mcp_fetch;
+                                subtext: "Direct URL reads";
+                            }
+                            StatCard {
+                                title: "Catalog Syncs";
+                                value: root.stat_catalog_refreshes;
+                                subtext: "Dynamic model updates";
+                            }
+                        }
+                    }
+// ==========================================
+
+}

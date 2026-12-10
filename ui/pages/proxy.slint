@@ -1,0 +1,561 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component ProxyPage inherits VerticalLayout {
+    in-out property <int> cache_affinity_mode_index;
+    in-out property <string> default_reasoning_mode;
+    in-out property <bool> enable_billing_emulation;
+    in-out property <bool> failover_on_429;
+    in-out property <bool> hide_unavailable_models;
+    in-out property <I18nData> i18n;
+    in-out property <string> master_api_key;
+    in-out property <string> master_key_status_text;
+    in-out property <bool> master_key_visible;
+    in-out property <string> proxy_host;
+    in-out property <string> proxy_host_input;
+    in-out property <int> proxy_port;
+    in-out property <string> proxy_port_input;
+    in-out property <int> quota_protection_threshold;
+    in-out property <int> routing_strategy_index;
+    in-out property <string> setting_heartbeat_str;
+    in-out property <string> setting_timeout_str;
+    in-out property <bool> standardized_error_handling;
+    callback copy_master_key();
+    callback copy_text_to_clipboard(string);
+    callback regenerate_master_key();
+    callback set_cache_affinity_mode(int);
+    callback set_default_reasoning_mode(string);
+    callback set_proxy_heartbeat_str(string);
+    callback set_proxy_host_str(string);
+    callback set_proxy_port_str(string);
+    callback set_proxy_timeout_str(string);
+    callback set_quota_protection_threshold(int);
+    callback set_routing_strategy(int);
+    callback toggle_billing_emulation();
+    callback toggle_failover_429();
+    callback toggle_hide_unavailable_models();
+    callback toggle_standardized_error_handling();
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 6px;
+
+                            // Network Ports & Protocol Tuning
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 5px;
+
+                                    Text { text: root.i18n.sec_network; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_port; font-size: 10px; font-weight: 600; color: #a1a1aa; }
+                                            LineEdit {
+                                                text <=> root.proxy_port_input;
+                                                accepted => { root.set_proxy_port_str(self.text); }
+                                                edited => { root.set_proxy_port_str(self.text); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_host; font-size: 10px; font-weight: 600; color: #a1a1aa; }
+                                            LineEdit {
+                                                text <=> root.proxy_host_input;
+                                                accepted => { root.set_proxy_host_str(self.text); }
+                                                edited => { root.set_proxy_host_str(self.text); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_timeout; font-size: 10px; font-weight: 600; color: #a1a1aa; }
+                                            LineEdit {
+                                                text <=> root.setting_timeout_str;
+                                                accepted => { root.set_proxy_timeout_str(self.text); }
+                                                edited => { root.set_proxy_timeout_str(self.text); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_heartbeat; font-size: 10px; font-weight: 600; color: #a1a1aa; }
+                                            LineEdit {
+                                                text <=> root.setting_heartbeat_str;
+                                                accepted => { root.set_proxy_heartbeat_str(self.text); }
+                                                edited => { root.set_proxy_heartbeat_str(self.text); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Master API Key Management Card
+                            Rectangle {
+                                background: #161821;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #38bdf840;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_master_key_title; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.lbl_master_key_desc; font-size: 9px; color: #71717a; }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        LineEdit {
+                                            horizontal-stretch: 1;
+                                            height: 34px;
+                                            font-size: 11px;
+                                            text: root.master_api_key;
+                                            input-type: root.master_key_visible ? InputType.text : InputType.password;
+                                        }
+                                        ActionButton {
+                                            text: root.master_key_visible ? root.i18n.btn_hide_key : root.i18n.btn_show_key;
+                                            is_primary: false;
+                                            custom_height: 34px;
+                                            clicked => { root.master_key_visible = !root.master_key_visible; }
+                                        }
+                                        ActionButton {
+                                            text: root.master_key_status_text != "" ? root.master_key_status_text : root.i18n.btn_copy_key;
+                                            is_primary: true;
+                                            custom_height: 34px;
+                                            clicked => { root.copy_master_key(); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_regenerate_key;
+                                            is_danger: true;
+                                            custom_height: 34px;
+                                            clicked => { root.regenerate_master_key(); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Routing Strategy Box
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    Text { text: root.i18n.sec_routing; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            text: root.i18n.strat_quota_aware;
+                                            is_primary: root.routing_strategy_index == 0;
+                                            is_accent: root.routing_strategy_index == 0;
+                                            clicked => { root.set_routing_strategy(0); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.strat_round_robin;
+                                            is_primary: root.routing_strategy_index == 1;
+                                            is_accent: root.routing_strategy_index == 1;
+                                            clicked => { root.set_routing_strategy(1); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.strat_failover;
+                                            is_primary: root.routing_strategy_index == 2;
+                                            is_accent: root.routing_strategy_index == 2;
+                                            clicked => { root.set_routing_strategy(2); }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.routing_strategy_index == 0
+                                            ? root.i18n.strat_quota_aware_desc
+                                            : (root.routing_strategy_index == 1
+                                                ? root.i18n.strat_round_robin_desc
+                                                : root.i18n.strat_failover_desc);
+                                        font-size: 10px;
+                                        color: #a1a1aa;
+                                    }
+                                }
+                            }
+
+                            // Prompt Cache Affinity & Zero-Downtime Box
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 8px;
+
+                                    Text { text: root.i18n.sec_cache; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            text: root.i18n.opt_cache_first;
+                                            is_primary: root.cache_affinity_mode_index == 0;
+                                            is_accent: root.cache_affinity_mode_index == 0;
+                                            clicked => { root.set_cache_affinity_mode(0); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.opt_cache_balanced;
+                                            is_primary: root.cache_affinity_mode_index == 1;
+                                            is_accent: root.cache_affinity_mode_index == 1;
+                                            clicked => { root.set_cache_affinity_mode(1); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.opt_cache_spread;
+                                            is_primary: root.cache_affinity_mode_index == 2;
+                                            is_accent: root.cache_affinity_mode_index == 2;
+                                            clicked => { root.set_cache_affinity_mode(2); }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.cache_affinity_mode_index == 0
+                                            ? root.i18n.opt_cache_first_desc
+                                            : (root.cache_affinity_mode_index == 1
+                                                ? root.i18n.opt_cache_balanced_desc
+                                                : root.i18n.opt_cache_spread_desc);
+                                        font-size: 10px;
+                                        color: #a1a1aa;
+                                    }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 1px;
+                                            Text { text: root.i18n.lbl_failover; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                            Text { text: root.i18n.lbl_failover_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: root.failover_on_429;
+                                                toggled => { root.toggle_failover_429(); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Default Reasoning Interpretation Box
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 6px;
+
+                                    Text { text: root.i18n.lbl_default_reasoning_title; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                    Text { text: root.i18n.lbl_default_reasoning_desc; font-size: 10px; color: #71717a; wrap: word-wrap; }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            text: root.i18n.btn_reasoning_off;
+                                            is_primary: root.default_reasoning_mode == "off" || root.default_reasoning_mode == "native";
+                                            is_accent: root.default_reasoning_mode == "off" || root.default_reasoning_mode == "native";
+                                            clicked => { root.set_default_reasoning_mode("off"); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_reasoning_low;
+                                            is_primary: root.default_reasoning_mode == "low";
+                                            is_accent: root.default_reasoning_mode == "low";
+                                            clicked => { root.set_default_reasoning_mode("low"); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_reasoning_medium;
+                                            is_primary: root.default_reasoning_mode == "medium";
+                                            is_accent: root.default_reasoning_mode == "medium";
+                                            clicked => { root.set_default_reasoning_mode("medium"); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_reasoning_high;
+                                            is_primary: root.default_reasoning_mode == "high";
+                                            is_accent: root.default_reasoning_mode == "high";
+                                            clicked => { root.set_default_reasoning_mode("high"); }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        ToggleSwitch {
+                                            checked: root.hide_unavailable_models;
+                                            toggled => { root.toggle_hide_unavailable_models(); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Account Quota Protection Threshold Box
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 5px;
+
+                                    Text { text: root.i18n.lbl_quota_protection; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton {
+                                            text: root.i18n.btn_off;
+                                            is_primary: root.quota_protection_threshold == 0;
+                                            is_accent: root.quota_protection_threshold == 0;
+                                            clicked => { root.set_quota_protection_threshold(0); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_default;
+                                            is_primary: root.quota_protection_threshold == 5;
+                                            is_accent: root.quota_protection_threshold == 5;
+                                            clicked => { root.set_quota_protection_threshold(5); }
+                                        }
+                                        ActionButton {
+                                            text: "10%";
+                                            is_primary: root.quota_protection_threshold == 10;
+                                            is_accent: root.quota_protection_threshold == 10;
+                                            clicked => { root.set_quota_protection_threshold(10); }
+                                        }
+                                        ActionButton {
+                                            text: "15%";
+                                            is_primary: root.quota_protection_threshold == 15;
+                                            is_accent: root.quota_protection_threshold == 15;
+                                            clicked => { root.set_quota_protection_threshold(15); }
+                                        }
+                                        ActionButton {
+                                            text: "20%";
+                                            is_primary: root.quota_protection_threshold == 20;
+                                            is_accent: root.quota_protection_threshold == 20;
+                                            clicked => { root.set_quota_protection_threshold(20); }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.i18n.lbl_quota_protection_desc;
+                                        font-size: 10px;
+                                        color: #a1a1aa;
+                                    }
+                                }
+                            }
+
+                            // Active Endpoints List
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 4px;
+
+                                    Text { text: root.i18n.lbl_endpoints_title; font-size: 11px; font-weight: 700; color: #ffffff; }
+
+                                    // Table Header
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        Text { text: root.i18n.lbl_endpoints_protocol; width: 140px; font-size: 10px; font-weight: 700; color: #71717a; }
+                                        Text { text: root.i18n.lbl_endpoints_path; horizontal-stretch: 1; font-size: 10px; font-weight: 700; color: #71717a; }
+                                    }
+
+                                    Rectangle {
+                                        height: 28px;
+                                        border-radius: 5px;
+                                        background: #121214;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            Text { text: root.i18n.lbl_endpoints_openai; width: 140px; font-size: 10px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                            Text { text: "http://" + root.proxy_host + ":" + root.proxy_port + "/v1/chat/completions"; horizontal-stretch: 1; font-size: 10px; color: #38bdf8; vertical-alignment: center; overflow: elide; }
+                                            ActionButton {
+                                                text: root.i18n.btn_copy;
+                                                custom_height: 20px;
+                                                is_primary: false;
+                                                clicked => { root.copy_text_to_clipboard("http://" + root.proxy_host + ":" + root.proxy_port + "/v1/chat/completions"); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 28px;
+                                        border-radius: 5px;
+                                        background: #121214;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            Text { text: root.i18n.lbl_endpoints_claude; width: 140px; font-size: 10px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                            Text { text: "http://" + root.proxy_host + ":" + root.proxy_port + "/v1/messages"; horizontal-stretch: 1; font-size: 10px; color: #38bdf8; vertical-alignment: center; overflow: elide; }
+                                            ActionButton {
+                                                text: root.i18n.btn_copy;
+                                                custom_height: 20px;
+                                                is_primary: false;
+                                                clicked => { root.copy_text_to_clipboard("http://" + root.proxy_host + ":" + root.proxy_port + "/v1/messages"); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 28px;
+                                        border-radius: 5px;
+                                        background: #121214;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            Text { text: "Google Gemini"; width: 140px; font-size: 10px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                            Text { text: "http://" + root.proxy_host + ":" + root.proxy_port + "/v1beta"; horizontal-stretch: 1; font-size: 10px; color: #38bdf8; vertical-alignment: center; overflow: elide; }
+                                            ActionButton {
+                                                text: root.i18n.btn_copy;
+                                                custom_height: 20px;
+                                                is_primary: false;
+                                                clicked => { root.copy_text_to_clipboard("http://" + root.proxy_host + ":" + root.proxy_port + "/v1beta"); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 28px;
+                                        border-radius: 5px;
+                                        background: #121214;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            Text { text: "MCP Protocol"; width: 140px; font-size: 10px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                            Text { text: "http://" + root.proxy_host + ":" + root.proxy_port + "/mcp"; horizontal-stretch: 1; font-size: 10px; color: #38bdf8; vertical-alignment: center; overflow: elide; }
+                                            ActionButton {
+                                                text: root.i18n.btn_copy;
+                                                custom_height: 20px;
+                                                is_primary: false;
+                                                clicked => { root.copy_text_to_clipboard("http://" + root.proxy_host + ":" + root.proxy_port + "/mcp"); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 28px;
+                                        border-radius: 5px;
+                                        background: #121214;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            Text { text: root.i18n.lbl_endpoints_models; width: 140px; font-size: 10px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                            Text { text: "http://" + root.proxy_host + ":" + root.proxy_port + "/v1/models"; horizontal-stretch: 1; font-size: 10px; color: #38bdf8; vertical-alignment: center; overflow: elide; }
+                                            ActionButton {
+                                                text: root.i18n.btn_copy;
+                                                custom_height: 20px;
+                                                is_primary: false;
+                                                clicked => { root.copy_text_to_clipboard("http://" + root.proxy_host + ":" + root.proxy_port + "/v1/models"); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        
+                            // Standardized Error Normalizer Card
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.sec_error_spoofing; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.sec_error_spoofing_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: root.standardized_error_handling;
+                                                toggled => { root.toggle_standardized_error_handling(); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Billing & Quota Emulation Card
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_billing_emulation; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.lbl_billing_emulation_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: root.enable_billing_emulation;
+                                                toggled => {
+                                                    root.enable_billing_emulation = !root.enable_billing_emulation;
+                                                    root.toggle_billing_emulation();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+// ==========================================
+
+}

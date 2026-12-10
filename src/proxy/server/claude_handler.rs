@@ -22,11 +22,14 @@ pub(super) async fn claude_messages(
     Json(payload): Json<Value>,
 ) -> Response {
     let start_time = Instant::now();
-    let model = payload
-        .get("model")
-        .and_then(|m| m.as_str())
-        .unwrap_or("unknown")
-        .to_string();
+    let model = {
+        let raw_model = payload
+            .get("model")
+            .and_then(|m| m.as_str())
+            .unwrap_or("unknown");
+        let rules = &state.config.read().model_routing_rules;
+        crate::proxy::router::apply_model_routing_rules(raw_model, rules)
+    };
 
     let header_session = headers
         .get("x-session-id")

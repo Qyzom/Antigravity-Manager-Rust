@@ -1,0 +1,287 @@
+import {
+    I18nData,
+    AccountData,
+    ModelItemData,
+    LogEntryData,
+    ConnectorItemData
+} from "../types.slint";
+import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export component DashboardPage inherits VerticalLayout {
+    in-out property <string> app_memory;
+    in-out property <string> dash_nearest_claude_account;
+    in-out property <string> dash_nearest_gemini_account;
+    in-out property <string> dash_pool_summary;
+    in-out property <bool> dash_show_claude_quota;
+    in-out property <bool> dash_show_gemini_quota;
+    in-out property <bool> dash_show_metrics;
+    in-out property <bool> dash_show_nearest_reset;
+    in-out property <string> global_claude_label;
+    in-out property <int> global_claude_percent;
+    in-out property <string> global_claude_reset;
+    in-out property <string> global_claude_weekly_label;
+    in-out property <int> global_claude_weekly_percent;
+    in-out property <string> global_claude_weekly_reset;
+    in-out property <string> global_gemini_label;
+    in-out property <int> global_gemini_percent;
+    in-out property <string> global_gemini_reset;
+    in-out property <string> global_gemini_weekly_label;
+    in-out property <int> global_gemini_weekly_percent;
+    in-out property <string> global_gemini_weekly_reset;
+    in-out property <I18nData> i18n;
+    in-out property <int> proxy_port;
+    in-out property <bool> proxy_running;
+    in-out property <string> quota_view_mode;
+    in-out property <string> total_requests;
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 14px;
+
+                        // 3 Clean, Focused Metric Cards
+                        if root.dash_show_metrics: HorizontalLayout {
+                            spacing: 12px;
+                            StatCard {
+                                title: root.i18n.stat_requests;
+                                value: root.total_requests;
+                                subtext: root.i18n.lbl_inbound_reqs;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_app_ram;
+                                value: root.app_memory;
+                                subtext: root.i18n.lbl_process_ram;
+                            }
+                            StatCard {
+                                title: root.i18n.stat_proxy_engine;
+                                value: root.proxy_running ? (root.i18n.lbl_proxy_engine_online + " (" + root.proxy_port + ")") : root.i18n.lbl_proxy_engine_standby;
+                                subtext: root.proxy_running ? root.i18n.lbl_proxy_engine_active : root.i18n.lbl_proxy_engine_standby;
+                            }
+                        }
+
+                        // Claude & GPT Models Quota Card
+                        if root.dash_show_claude_quota: Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 10px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: root.i18n.quota_claude_title; font-size: 13px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        if root.quota_view_mode != "weekly": Badge {
+                                            text: root.i18n.lbl_reset_5h_prefix + root.global_claude_reset;
+                                            is_green: root.global_claude_percent > 20;
+                                            is_amber: root.global_claude_percent > 0 && root.global_claude_percent <= 20;
+                                            is_danger: root.global_claude_percent <= 0;
+                                        }
+                                        if root.quota_view_mode != "5hour": Badge {
+                                            text: root.i18n.lbl_reset_week_prefix + root.global_claude_weekly_reset;
+                                            is_green: root.global_claude_weekly_percent > 20;
+                                            is_amber: root.global_claude_weekly_percent > 0 && root.global_claude_weekly_percent <= 20;
+                                            is_danger: root.global_claude_weekly_percent <= 0;
+                                        }
+                                    }
+                                }
+
+                                if root.quota_view_mode != "weekly": VerticalLayout {
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.i18n.lbl_rolling_5h + " " + root.global_claude_label; font-size: 11px; font-weight: 700; color: root.global_claude_percent <= 0 ? #f87171 : (root.global_claude_percent <= 20 ? #fbbf24 : #4ade80); }
+                                    }
+                                    Rectangle {
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: #27272a;
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            width: parent.width * (root.global_claude_percent / 100.0);
+                                            background: root.global_claude_percent <= 0 ? #ef4444 : (root.global_claude_percent <= 20 ? #eab308 : #4ade80);
+                                        }
+                                    }
+                                }
+
+                                if root.quota_view_mode != "5hour": VerticalLayout {
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.i18n.lbl_rolling_weekly + " " + root.global_claude_weekly_label; font-size: 11px; font-weight: 700; color: root.global_claude_weekly_percent <= 0 ? #f87171 : (root.global_claude_weekly_percent <= 20 ? #fbbf24 : #4ade80); }
+                                    }
+                                    Rectangle {
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: #27272a;
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            width: parent.width * (root.global_claude_weekly_percent / 100.0);
+                                            background: root.global_claude_weekly_percent <= 0 ? #ef4444 : (root.global_claude_weekly_percent <= 20 ? #eab308 : #4ade80);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Gemini Models Quota Card
+                        if root.dash_show_gemini_quota: Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 10px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text { text: root.i18n.quota_gemini_title; font-size: 13px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        if root.quota_view_mode != "weekly": Badge {
+                                            text: root.i18n.lbl_reset_5h_prefix + root.global_gemini_reset;
+                                            is_green: root.global_gemini_percent > 20;
+                                            is_amber: root.global_gemini_percent > 0 && root.global_gemini_percent <= 20;
+                                            is_danger: root.global_gemini_percent <= 0;
+                                        }
+                                        if root.quota_view_mode != "5hour": Badge {
+                                            text: root.i18n.lbl_reset_week_prefix + root.global_gemini_weekly_reset;
+                                            is_green: root.global_gemini_weekly_percent > 20;
+                                            is_amber: root.global_gemini_weekly_percent > 0 && root.global_gemini_weekly_percent <= 20;
+                                            is_danger: root.global_gemini_weekly_percent <= 0;
+                                        }
+                                    }
+                                }
+
+                                if root.quota_view_mode != "weekly": VerticalLayout {
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.i18n.lbl_rolling_5h + " " + root.global_gemini_label; font-size: 11px; font-weight: 700; color: root.global_gemini_percent <= 0 ? #f87171 : (root.global_gemini_percent <= 20 ? #fbbf24 : #4ade80); }
+                                    }
+                                    Rectangle {
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: #27272a;
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            width: parent.width * (root.global_gemini_percent / 100.0);
+                                            background: root.global_gemini_percent <= 0 ? #ef4444 : (root.global_gemini_percent <= 20 ? #eab308 : #4ade80);
+                                        }
+                                    }
+                                }
+
+                                if root.quota_view_mode != "5hour": VerticalLayout {
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.i18n.lbl_rolling_weekly + " " + root.global_gemini_weekly_label; font-size: 11px; font-weight: 700; color: root.global_gemini_weekly_percent <= 0 ? #f87171 : (root.global_gemini_weekly_percent <= 20 ? #fbbf24 : #4ade80); }
+                                    }
+                                    Rectangle {
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: #27272a;
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            width: parent.width * (root.global_gemini_weekly_percent / 100.0);
+                                            background: root.global_gemini_weekly_percent <= 0 ? #ef4444 : (root.global_gemini_weekly_percent <= 20 ? #eab308 : #4ade80);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Nearest Quota Reset & Account Pool Card
+                        if root.dash_show_nearest_reset: Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 12px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.i18n.dash_nearest_reset_title;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        color: #ffffff;
+                                        vertical-alignment: center;
+                                    }
+                                    Badge {
+                                        text: root.i18n.dash_pool_status + ": " + root.dash_pool_summary;
+                                        is_green: false;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: #09090b;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #27272a;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 4px;
+                                            Text { text: root.i18n.dash_nearest_claude; font-size: 10px; font-weight: 700; color: #a1a1aa; }
+                                            Text { text: root.global_claude_reset; font-size: 16px; font-weight: 800; color: #f4f4f5; }
+                                            if root.dash_nearest_claude_account != "": Text {
+                                                text: root.dash_nearest_claude_account;
+                                                font-size: 11px;
+                                                color: #71717a;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: #09090b;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #27272a;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 4px;
+                                            Text { text: root.i18n.dash_nearest_gemini; font-size: 10px; font-weight: 700; color: #a1a1aa; }
+                                            Text { text: root.global_gemini_reset; font-size: 16px; font-weight: 800; color: #f4f4f5; }
+                                            if root.dash_nearest_gemini_account != "": Text {
+                                                text: root.dash_nearest_gemini_account;
+                                                font-size: 11px;
+                                                color: #71717a;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ==========================================
+                    // TAB 1: ACCOUNTS & QUOTAS
+                    // ==========================================
+
+}
