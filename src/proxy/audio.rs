@@ -82,7 +82,7 @@ pub(crate) fn pick_dynamic_gemini_model(state: &AppState, modality: &str, reques
     }
     match modality {
         "search" => "gemini-3.5-flash-lite".to_string(),
-        _ => "gemini-3.8-flash-medium".to_string(),
+        _ => "gemini-2.5-flash".to_string(),
     }
 }
 
