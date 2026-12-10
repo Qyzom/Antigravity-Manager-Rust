@@ -13,14 +13,15 @@ pub fn build_upstream_headers_with_accept(
     ide_ver: &str,
     spoof_arch: &str,
     target_model: &str,
-    accept_header: &str,
+    _accept_header: &str,
 ) -> wreq::header::HeaderMap {
     let mut req_headers = wreq::header::HeaderMap::new();
     if let Ok(v) = format!("Bearer {}", token.trim()).parse() {
         req_headers.insert(wreq::header::AUTHORIZATION, v);
     }
-    if let Ok(v) = accept_header.parse() {
-        req_headers.insert(wreq::header::ACCEPT, v);
+    // The official 2.38.0 client sends no `Accept` header; it only advertises gzip.
+    if let Ok(v) = "gzip".parse() {
+        req_headers.insert(wreq::header::ACCEPT_ENCODING, v);
     }
     if let Ok(v) = "application/json".parse() {
         req_headers.insert(wreq::header::CONTENT_TYPE, v);
