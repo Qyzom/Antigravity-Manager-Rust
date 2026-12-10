@@ -169,6 +169,14 @@ pub struct AccountModelStatus {
     pub max_output_tokens: u32,
     #[serde(default = "default_modality_chat")]
     pub modality: String, // "chat", "image", "search"
+    /// Official `MODEL_PLACEHOLDER_*` / `MODEL_GOOGLE_*` enum returned by
+    /// `fetchAvailableModels`; emitted verbatim in the request `labels.model_enum`.
+    #[serde(default)]
+    pub model_enum: String,
+    /// Official `thinkingLevel` enum value from the catalog (1=low, 2=medium,
+    /// 3=high, 100=xhigh). Used to build `generationConfig.thinkingConfig`.
+    #[serde(default)]
+    pub thinking_level: Option<i32>,
     #[serde(default)]
     pub is_recommended_agent: bool,
     #[serde(default = "default_sort_order")]
@@ -338,7 +346,7 @@ pub(crate) fn default_max_log_entries() -> usize {
 }
 
 pub const VERSION_AMR_RELEASE: &str = "2.23.1";
-pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.33.0";
+pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.38.0";
 
 pub(crate) fn default_spoof_platform() -> String {
     "AUTO".to_string()

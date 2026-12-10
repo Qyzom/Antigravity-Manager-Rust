@@ -61,7 +61,8 @@
 │       │   └── admin_ui.rs     # Optional headless Web Admin UI (/admin, /admin/api/*)
 │       ├── antigravity/
 │       │   ├── mod.rs          # Model discovery, quota parsing, requestType mode & payload builders
-│       │   ├── headers.rs      # Official Hub UA (2.33.0 / amd64) & endpoint constants
+│       │   ├── headers.rs      # Official Hub UA (2.38.0 / host OS-arch) & endpoint constants
+│       │   ├── model_meta.rs   # Official 2.38.0 model_enum, thinkingLevel & maxOutputTokens catalog
 │       │   ├── envelope.rs     # align_official_envelope, UUIDv4 requestId, device binding, WAF fold
 │       │   ├── sanitizer.rs    # Markdown-safe prompt sanitizer & 429 quota/capacity detector
 │       │   ├── oauth.rs        # OAuth2 CSRF state, token exchange, g1-plus-tier & loadCodeAssist
@@ -92,7 +93,7 @@
      - `requestId` format: `{prefix}/{conv_uuid_v4}/{timestamp_ms}/{trajectory_uuid_v4}/{turn}` (full hyphenated UUIDv4s; never synthetic `stt-` / `stt-diag-` prefixes).
      - `request.labels`: `model_enum`, `trajectory_id`, `request_id` (`<traj>-<turn_0_based>`), plus `used_claude`, `used_claude_conservative`, `used_non_gemini_model` for Claude.
      - Claude default `maxOutputTokens`: `64000` when unspecified.
-   - Official Hub `User-Agent`: `antigravity/hub/{ver} (aidev_client; os_type={os}; arch={arch}; cl={cl})`. Default `AUTO` maps to the captured Windows x64 pair (`os_type=windows; arch=amd64`), never splicing host Linux/macOS with Windows CL.
+   - Official Hub `User-Agent`: `antigravity/hub/{ver} (aidev_client; os_type={os}; arch={arch}; cl={cl})`. Default `AUTO` mirrors the actual host OS/arch (`host_os_type()`, `host_arch()`) paired with `2.38.0` / CL `1035709027`.
    - Never target bare `https://cloudcode-pa.googleapis.com` for Antigravity inference; use `daily-cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.sandbox.googleapis.com`.
    - Attach `x-goog-user-project` **only** for non-consumer GCP projects (`!= "aicode-consumers"`).
 2. **WAF & Error Handling (`sanitizer.rs`, `diagnostics.rs`, `server/mod.rs`):**

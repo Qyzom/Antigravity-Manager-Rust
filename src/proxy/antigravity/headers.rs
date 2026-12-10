@@ -1,48 +1,86 @@
-pub const OFFICIAL_HUB_VERSION: &str = "2.33.0";
-pub const OFFICIAL_HUB_CL: &str = "1023160026";
+pub const OFFICIAL_HUB_VERSION: &str = "2.38.0";
+pub const OFFICIAL_HUB_CL: &str = "1035709027";
+
+/// `os_type` is the only part of the official User-Agent derived from the host OS;
+/// version, CL and `datacollection_opt_in` are build constants shared by all platforms.
+fn host_os_type() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "windows",
+        "macos" => "darwin",
+        _ => "linux",
+    }
+}
+
+fn host_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "aarch64" | "arm64" => "arm64",
+        _ => "amd64",
+    }
+}
 
 pub fn get_official_hub_user_agent_with_meta(
     platform: Option<&str>,
     ide_version: Option<&str>,
     arch_override: Option<&str>,
 ) -> String {
-    // Default to the captured official Windows x64 client pair (os_type=windows; arch=amd64)
-    // when AUTO/None so version + CL + platform remain consistent and never splice host OS.
-    let os_type = match platform.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
+    // AUTO/None mirrors the official client: the host OS/arch is reported, while
+    // version, CL and datacollection_opt_in stay identical across platforms.
+    let os_type = match platform
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO"))
+    {
         Some(p) => match p.to_uppercase().as_str() {
             "WINDOWS" => "windows",
             "MACOS" | "DARWIN" => "darwin",
             _ => "linux",
         },
-        None => "windows",
+        None => host_os_type(),
     };
-    let arch = match arch_override.map(str::trim).filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO")) {
+    let arch = match arch_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO"))
+    {
         Some(a) => match a.to_lowercase().as_str() {
             "arm64" | "aarch64" => "arm64",
             _ => "amd64",
         },
-        None => "amd64",
+        None => host_arch(),
     };
-    let env_ver = std::env::var("AMR_HUB_VERSION").ok().filter(|s| !s.trim().is_empty());
+    let env_ver = std::env::var("AMR_HUB_VERSION")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
     let ver = ide_version
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .or(env_ver.as_deref())
         .unwrap_or(OFFICIAL_HUB_VERSION);
-    let env_cl = std::env::var("AMR_HUB_CL").ok().filter(|s| !s.trim().is_empty());
+    let env_cl = std::env::var("AMR_HUB_CL")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
     let cl_default = match ver {
         "2.23.1" => "998881661",
         "2.28.1" => "1000353293",
         "2.29.1" => "1015941558",
         "2.32.1" => "1021296516",
         "2.33.0" => "1023160026",
+        "2.36.0" => "1034952883",
+        "2.38.0" => "1035709027",
         "1.107.0" => "987654321",
         _ => OFFICIAL_HUB_CL,
     };
     let cl = env_cl.as_deref().unwrap_or(cl_default);
+    let datacollection_opt_in = std::env::var("AMR_HUB_DATACOLLECTION_OPT_IN")
+        .ok()
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false);
     format!(
-        "antigravity/hub/{} (aidev_client; os_type={}; arch={}; cl={})",
-        ver, os_type, arch, cl
+        "antigravity/hub/{} (aidev_client; os_type={}; arch={}; cl={}; datacollection_opt_in={})",
+        ver, os_type, arch, cl, datacollection_opt_in
     )
 }
 

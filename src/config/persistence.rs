@@ -38,8 +38,12 @@ impl AppConfig {
             "LINUX" => "LINUX",
             "WINDOWS" => "WINDOWS",
             "MACOS" | "DARWIN" => "MACOS",
-            // Default AUTO to WINDOWS so User-Agent matches the captured Windows x64 Hub CL
-            _ => "WINDOWS",
+            // AUTO mirrors the official client: it reports the actual host OS.
+            _ => match std::env::consts::OS {
+                "windows" => "WINDOWS",
+                "macos" => "MACOS",
+                _ => "LINUX",
+            },
         }
     }
 

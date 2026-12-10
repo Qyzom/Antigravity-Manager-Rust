@@ -18,6 +18,8 @@ pub use headers::*;
 pub mod envelope;
 pub use envelope::*;
 pub use thought_cache::*;
+pub mod model_meta;
+pub use model_meta::*;
 
 static REQUEST_TYPE_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -47,16 +49,19 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
         .trim_end_matches(" (none)")
         .trim_end_matches("-none");
 
-    if clean == "gemini-3.8-flash-low" || clean == "gemini-3.8-flash (low)" {
-        "gemini-3.8-flash-low".to_string()
-    } else if clean == "gemini-3.8-flash-medium" || clean == "gemini-3.8-flash (medium)" {
-        "gemini-3.8-flash-medium".to_string()
-    } else if clean == "gemini-3.8-flash-high" || clean == "gemini-3.8-flash (high)" {
-        "gemini-3.8-flash-high".to_string()
-    } else if clean == "gemini-3.8-flash-tiered" {
+    // Effort-suffixed aliases are a local/UI convention; the official 2.38.0
+    // resolver only knows `gemini-3.8-flash-tiered`. Collapse the aliases to the
+    // real upstream id instead of forwarding names the server rejects.
+    if clean == "gemini-3.8-flash-low"
+        || clean == "gemini-3.8-flash (low)"
+        || clean == "gemini-3.8-flash-medium"
+        || clean == "gemini-3.8-flash (medium)"
+        || clean == "gemini-3.8-flash-high"
+        || clean == "gemini-3.8-flash (high)"
+        || clean == "gemini-3.8-flash"
+        || clean == "gemini-3.8-flash-tiered"
+    {
         "gemini-3.8-flash-tiered".to_string()
-    } else if clean == "gemini-3.8-flash" {
-        "gemini-3.8-flash".to_string()
     } else if clean.contains("claude-sonnet-4-6")
         || clean.contains("sonnet-4-6")
         || clean.contains("sonnet-4.6")
@@ -91,19 +96,22 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
         }
     } else if clean.contains("image") || clean.contains("imagen") || clean.contains("dall-e") {
         "gemini-3.1-flash-image".to_string()
-    } else if clean.contains("web-search") || clean.contains("google-search") {
+    } else if clean.contains("web-search")
+        || clean.contains("google-search")
+        || clean.contains("whisper")
+        || clean.contains("transcrib")
+    {
         "gemini-2.5-flash".to_string()
-    } else if clean.contains("whisper") || clean.contains("transcrib") {
-        "gemini-3.8-flash-medium".to_string()
     } else if clean.starts_with("gpt-oss")
-        || clean.starts_with("gemini-3.1-pro")
-        || clean.starts_with("gemini-3-pro")
         || clean.starts_with("gemini-3-flash")
         || clean.starts_with("gemini-4-")
     {
         clean.to_string()
+    } else if clean.starts_with("gemini-3.1-pro") || clean.starts_with("gemini-3-pro") {
+        "gemini-4-hydrogen-tiered-high".to_string()
     } else if clean.contains("pro") {
-        "gemini-2.5-pro".to_string()
+        // No `gemini-2.5-pro` in the 2.38.0 catalog; use the official default agent model.
+        "gemini-4-hydrogen-high".to_string()
     } else if clean.contains("gemini-2.5-flash") {
         "gemini-2.5-flash".to_string()
     } else if clean.contains("gemini-3.1-flash-lite") {
@@ -111,7 +119,8 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     } else if clean.contains("gemini-3.5-flash-lite") {
         "gemini-3.5-flash-lite".to_string()
     } else {
-        "gemini-3.8-flash-medium".to_string()
+        // Official `defaultAgentModelId` in the 2.38.0 catalog.
+        "gemini-4-hydrogen-high".to_string()
     }
 }
 
@@ -216,6 +225,11 @@ struct QuotaInfo {
 
 #[derive(Debug, Deserialize)]
 struct ModelEntry {
+    /// Official `model` enum, e.g. `MODEL_PLACEHOLDER_M530`.
+    model: Option<String>,
+    /// Catalog reasoning level: 1 = LOW, 2 = MEDIUM, 3 = HIGH, 100 = XHIGH.
+    #[serde(rename = "thinkingLevel")]
+    thinking_level: Option<i32>,
     #[serde(rename = "displayName")]
     display_name: Option<String>,
     #[serde(rename = "quotaInfo")]
@@ -543,195 +557,230 @@ pub async fn fetch_account_models_and_quota_with_ua(
                 let status = resp.status();
                 if status.is_success() {
                     if let Ok(data) = resp.json::<FetchModelsResponse>().await {
-                    let mut recommended_order: HashMap<String, usize> = HashMap::new();
-                    let mut idx = 0usize;
-                    for sort in &data.agent_model_sorts {
-                        for grp in &sort.groups {
-                            for mid in &grp.model_ids {
-                                recommended_order.entry(mid.clone()).or_insert_with(|| {
-                                    let cur = idx;
-                                    idx += 1;
-                                    cur
-                                });
+                        let mut recommended_order: HashMap<String, usize> = HashMap::new();
+                        let mut idx = 0usize;
+                        for sort in &data.agent_model_sorts {
+                            for grp in &sort.groups {
+                                for mid in &grp.model_ids {
+                                    recommended_order.entry(mid.clone()).or_insert_with(|| {
+                                        let cur = idx;
+                                        idx += 1;
+                                        cur
+                                    });
+                                }
                             }
                         }
-                    }
-                    let image_gen_set: std::collections::HashSet<&str> = data
-                        .image_generation_model_ids
-                        .iter()
-                        .map(|s| s.as_str())
-                        .collect();
-                    let web_search_set: std::collections::HashSet<&str> = data
-                        .web_search_model_ids
-                        .iter()
-                        .map(|s| s.as_str())
-                        .collect();
+                        let image_gen_set: std::collections::HashSet<&str> = data
+                            .image_generation_model_ids
+                            .iter()
+                            .map(|s| s.as_str())
+                            .collect();
+                        let web_search_set: std::collections::HashSet<&str> = data
+                            .web_search_model_ids
+                            .iter()
+                            .map(|s| s.as_str())
+                            .collect();
 
-                    let mut account_models: Vec<AccountModelStatus> = Vec::new();
-                    let mut min_fraction: f64 = 1.0;
-                    let mut min_reset_minutes: Option<i64> = None;
-                    let mut nearest_reset = "4h 00m".to_string();
+                        let mut account_models: Vec<AccountModelStatus> = Vec::new();
+                        let mut min_fraction: f64 = 1.0;
+                        let mut min_reset_minutes: Option<i64> = None;
+                        let mut nearest_reset = "4h 00m".to_string();
+                        let mut catalog_entries: Vec<(String, OfficialModelMeta)> = Vec::new();
 
-                    for (id, entry) in data.models {
-                        let is_internal = entry.is_internal.unwrap_or(false)
-                            || id.starts_with("chat_")
-                            || id.starts_with("tab_");
-                        if is_internal {
-                            continue;
-                        }
+                        for (id, entry) in data.models {
+                            // Register every catalog entry (including disabled/internal ones)
+                            // so `labels.model_enum` and `generationConfig` can mirror the
+                            // official client even before the user selects a model.
+                            if let Some(enum_id) = entry.model.clone() {
+                                catalog_entries.push((
+                                    id.clone(),
+                                    OfficialModelMeta {
+                                        model_enum: enum_id,
+                                        thinking_level: entry.thinking_level,
+                                        max_output_tokens: entry.max_output_tokens,
+                                    },
+                                ));
+                            }
 
-                        let (clean_id, was_disabled_in_id) = if let Some(base) = id.strip_suffix("-disabled") {
-                            (base.to_string(), true)
-                        } else {
-                            (id.clone(), false)
-                        };
+                            let is_internal = entry.is_internal.unwrap_or(false)
+                                || id.starts_with("chat_")
+                                || id.starts_with("tab_");
+                            if is_internal {
+                                continue;
+                            }
 
-                        let provider = match entry.model_provider.as_deref() {
-                            Some("MODEL_PROVIDER_ANTHROPIC") => "anthropic".to_string(),
-                            Some("MODEL_PROVIDER_OPENAI") => "openai".to_string(),
-                            Some("MODEL_PROVIDER_GOOGLE") => "gemini".to_string(),
-                            _ => {
-                                if clean_id.contains("claude") {
-                                    "anthropic".to_string()
-                                } else if clean_id.contains("gemini") {
-                                    "gemini".to_string()
+                            let (clean_id, was_disabled_in_id) =
+                                if let Some(base) = id.strip_suffix("-disabled") {
+                                    (base.to_string(), true)
                                 } else {
-                                    "openai".to_string()
-                                }
-                            }
-                        };
+                                    (id.clone(), false)
+                                };
 
-                        let disabled = entry.disabled.unwrap_or(false) || was_disabled_in_id;
-                        let frac = entry
-                            .quota_info
-                            .as_ref()
-                            .map(|q| {
-                                q.remaining_fraction.unwrap_or_else(|| {
-                                    if disabled || q.reset_time.is_some() {
-                                        0.0
+                            let provider = match entry.model_provider.as_deref() {
+                                Some("MODEL_PROVIDER_ANTHROPIC") => "anthropic".to_string(),
+                                Some("MODEL_PROVIDER_OPENAI") => "openai".to_string(),
+                                Some("MODEL_PROVIDER_GOOGLE") => "gemini".to_string(),
+                                _ => {
+                                    if clean_id.contains("claude") {
+                                        "anthropic".to_string()
+                                    } else if clean_id.contains("gemini") {
+                                        "gemini".to_string()
                                     } else {
-                                        1.0
+                                        "openai".to_string()
                                     }
-                                })
-                            })
-                            .unwrap_or(if disabled { 0.0 } else { 1.0 });
-                        let reset_time = entry.quota_info.as_ref().and_then(|q| q.reset_time.clone());
+                                }
+                            };
 
-                        if !disabled && frac < min_fraction {
-                            min_fraction = frac;
-                        }
-                        if let Some(rt) = &reset_time {
-                            if let Ok(parsed_time) = DateTime::parse_from_rfc3339(rt) {
-                                let now = Utc::now();
-                                let dur = parsed_time.with_timezone(&Utc).signed_duration_since(now);
-                                let minutes = dur.num_minutes().max(0);
-                                if min_reset_minutes.is_none_or(|m| minutes < m) {
-                                    min_reset_minutes = Some(minutes);
-                                    let hours = minutes / 60;
-                                    let rem_min = minutes % 60;
-                                    nearest_reset = format!("{}h {:02}m", hours, rem_min);
+                            let disabled = entry.disabled.unwrap_or(false) || was_disabled_in_id;
+                            let frac = entry
+                                .quota_info
+                                .as_ref()
+                                .map(|q| {
+                                    q.remaining_fraction.unwrap_or_else(|| {
+                                        if disabled || q.reset_time.is_some() {
+                                            0.0
+                                        } else {
+                                            1.0
+                                        }
+                                    })
+                                })
+                                .unwrap_or(if disabled { 0.0 } else { 1.0 });
+                            let reset_time =
+                                entry.quota_info.as_ref().and_then(|q| q.reset_time.clone());
+
+                            if !disabled && frac < min_fraction {
+                                min_fraction = frac;
+                            }
+                            if let Some(rt) = &reset_time {
+                                if let Ok(parsed_time) = DateTime::parse_from_rfc3339(rt) {
+                                    let now = Utc::now();
+                                    let dur =
+                                        parsed_time.with_timezone(&Utc).signed_duration_since(now);
+                                    let minutes = dur.num_minutes().max(0);
+                                    if min_reset_minutes.is_none_or(|m| minutes < m) {
+                                        min_reset_minutes = Some(minutes);
+                                        let hours = minutes / 60;
+                                        let rem_min = minutes % 60;
+                                        nearest_reset = format!("{}h {:02}m", hours, rem_min);
+                                    }
                                 }
                             }
+
+                            let notice = entry
+                                .disabled_reason
+                                .filter(|s| !s.is_empty())
+                                .or_else(|| entry.tag_description.filter(|s| !s.is_empty()));
+
+                            let is_image_gen = image_gen_set.contains(clean_id.as_str())
+                                || clean_id.to_lowercase().contains("image");
+                            let modality = if is_image_gen {
+                                "image".to_string()
+                            } else if web_search_set.contains(clean_id.as_str()) {
+                                "search".to_string()
+                            } else {
+                                "chat".to_string()
+                            };
+
+                            let supports_thinking =
+                                entry.supports_thinking.unwrap_or(!is_image_gen);
+
+                            let sort_order = recommended_order
+                                .get(&id)
+                                .or_else(|| recommended_order.get(&clean_id))
+                                .copied()
+                                .unwrap_or(usize::MAX);
+                            let is_recommended_agent = recommended_order.contains_key(&id)
+                                || recommended_order.contains_key(&clean_id);
+
+                            let raw_display =
+                                entry.display_name.unwrap_or_else(|| clean_id.clone());
+                            let clean_display = raw_display
+                                .strip_suffix(" (Disabled)")
+                                .or_else(|| raw_display.strip_suffix(" (disabled)"))
+                                .or_else(|| raw_display.strip_suffix("-disabled"))
+                                .unwrap_or(&raw_display)
+                                .to_string();
+
+                            account_models.push(AccountModelStatus {
+                                id: clean_id,
+                                display_name: clean_display,
+                                provider,
+                                disabled,
+                                remaining_fraction: frac,
+                                reset_time,
+                                supports_thinking,
+                                supports_images: entry.supports_images.unwrap_or(false),
+                                is_internal: false,
+                                recommended: entry.recommended.unwrap_or(false),
+                                notice,
+                                max_tokens: entry.max_tokens.unwrap_or(1_048_576),
+                                max_output_tokens: entry.max_output_tokens.unwrap_or(65_536),
+                                model_enum: entry.model.unwrap_or_default(),
+                                thinking_level: entry.thinking_level,
+                                modality,
+                                is_recommended_agent,
+                                sort_order,
+                            });
                         }
 
-                        let notice = entry
-                            .disabled_reason
-                            .filter(|s| !s.is_empty())
-                            .or_else(|| entry.tag_description.filter(|s| !s.is_empty()));
-
-                        let is_image_gen = image_gen_set.contains(clean_id.as_str())
-                            || clean_id.to_lowercase().contains("image");
-                        let modality = if is_image_gen {
-                            "image".to_string()
-                        } else if web_search_set.contains(clean_id.as_str()) {
-                            "search".to_string()
-                        } else {
-                            "chat".to_string()
-                        };
-
-                        let supports_thinking = entry
-                            .supports_thinking
-                            .unwrap_or(!is_image_gen);
-
-                        let sort_order = recommended_order.get(&id).or_else(|| recommended_order.get(&clean_id)).copied().unwrap_or(usize::MAX);
-                        let is_recommended_agent = recommended_order.contains_key(&id) || recommended_order.contains_key(&clean_id);
-
-                        let raw_display = entry.display_name.unwrap_or_else(|| clean_id.clone());
-                        let clean_display = raw_display
-                            .strip_suffix(" (Disabled)")
-                            .or_else(|| raw_display.strip_suffix(" (disabled)"))
-                            .or_else(|| raw_display.strip_suffix("-disabled"))
-                            .unwrap_or(&raw_display)
-                            .to_string();
-
-                        account_models.push(AccountModelStatus {
-                            id: clean_id,
-                            display_name: clean_display,
-                            provider,
-                            disabled,
-                            remaining_fraction: frac,
-                            reset_time,
-                            supports_thinking,
-                            supports_images: entry.supports_images.unwrap_or(false),
-                            is_internal: false,
-                            recommended: entry.recommended.unwrap_or(false),
-                            notice,
-                            max_tokens: entry.max_tokens.unwrap_or(1_048_576),
-                            max_output_tokens: entry.max_output_tokens.unwrap_or(65_536),
-                            modality,
-                            is_recommended_agent,
-                            sort_order,
+                        account_models.sort_by(|a, b| {
+                            a.sort_order.cmp(&b.sort_order).then_with(|| {
+                                crate::config::AppConfig::compare_model_ids_by_effort(&a.id, &b.id)
+                            })
                         });
-                    }
 
-                    account_models.sort_by(|a, b| {
-                        a.sort_order.cmp(&b.sort_order).then_with(|| {
-                            crate::config::AppConfig::compare_model_ids_by_effort(&a.id, &b.id)
-                        })
-                    });
-
-                    if !account_models.is_empty() {
-                        let mut quota_summary = quota_summary;
-                        let has_active_claude = account_models
-                            .iter()
-                            .any(|m| !m.disabled && m.provider != "gemini");
-                        let has_active_gemini = account_models
-                            .iter()
-                            .any(|m| !m.disabled && m.provider == "gemini");
-                        if !has_active_claude {
-                            quota_summary.claude_percent = 0;
-                            quota_summary.claude_weekly_percent = 0;
-                        }
-                        if !has_active_gemini {
-                            quota_summary.gemini_percent = 0;
-                            quota_summary.gemini_weekly_percent = 0;
+                        // Keep the official enum/thinking-level/max-token snapshot in sync
+                        // so outgoing envelopes use the same values as the real client.
+                        if !catalog_entries.is_empty() {
+                            set_official_model_catalog(catalog_entries);
                         }
 
-                        let mut temp_cfg = AppConfig::default();
-                        temp_cfg.accounts.push(crate::config::UpstreamAccount {
-                            id: "probe".to_string(),
-                            is_active: true,
-                            tier: "PRO".to_string(),
-                            available_models: account_models.clone(),
-                            ..Default::default()
-                        });
-                        temp_cfg.rebuild_models_from_accounts();
+                        if !account_models.is_empty() {
+                            let mut quota_summary = quota_summary;
+                            let has_active_claude = account_models
+                                .iter()
+                                .any(|m| !m.disabled && m.provider != "gemini");
+                            let has_active_gemini = account_models
+                                .iter()
+                                .any(|m| !m.disabled && m.provider == "gemini");
+                            if !has_active_claude {
+                                quota_summary.claude_percent = 0;
+                                quota_summary.claude_weekly_percent = 0;
+                            }
+                            if !has_active_gemini {
+                                quota_summary.gemini_percent = 0;
+                                quota_summary.gemini_weekly_percent = 0;
+                            }
 
-                        let quota_limit = 100_000u64;
-                        let quota_used = ((1.0 - min_fraction) * (quota_limit as f64)) as u64;
-                        return Ok((
-                            account_models,
-                            temp_cfg.models,
-                            quota_used,
-                            quota_limit,
-                            nearest_reset,
-                            quota_summary,
-                        ));
+                            let mut temp_cfg = AppConfig::default();
+                            temp_cfg.accounts.push(crate::config::UpstreamAccount {
+                                id: "probe".to_string(),
+                                is_active: true,
+                                tier: "PRO".to_string(),
+                                available_models: account_models.clone(),
+                                ..Default::default()
+                            });
+                            temp_cfg.rebuild_models_from_accounts();
+
+                            let quota_limit = 100_000u64;
+                            let quota_used = ((1.0 - min_fraction) * (quota_limit as f64)) as u64;
+                            return Ok((
+                                account_models,
+                                temp_cfg.models,
+                                quota_used,
+                                quota_limit,
+                                nearest_reset,
+                                quota_summary,
+                            ));
+                        }
                     }
-                }
                 } else {
                     let body = resp.text().await.unwrap_or_default();
-                    last_err_detail = format!("Upstream HTTP {}: {}", status.as_u16(), extract_clean_error_message(&body));
+                    last_err_detail = format!(
+                        "Upstream HTTP {}: {}",
+                        status.as_u16(),
+                        extract_clean_error_message(&body)
+                    );
                 }
             }
             Err(e) => {
@@ -994,36 +1043,29 @@ pub fn build_antigravity_payload_with_meta(
                 other => other.to_string(),
             };
 
-            let tool_part = if let Some((_sig, tool_name)) = get_thought_signature_and_name(&call_id) {
-                let res_obj = serde_json::from_str::<Value>(&content_str)
-                    .unwrap_or_else(|_| serde_json::json!({ "output": content_str }));
-                serde_json::json!({
-                    "functionResponse": {
-                        "name": tool_name,
-                        "response": { "result": res_obj },
-                        "id": call_id
-                    }
-                })
+            if let Some((_sig, tool_name)) = get_thought_signature_and_name(&call_id) {
+                // Official 2.38.0 emits the function response in its own `model`
+                // role message with `response.output` (not `response.result`).
+                contents.push(serde_json::json!({
+                    "role": "model",
+                    "parts": [{
+                        "functionResponse": {
+                            "id": call_id,
+                            "name": tool_name,
+                            "response": { "output": content_str }
+                        }
+                    }]
+                }));
             } else {
-                serde_json::json!({
-                    "text": format!("[Tool result for {}: {}]", name, content_str)
-                })
-            };
-
-            // Merge with preceding user message if present (Gemini requires grouping consecutive user/tool responses)
-            if let Some(last) = contents.last_mut() {
-                if last.get("role").and_then(|r| r.as_str()) == Some("user") {
-                    if let Some(parts) = last.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                        parts.push(tool_part);
-                        continue;
-                    }
-                }
+                // No cached signature: keep the readable fallback, but as a normal
+                // user-role text part so prompt semantics are preserved.
+                contents.push(serde_json::json!({
+                    "role": "user",
+                    "parts": [{
+                        "text": format!("[Tool result for {}: {}]", name, content_str)
+                    }]
+                }));
             }
-
-            contents.push(serde_json::json!({
-                "role": "user",
-                "parts": [tool_part]
-            }));
             continue;
         }
 
@@ -1414,11 +1456,19 @@ pub fn build_antigravity_payload_with_meta(
     }
 
     let pid = project_id.unwrap_or("aicode-consumers");
-    let prefix = if is_web_search_model { "search" } else { "agent" };
+    let prefix = if is_web_search_model {
+        "search"
+    } else {
+        "agent"
+    };
     let turn = inner_request
         .get("contents")
         .and_then(|c| c.as_array())
-        .map(|arr| arr.iter().filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")).count() as u32)
+        .map(|arr| {
+            arr.iter()
+                .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+                .count() as u32
+        })
         .unwrap_or(1)
         .max(1);
     let (request_id, _) = build_official_request_id(prefix, None, None, turn);
@@ -1493,7 +1543,6 @@ pub fn build_antigravity_payload_from_claude_with_meta(
     if let Some(msgs) = req.get("messages").and_then(|m| m.as_array()) {
         for msg in msgs {
             let role = msg.get("role").and_then(|r| r.as_str()).unwrap_or("user");
-            let gemini_role = if role == "assistant" { "model" } else { "user" };
 
             let mut parts = Vec::new();
 
@@ -1559,9 +1608,9 @@ pub fn build_antigravity_payload_from_claude_with_meta(
                                 .unwrap_or_else(|| "tool".to_string());
                             parts.push(serde_json::json!({
                                 "functionResponse": {
+                                    "id": tool_use_id,
                                     "name": tool_name,
-                                    "response": { "result": result_content },
-                                    "id": tool_use_id
+                                    "response": { "output": result_content }
                                 }
                             }));
                         } else {
@@ -1576,6 +1625,16 @@ pub fn build_antigravity_payload_from_claude_with_meta(
             }
 
             if !parts.is_empty() {
+                // Official 2.38.0 carries functionResponse in a `model` role message.
+                // A Claude tool_result block arrives in a user message, so promote
+                // tool-result-only messages to `model`.
+                let has_tool_result = parts.iter().any(|p| p.get("functionResponse").is_some());
+                let has_text = parts.iter().any(|p| p.get("text").is_some());
+                let gemini_role = if role == "assistant" || (has_tool_result && !has_text) {
+                    "model"
+                } else {
+                    "user"
+                };
                 contents.push(serde_json::json!({
                     "role": gemini_role,
                     "parts": parts
@@ -1789,11 +1848,19 @@ pub fn build_antigravity_payload_from_claude_with_meta(
     }
 
     let pid = project_id.unwrap_or("aicode-consumers");
-    let prefix = if is_web_search_model { "search" } else { "agent" };
+    let prefix = if is_web_search_model {
+        "search"
+    } else {
+        "agent"
+    };
     let turn = inner_request
         .get("contents")
         .and_then(|c| c.as_array())
-        .map(|arr| arr.iter().filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")).count() as u32)
+        .map(|arr| {
+            arr.iter()
+                .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+                .count() as u32
+        })
         .unwrap_or(1)
         .max(1);
     let (request_id, _) = build_official_request_id(prefix, None, None, turn);

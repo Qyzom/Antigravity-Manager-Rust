@@ -356,8 +356,9 @@ pub async fn fetch_project_and_tier_with_ua(
     access_token: &str,
     user_agent_override: Option<&str>,
 ) -> (Option<String>, String) {
+    // Official 2.38.0 `loadCodeAssist` body: only `ideType` is set.
     let meta = serde_json::json!({
-        "metadata": { "ideType": "ANTIGRAVITY", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI" }
+        "metadata": { "ideType": "ANTIGRAVITY" }
     });
 
     let mut project_id: Option<String> = None;
