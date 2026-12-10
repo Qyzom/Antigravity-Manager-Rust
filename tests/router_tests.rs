@@ -566,30 +566,47 @@ mod tests {
         };
 
         let payload = build_antigravity_payload(&turn2_req, "gemini-3.8-flash", None, None);
-        let contents = payload["request"]["contents"].as_array().expect("contents array");
+        let contents = payload["request"]["contents"]
+            .as_array()
+            .expect("contents array");
 
-        // Contents structure:
+        // Contents structure (matches official 2.38.0):
         // [0]: user ("Please search for weather")
         // [1]: model with parts:
         //      part 0: functionCall with thoughtSignature
         //      part 1: text fallback for unsigned call
-        // [2]: user with merged tool responses
+        // [2]: model with functionResponse (own `model` message, `response.output`)
+        // [3]: user text fallback for the unsigned tool result
 
-        assert_eq!(contents.len(), 3);
+        assert_eq!(contents.len(), 4);
         assert_eq!(contents[0]["role"], "user");
         assert_eq!(contents[1]["role"], "model");
-        assert_eq!(contents[2]["role"], "user");
+        assert_eq!(contents[2]["role"], "model");
+        assert_eq!(contents[3]["role"], "user");
 
         let model_parts = contents[1]["parts"].as_array().expect("model parts");
         assert_eq!(model_parts[0]["thoughtSignature"], sig);
         assert_eq!(model_parts[0]["functionCall"]["name"], "search_web");
-        assert!(model_parts[1]["text"].as_str().unwrap().contains("[Called tool calc"));
+        assert!(model_parts[1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("[Called tool calc"));
 
-        let user_tool_parts = contents[2]["parts"].as_array().expect("user parts");
-        // tool responses are merged into the same user message
-        assert_eq!(user_tool_parts.len(), 2);
-        assert_eq!(user_tool_parts[0]["functionResponse"]["name"], "search_web");
-        assert!(user_tool_parts[1]["text"].as_str().unwrap().contains("[Tool result for"));
+        let fr_parts = contents[2]["parts"]
+            .as_array()
+            .expect("functionResponse parts");
+        assert_eq!(fr_parts[0]["functionResponse"]["name"], "search_web");
+        assert_eq!(
+            fr_parts[0]["functionResponse"]["response"]["output"],
+            "Sunny, 20C"
+        );
+        assert!(fr_parts[0]["functionResponse"].get("result").is_none());
+
+        let fallback_parts = contents[3]["parts"].as_array().expect("fallback parts");
+        assert!(fallback_parts[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("[Tool result for"));
     }
 
     #[test]
@@ -1449,18 +1466,20 @@ mod tests {
 
         // 2. Verify Claude upstream headers
         let headers_claude = build_upstream_headers(
-" ya29.test_token_with_whitespace \n",
-"LINUX",
-"2.29.1",
-"x86_64",
-"claude-sonnet-4-6",
-);
+            " ya29.test_token_with_whitespace \n",
+            "LINUX",
+            "2.29.1",
+            "x86_64",
+            "claude-sonnet-4-6",
+        );
 
         assert_eq!(
             headers_claude.get("authorization").unwrap(),
             "Bearer ya29.test_token_with_whitespace"
         );
-        assert_eq!(headers_claude.get("accept").unwrap(), "text/event-stream");
+        // Official 2.38.0 sends no `Accept`; only gzip is advertised.
+        assert!(!headers_claude.contains_key("accept"));
+        assert_eq!(headers_claude.get("accept-encoding").unwrap(), "gzip");
         assert_eq!(
             headers_claude.get("content-type").unwrap(),
             "application/json"
@@ -1471,6 +1490,7 @@ mod tests {
         assert!(ua.contains("cl=1015941558"));
         assert!(ua.contains("os_type=linux"));
         assert!(ua.contains("arch=amd64"));
+        assert!(ua.contains("datacollection_opt_in=false"));
 
         // Critical anti-leak check: ensure synthetic headers are NEVER attached to upstream requests
         assert!(!headers_claude.contains_key("x-goog-api-client"));
@@ -1482,22 +1502,30 @@ mod tests {
 
         // 3. Verify Gemini upstream headers (must not attach anthropic-beta) & JSON non-stream accept
         let headers_gemini = build_upstream_headers_json(
-"ya29.gemini_token",
-"WINDOWS",
-"2.29.1",
-"arm64",
-"gemini-3.8-flash-medium",
-);
+            "ya29.gemini_token",
+            "WINDOWS",
+            "2.29.1",
+            "arm64",
+            "gemini-3.8-flash-medium",
+        );
         assert!(!headers_gemini.contains_key("anthropic-beta"));
-        assert_eq!(headers_gemini.get("accept").unwrap(), "application/json");
+        assert!(!headers_gemini.contains_key("accept"));
+        assert_eq!(headers_gemini.get("accept-encoding").unwrap(), "gzip");
         let ua_win = headers_gemini.get("user-agent").unwrap().to_str().unwrap();
         assert!(ua_win.contains("os_type=windows"));
         assert!(ua_win.contains("arch=arm64"));
 
-        // 4. Verify get_official_hub_user_agent
+        // 4. Verify get_official_hub_user_agent mirrors the host OS and 2.38.0 constants
         let official_ua = get_official_hub_user_agent();
-        assert!(official_ua.starts_with("antigravity/hub/2.33.0"));
-        assert!(official_ua.contains("os_type=windows; arch=amd64; cl=1023160026"));
+        assert!(official_ua.starts_with("antigravity/hub/2.38.0"));
+        assert!(official_ua.contains("cl=1035709027"));
+        assert!(official_ua.contains("datacollection_opt_in=false"));
+        let host_os = match std::env::consts::OS {
+            "windows" => "os_type=windows",
+            "macos" => "os_type=darwin",
+            _ => "os_type=linux",
+        };
+        assert!(official_ua.contains(host_os));
     }
 
     #[test]
@@ -1960,8 +1988,12 @@ mod tests {
 
         let pa = build_antigravity_from_gemini(&req, "gemini-3.8-flash-low", Some("test-proj"));
         assert_eq!(pa["project"], "test-proj");
-        assert_eq!(pa["model"], "gemini-3.8-flash-low");
-        assert_eq!(pa["request"]["contents"][0]["parts"][0]["text"], "Hello Gemini");
+        // Local effort alias is collapsed to the real 2.38.0 upstream id.
+        assert_eq!(pa["model"], "gemini-3.8-flash-tiered");
+        assert_eq!(
+            pa["request"]["contents"][0]["parts"][0]["text"],
+            "Hello Gemini"
+        );
 
         let catalog = vec![
             ModelCatalogItem {
