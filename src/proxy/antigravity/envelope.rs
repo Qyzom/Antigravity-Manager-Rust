@@ -35,36 +35,20 @@ pub fn build_official_request_id(
         .map(str::to_string)
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let turn_num = turn.max(1);
-    (format!("{}/{}/{}/{}/{}", prefix, conv, ts, traj, turn_num), traj)
+    (
+        format!("{}/{}/{}/{}/{}", prefix, conv, ts, traj, turn_num),
+        traj,
+    )
 }
 
-fn resolve_official_model_enum(model: &str) -> &'static str {
-    let lower = model.to_ascii_lowercase();
-    if lower.contains("claude-sonnet-4-6") || lower.contains("claude-sonnet-4.6") {
-        "MODEL_PLACEHOLDER_M35"
-    } else if lower.contains("claude-opus-4-6") || lower.contains("claude-opus-4.6") {
-        "MODEL_PLACEHOLDER_M26"
-    } else if lower.contains("claude-sonnet-4-5") {
-        "MODEL_CLAUDE_4_5_SONNET"
-    } else if lower.contains("claude-opus-4-5") {
-        "MODEL_PLACEHOLDER_M12"
-    } else if lower.contains("gemini-3.8-flash") || lower.contains("gemini-3-flash") {
-        "MODEL_PLACEHOLDER_M47"
-    } else if lower.contains("gemini-3.1-pro") || lower.contains("gemini-3-pro") {
-        "MODEL_PLACEHOLDER_M37"
-    } else if lower.contains("gemini-2.5-flash") {
-        "MODEL_PLACEHOLDER_M18"
-    } else if lower.contains("gemini-2.5-pro") {
-        "MODEL_PLACEHOLDER_M7"
-    } else if lower.contains("gemini") {
-        if lower.contains("pro") {
-            "MODEL_PLACEHOLDER_M37"
-        } else {
-            "MODEL_PLACEHOLDER_M47"
-        }
-    } else {
-        "MODEL_PLACEHOLDER_M35"
-    }
+fn resolve_official_model_enum(model: &str) -> Option<String> {
+    super::model_meta::official_model_meta(model).map(|meta| meta.model_enum)
+}
+
+/// Converts the 0-based step turn into the `last_step_index` label the official
+/// client emits (it equals `requestId` turn minus one).
+fn last_step_index_for(turn_zero_based: u64) -> String {
+    turn_zero_based.to_string()
 }
 
 /// Aligns an outgoing Antigravity envelope to match the exact key ordering, `labels`,
@@ -87,14 +71,17 @@ pub fn align_official_envelope(payload: &mut Value) {
         .unwrap_or("")
         .to_string();
 
-    // Extract trajectory_id and 0-based turn from `{prefix}/{conv}/{ts}/{traj}/{turn}`
+    // Extract conversation/trajectory ids and the 0-based turn from
+    // `{prefix}/{conv}/{ts}/{traj}/{turn}`.
     let parts: Vec<&str> = request_id_str.split('/').collect();
-    let (traj_id, turn_zero_based) = if parts.len() >= 5 {
-        let t = parts[3].to_string();
+    let (conv_id, traj_id, turn_zero_based) = if parts.len() >= 5 {
+        let conv = parts[1].to_string();
+        let traj = parts[3].to_string();
         let turn_1_based = parts[4].parse::<u64>().unwrap_or(1).max(1);
-        (t, turn_1_based - 1)
+        (conv, traj, turn_1_based - 1)
     } else {
-        (uuid::Uuid::new_v4().to_string(), 0)
+        let conv = uuid::Uuid::new_v4().to_string();
+        (conv, uuid::Uuid::new_v4().to_string(), 0)
     };
 
     let is_claude = model.to_ascii_lowercase().contains("claude");
@@ -103,11 +90,11 @@ pub fn align_official_envelope(payload: &mut Value) {
     // 1. Align inner `request` object
     if let Some(req_val) = root_obj.get_mut("request") {
         if let Some(req_obj) = req_val.as_object_mut() {
-            // Split multi-declaration `functionDeclarations` into single-declaration entries
-            // and sanitize JSON Schema fields ($schema, const, propertyNames, etc.) across all protocols.
+            // Sanitize JSON Schema fields ($schema, const, propertyNames, etc.) across all
+            // declarations while keeping the official single `{"functionDeclarations": [...]}`
+            // tool entry intact (the 2.38.0 client sends one array with every declaration).
             if let Some(tools_arr) = req_obj.get_mut("tools").and_then(|v| v.as_array_mut()) {
-                let mut split_tools: Vec<Value> = Vec::with_capacity(tools_arr.len());
-                for mut tool in tools_arr.drain(..) {
+                for tool in tools_arr.iter_mut() {
                     if let Some(decls) = tool
                         .get_mut("functionDeclarations")
                         .and_then(|d| d.as_array_mut())
@@ -120,18 +107,8 @@ pub fn align_official_envelope(payload: &mut Value) {
                                 super::sanitize_gemini_schema(params);
                             }
                         }
-                        if decls.len() > 1 {
-                            for decl in decls.drain(..) {
-                                split_tools.push(serde_json::json!({
-                                    "functionDeclarations": [decl]
-                                }));
-                            }
-                            continue;
-                        }
                     }
-                    split_tools.push(tool);
                 }
-                *tools_arr = split_tools;
             }
 
             // Thought signature cross-model sanitization:
@@ -203,7 +180,8 @@ pub fn align_official_envelope(payload: &mut Value) {
                 req_obj.shift_remove("toolConfig");
             }
 
-            // Ensure Claude generationConfig has configured maxOutputTokens (default 64000) when unspecified or 65536
+            // Ensure Claude generationConfig has the configured maxOutputTokens
+            // (default 64000) when unspecified or still carrying the legacy 65536 default.
             if is_claude {
                 let target_max = SPOOF_CLAUDE_MAX_TOKENS.load(Ordering::Relaxed);
                 let gc = req_obj
@@ -217,24 +195,63 @@ pub fn align_official_envelope(payload: &mut Value) {
                 }
             }
 
-            // Build official labels
-            let mut labels_map = serde_json::Map::new();
-            labels_map.insert("model_enum".to_string(), serde_json::json!(model_enum));
-            if is_claude {
-                labels_map.insert("used_claude".to_string(), serde_json::json!("true"));
-                labels_map.insert(
-                    "used_claude_conservative".to_string(),
-                    serde_json::json!("true"),
-                );
-                labels_map.insert(
-                    "used_non_gemini_model".to_string(),
-                    serde_json::json!("true"),
-                );
+            // Mirror the official client's per-model generationConfig: the catalog's
+            // `maxOutputTokens` (instead of a blanket 65536) and the catalog's
+            // `thinkingLevel` when the caller did not choose an explicit effort.
+            if let Some(meta) = super::model_meta::official_model_meta(&model) {
+                let gc = req_obj
+                    .entry("generationConfig")
+                    .or_insert_with(|| serde_json::json!({}));
+                if let Some(gc_obj) = gc.as_object_mut() {
+                    let cur = gc_obj.get("maxOutputTokens").and_then(|v| v.as_u64());
+                    if (cur.is_none() || cur == Some(65536)) && !is_claude {
+                        if let Some(max_out) = meta.max_output_tokens {
+                            gc_obj
+                                .insert("maxOutputTokens".to_string(), serde_json::json!(max_out));
+                        }
+                    }
+                    if !gc_obj.contains_key("thinkingConfig") {
+                        if let Some(level) = meta.thinking_level {
+                            gc_obj.insert(
+                                "thinkingConfig".to_string(),
+                                super::thinking_config_for_level(level),
+                            );
+                        }
+                    }
+                }
             }
-            labels_map.insert("trajectory_id".to_string(), serde_json::json!(traj_id));
+
+            // Build official labels. The 2.38.0 client always emits the full set,
+            // including `cascade_id`/`root_cascade_id` and the three `used_*` flags
+            // (explicit "false" for Gemini, "true" for Claude).
+            let mut labels_map = serde_json::Map::new();
+            labels_map.insert("cascade_id".to_string(), serde_json::json!(conv_id));
+            labels_map.insert(
+                "last_step_index".to_string(),
+                serde_json::json!(last_step_index_for(turn_zero_based)),
+            );
+            if let Some(model_enum) = &model_enum {
+                labels_map.insert("model_enum".to_string(), serde_json::json!(model_enum));
+            }
             labels_map.insert(
                 "request_id".to_string(),
                 serde_json::json!(format!("{}-{}", traj_id, turn_zero_based)),
+            );
+            labels_map.insert("root_cascade_id".to_string(), serde_json::json!(conv_id));
+            labels_map.insert("trajectory_id".to_string(), serde_json::json!(traj_id));
+            labels_map.insert(
+                "trajectory_source".to_string(),
+                serde_json::json!("CORTEX_TRAJECTORY_SOURCE_AGENT_API"),
+            );
+            let claude_flag = if is_claude { "true" } else { "false" };
+            labels_map.insert("used_claude".to_string(), serde_json::json!(claude_flag));
+            labels_map.insert(
+                "used_claude_conservative".to_string(),
+                serde_json::json!(claude_flag),
+            );
+            labels_map.insert(
+                "used_non_gemini_model".to_string(),
+                serde_json::json!(claude_flag),
             );
             req_obj.insert("labels".to_string(), Value::Object(labels_map));
 
@@ -341,10 +358,12 @@ pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
 /// FNV-1a hash matching the official client behaviour of sending a large negative
 /// integer for the upstream `sessionId` field.
 pub fn derive_session_id(input: &str) -> String {
+    // FNV-1a 64-bit: xor first, then multiply. The official client hashes the
+    // conversation/cascade UUID with FNV-1a and sends the signed int64 as a string.
     let mut hash: i64 = -3750763034362895579_i64; // FNV offset basis
     for byte in input.bytes() {
-        hash = hash.wrapping_mul(1099511628211_i64);
         hash ^= byte as i64;
+        hash = hash.wrapping_mul(1099511628211_i64);
     }
     hash.to_string()
 }
@@ -393,7 +412,7 @@ pub fn bind_request_id_to_session(payload: &mut Value, account_id: &str) {
         }
     }
 
-    if !seed.trim().is_empty() {
+    let conv = if !seed.trim().is_empty() {
         // UUIDv5 is deterministic per chat; rewrite the version/variant nibbles so the
         // result looks exactly like a UUIDv4 (the shape the official client emits).
         let raw = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, seed.as_bytes()).to_string();
@@ -402,27 +421,39 @@ pub fn bind_request_id_to_session(payload: &mut Value, account_id: &str) {
             chars[14] = '4';
             chars[19] = ['8', '9', 'a', 'b'][(chars[19] as usize) % 4];
         }
-        let conv: String = chars.into_iter().collect();
+        chars.into_iter().collect::<String>()
+    } else {
+        // No chat identity: keep whatever conversation UUID the requestId already holds.
+        payload
+            .get("requestId")
+            .and_then(|v| v.as_str())
+            .and_then(|id| id.split('/').nth(1))
+            .map(str::to_string)
+            .unwrap_or_else(|| account_id.to_string())
+    };
 
-        if let Some(req_id) = payload.get("requestId").and_then(|v| v.as_str()).map(str::to_string) {
-            let mut parts: Vec<&str> = req_id.split('/').collect();
-            if parts.len() == 5 {
-                let conv_ref: &str = &conv;
-                parts[1] = conv_ref;
-                payload["requestId"] = Value::String(parts.join("/"));
-            }
+    if let Some(req_id) = payload
+        .get("requestId")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+    {
+        let mut parts: Vec<&str> = req_id.split('/').collect();
+        if parts.len() == 5 {
+            let conv_ref: &str = &conv;
+            parts[1] = conv_ref;
+            payload["requestId"] = Value::String(parts.join("/"));
         }
     }
 
-    // Upstream sessionId: large negative integer derived from account + conversation,
-    // matching the official client (keeps upstream server-side cache affinity).
-    let session_seed = if seed.trim().is_empty() {
-        account_id.to_string()
-    } else {
-        format!("{}|{}", account_id, seed)
-    };
-    let session_id_str = derive_session_id(&session_seed);
+    // Upstream sessionId: the official client sends FNV-1a-64 of the conversation
+    // UUID as a signed int64 string (keeps upstream server-side cache affinity).
+    let session_id_str = derive_session_id(&conv);
+
     if let Some(req_obj) = payload.get_mut("request").and_then(|v| v.as_object_mut()) {
+        if let Some(labels) = req_obj.get_mut("labels").and_then(|l| l.as_object_mut()) {
+            labels.insert("cascade_id".to_string(), Value::String(conv.clone()));
+            labels.insert("root_cascade_id".to_string(), Value::String(conv.clone()));
+        }
         req_obj.insert("sessionId".to_string(), Value::String(session_id_str));
     }
 }

@@ -35,7 +35,87 @@ mod tests {
         assert_eq!(labels["used_non_gemini_model"], "true");
         assert_eq!(labels["trajectory_id"], parts[3]);
         assert_eq!(labels["request_id"], format!("{}-0", parts[3]));
-        assert_eq!(payload["request"]["generationConfig"]["maxOutputTokens"], 64000);
+        assert_eq!(
+            payload["request"]["generationConfig"]["maxOutputTokens"],
+            64000
+        );
+    }
+
+    #[test]
+    fn test_session_id_matches_official_fnv1a_capture() {
+        use amr::proxy::antigravity::derive_session_id;
+
+        // Verified against official 2.38.0 streamGenerateContent captures.
+        assert_eq!(
+            derive_session_id("0fbd069f-55f0-45c3-ab73-31fde8201783"),
+            "-3672778641387937406"
+        );
+        assert_eq!(
+            derive_session_id("7edd55d8-deb4-4094-a9ae-40cd039af68d"),
+            "2152299814156241893"
+        );
+    }
+
+    #[test]
+    fn test_envelope_matches_official_238_labels_and_generation_config() {
+        use amr::proxy::antigravity::{bind_request_id_to_session, derive_session_id};
+        use amr::proxy::mappers::gemini::build_antigravity_from_gemini;
+
+        let gemini_req = serde_json::json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "hello" }] }],
+            "tools": [{
+                "functionDeclarations": [
+                    { "name": "a", "parameters": { "type": "object", "properties": {} } },
+                    { "name": "b", "parameters": { "type": "object", "properties": {} } }
+                ]
+            }]
+        });
+        let mut payload = build_antigravity_from_gemini(
+            &gemini_req,
+            "gemini-4-hydrogen-tiered-high",
+            Some("aicode-consumers"),
+        );
+
+        // One tools entry with every declaration, as the official client sends.
+        let tools = payload["request"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(
+            tools[0]["functionDeclarations"].as_array().unwrap().len(),
+            2
+        );
+
+        // Catalog-derived generation config.
+        let gc = &payload["request"]["generationConfig"];
+        assert_eq!(gc["maxOutputTokens"], 262_144);
+        assert_eq!(gc["thinkingConfig"]["thinkingLevel"], "HIGH");
+        assert_eq!(gc["thinkingConfig"]["includeThoughts"], true);
+
+        // Full official label set.
+        let labels = &payload["request"]["labels"];
+        assert_eq!(labels["model_enum"], "MODEL_PLACEHOLDER_M530");
+        assert_eq!(
+            labels["trajectory_source"],
+            "CORTEX_TRAJECTORY_SOURCE_AGENT_API"
+        );
+        assert_eq!(labels["used_claude"], "false");
+        assert_eq!(labels["used_claude_conservative"], "false");
+        assert_eq!(labels["used_non_gemini_model"], "false");
+        assert_eq!(labels["last_step_index"], "0");
+        assert_eq!(labels["cascade_id"], labels["root_cascade_id"]);
+
+        bind_request_id_to_session(&mut payload, "acct");
+        let conv = payload["requestId"]
+            .as_str()
+            .unwrap()
+            .split('/')
+            .nth(1)
+            .unwrap();
+        assert_eq!(payload["request"]["labels"]["cascade_id"], conv);
+        assert_eq!(payload["request"]["labels"]["root_cascade_id"], conv);
+        assert_eq!(
+            payload["request"]["sessionId"],
+            serde_json::json!(derive_session_id(conv))
+        );
     }
 
     #[test]
@@ -90,6 +170,7 @@ mod tests {
                 modality: "chat".into(),
                 is_recommended_agent: true,
                 sort_order: 0,
+                ..Default::default()
             },
             AccountModelStatus {
                 id: "gemini-4-hydrogen".into(),
@@ -108,6 +189,7 @@ mod tests {
                 modality: "chat".into(),
                 is_recommended_agent: false,
                 sort_order: usize::MAX,
+                ..Default::default()
             },
         ];
         cfg.accounts.push(acc);
@@ -239,50 +321,80 @@ mod tests {
         use amr::proxy::server::format_amr_error_message;
         use wreq::StatusCode;
 
-        let probing_ru = format_amr_error_message("Account probing in flight", StatusCode::TOO_MANY_REQUESTS, "ru", true);
+        let probing_ru = format_amr_error_message(
+            "Account probing in flight",
+            StatusCode::TOO_MANY_REQUESTS,
+            "ru",
+            true,
+        );
         assert!(probing_ru.contains("probing"));
         assert!(probing_ru.contains("проверку"));
 
-        let quar_ru = format_amr_error_message("Account in quarantine (retry in 12s)", StatusCode::TOO_MANY_REQUESTS, "ru", true);
+        let quar_ru = format_amr_error_message(
+            "Account in quarantine (retry in 12s)",
+            StatusCode::TOO_MANY_REQUESTS,
+            "ru",
+            true,
+        );
         assert!(quar_ru.contains("12с"));
         assert!(quar_ru.contains("карантине"));
 
-        let cap_zh = format_amr_error_message("MODEL_CAPACITY_EXHAUSTED", StatusCode::TOO_MANY_REQUESTS, "zh", true);
+        let cap_zh = format_amr_error_message(
+            "MODEL_CAPACITY_EXHAUSTED",
+            StatusCode::TOO_MANY_REQUESTS,
+            "zh",
+            true,
+        );
         assert!(cap_zh.contains("MODEL_CAPACITY_EXHAUSTED"));
 
-        let val_ru = format_amr_error_message("VALIDATION_REQUIRED", StatusCode::FORBIDDEN, "ru", true);
+        let val_ru =
+            format_amr_error_message("VALIDATION_REQUIRED", StatusCode::FORBIDDEN, "ru", true);
         assert!(val_ru.contains("VALIDATION_REQUIRED"));
 
-        let sub_en = format_amr_error_message("SUBSCRIPTION_REQUIRED", StatusCode::FORBIDDEN, "en", true);
+        let sub_en =
+            format_amr_error_message("SUBSCRIPTION_REQUIRED", StatusCode::FORBIDDEN, "en", true);
         assert!(sub_en.contains("SUBSCRIPTION_REQUIRED"));
 
-        let gw_ru = format_amr_error_message("connection reset", StatusCode::BAD_GATEWAY, "ru", true);
+        let gw_ru =
+            format_amr_error_message("connection reset", StatusCode::BAD_GATEWAY, "ru", true);
         assert!(gw_ru.contains("502"));
     }
 
     #[test]
     fn test_hub_user_agent_platforms_and_sanitize() {
-        use amr::proxy::antigravity::{get_official_hub_user_agent_with_meta, sanitize_egress_user_agent};
+        use amr::proxy::antigravity::{
+            get_official_hub_user_agent_with_meta, sanitize_egress_user_agent,
+        };
 
-        let win = get_official_hub_user_agent_with_meta(Some("WINDOWS"), Some("2.32.1"), Some("AUTO"));
-        assert_eq!(win, "antigravity/hub/2.32.1 (aidev_client; os_type=windows; arch=amd64; cl=1021296516)");
+        let win =
+            get_official_hub_user_agent_with_meta(Some("WINDOWS"), Some("2.32.1"), Some("AUTO"));
+        assert_eq!(win, "antigravity/hub/2.32.1 (aidev_client; os_type=windows; arch=amd64; cl=1021296516; datacollection_opt_in=false)");
 
-        let mac_arm = get_official_hub_user_agent_with_meta(Some("MACOS"), Some("2.33.0"), Some("arm64"));
-        assert_eq!(mac_arm, "antigravity/hub/2.33.0 (aidev_client; os_type=darwin; arch=arm64; cl=1023160026)");
+        let mac_arm =
+            get_official_hub_user_agent_with_meta(Some("MACOS"), Some("2.38.0"), Some("arm64"));
+        assert_eq!(mac_arm, "antigravity/hub/2.38.0 (aidev_client; os_type=darwin; arch=arm64; cl=1035709027; datacollection_opt_in=false)");
 
         let fallback = sanitize_egress_user_agent("curl/8.0.1");
         assert!(fallback.starts_with("antigravity/hub/"));
-        assert_eq!(sanitize_egress_user_agent("antigravity/hub/2.32.1"), "antigravity/hub/2.32.1");
+        assert_eq!(
+            sanitize_egress_user_agent("antigravity/hub/2.32.1"),
+            "antigravity/hub/2.32.1"
+        );
     }
 
     #[test]
     fn test_oauth_state_single_use_and_jwt_edges() {
-        use amr::proxy::antigravity::{consume_oauth_state, extract_email_from_jwt, generate_oauth_state};
+        use amr::proxy::antigravity::{
+            consume_oauth_state, extract_email_from_jwt, generate_oauth_state,
+        };
 
         let state = generate_oauth_state();
         assert!(!state.is_empty());
         assert!(consume_oauth_state(&state));
-        assert!(!consume_oauth_state(&state), "OAuth CSRF state must be single-use");
+        assert!(
+            !consume_oauth_state(&state),
+            "OAuth CSRF state must be single-use"
+        );
         assert!(!consume_oauth_state("nonexistent-state-xyz"));
 
         assert_eq!(extract_email_from_jwt("not.a.jwt"), None);
@@ -474,16 +586,24 @@ mod tests {
         });
         let mut cfg: AppConfig = serde_json::from_value(legacy).unwrap();
         assert!(cfg.migrate_if_needed());
-        assert_eq!(cfg.spoof_ide_version, "2.33.0");
+        assert_eq!(cfg.spoof_ide_version, "2.38.0");
         assert_eq!(cfg.config_version, env!("CARGO_PKG_VERSION"));
-        assert!(!cfg.migrate_if_needed(), "Second migration call must be a no-op");
+        assert!(
+            !cfg.migrate_if_needed(),
+            "Second migration call must be a no-op"
+        );
     }
 
     #[test]
-    fn test_resolved_platform_defaults_auto_to_windows() {
+    fn test_resolved_platform_auto_mirrors_host_os() {
         let mut cfg = AppConfig::default();
         cfg.spoof_platform = "AUTO".into();
-        assert_eq!(cfg.resolved_platform(), "WINDOWS");
+        let expected = match std::env::consts::OS {
+            "windows" => "WINDOWS",
+            "macos" => "MACOS",
+            _ => "LINUX",
+        };
+        assert_eq!(cfg.resolved_platform(), expected);
         cfg.spoof_platform = "LINUX".into();
         assert_eq!(cfg.resolved_platform(), "LINUX");
         cfg.spoof_platform = "MACOS".into();
@@ -566,16 +686,45 @@ mod tests {
             }
         });
         align_official_envelope(&mut payload);
-        let req_keys: Vec<&str> = payload["request"].as_object().unwrap().keys().map(|s| s.as_str()).collect();
-        assert_eq!(req_keys, vec!["contents", "tools", "toolConfig", "labels", "generationConfig"]);
+        let req_keys: Vec<&str> = payload["request"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|s| s.as_str())
+            .collect();
+        assert_eq!(
+            req_keys,
+            vec![
+                "contents",
+                "tools",
+                "toolConfig",
+                "labels",
+                "generationConfig"
+            ]
+        );
     }
 
     #[test]
     fn test_normalize_antigravity_upstream_model_aliases() {
         use amr::proxy::antigravity::normalize_antigravity_upstream_model;
-        assert_eq!(normalize_antigravity_upstream_model("claude-sonnet-4.6-thinking"), "claude-sonnet-4-6");
-        assert_eq!(normalize_antigravity_upstream_model("gemini-3.8-flash (high)"), "gemini-3.8-flash-high");
-        assert_eq!(normalize_antigravity_upstream_model("gemini-3.8-flash-no-thinking"), "gemini-3.8-flash");
+        assert_eq!(
+            normalize_antigravity_upstream_model("claude-sonnet-4.6-thinking"),
+            "claude-sonnet-4-6"
+        );
+        // Effort-suffixed 3.8-flash aliases collapse to the real 2.38.0 model id.
+        assert_eq!(
+            normalize_antigravity_upstream_model("gemini-3.8-flash (high)"),
+            "gemini-3.8-flash-tiered"
+        );
+        assert_eq!(
+            normalize_antigravity_upstream_model("gemini-3.8-flash-no-thinking"),
+            "gemini-3.8-flash-tiered"
+        );
+        // Unknown names fall back to the official default agent model, not an invalid id.
+        assert_eq!(
+            normalize_antigravity_upstream_model("totally-unknown-model"),
+            "gemini-4-hydrogen-high"
+        );
     }
 
     #[test]
@@ -637,16 +786,19 @@ mod tests {
             "```\nx-anthropic-billing-header: example\n```\nreal instruction"
         );
 
-        assert!(is_quota_or_capacity_429(r#"{"error":{"status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED"}]}}"#));
+        assert!(is_quota_or_capacity_429(
+            r#"{"error":{"status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED"}]}}"#
+        ));
         assert!(is_quota_or_capacity_429("MODEL_CAPACITY_EXHAUSTED"));
         assert!(!is_quota_or_capacity_429("WAF blocked request"));
     }
 
     #[test]
-    fn test_align_official_envelope_splits_tools_and_sanitizes_thought_signatures() {
+    fn test_align_official_envelope_keeps_single_tools_array_and_sanitizes_signatures() {
         use amr::proxy::antigravity::align_official_envelope;
 
-        // 1. Gemini: splits multi-decl tools & injects sentinel thoughtSignature on model functionCall
+        // 1. Gemini: keeps one functionDeclarations array (official shape) & injects
+        //    sentinel thoughtSignature on model functionCall when no real one is cached.
         let mut gemini_payload = serde_json::json!({
             "project": "p",
             "requestId": "agent/11111111-1111-4111-8111-111111111111/1/22222222-2222-4222-8222-222222222222/1",
@@ -665,10 +817,13 @@ mod tests {
         });
         align_official_envelope(&mut gemini_payload);
         let tools = gemini_payload["request"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 3);
-        assert_eq!(tools[0]["functionDeclarations"][0]["name"], "a");
-        assert_eq!(tools[1]["functionDeclarations"][0]["name"], "b");
-        assert_eq!(tools[2]["googleSearch"], serde_json::json!({}));
+        // Official 2.38.0 sends one entry containing every declaration.
+        assert_eq!(tools.len(), 2);
+        let decls = tools[0]["functionDeclarations"].as_array().unwrap();
+        assert_eq!(decls.len(), 2);
+        assert_eq!(decls[0]["name"], "a");
+        assert_eq!(decls[1]["name"], "b");
+        assert_eq!(tools[1]["googleSearch"], serde_json::json!({}));
         assert_eq!(
             gemini_payload["request"]["contents"][0]["parts"][0]["thoughtSignature"],
             "skip_thought_signature_validator"
