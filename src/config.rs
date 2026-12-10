@@ -172,6 +172,14 @@ pub struct AccountModelStatus {
     pub max_output_tokens: u32,
     #[serde(default = "default_modality_chat")]
     pub modality: String, // "chat", "image", "search"
+    /// Official `MODEL_PLACEHOLDER_*` / `MODEL_GOOGLE_*` enum returned by
+    /// `fetchAvailableModels`; emitted verbatim in the request `labels.model_enum`.
+    #[serde(default)]
+    pub model_enum: String,
+    /// Official `thinkingLevel` enum value from the catalog (1=low, 2=medium,
+    /// 3=high, 100=xhigh). Used to build `generationConfig.thinkingConfig`.
+    #[serde(default)]
+    pub thinking_level: Option<i32>,
     #[serde(default)]
     pub is_recommended_agent: bool,
     #[serde(default = "default_sort_order")]
@@ -341,7 +349,7 @@ fn default_max_log_entries() -> usize {
 }
 
 pub const VERSION_AMR_RELEASE: &str = "2.23.1";
-pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.33.0";
+pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.38.0";
 
 fn default_spoof_platform() -> String {
     "AUTO".to_string()
@@ -702,8 +710,12 @@ impl AppConfig {
             "LINUX" => "LINUX",
             "WINDOWS" => "WINDOWS",
             "MACOS" | "DARWIN" => "MACOS",
-            // Default AUTO to WINDOWS so User-Agent matches the captured Windows x64 Hub CL
-            _ => "WINDOWS",
+            // AUTO mirrors the official client: it reports the actual host OS.
+            _ => match std::env::consts::OS {
+                "windows" => "WINDOWS",
+                "macos" => "MACOS",
+                _ => "LINUX",
+            },
         }
     }
     pub fn config_path() -> PathBuf {
@@ -890,7 +902,7 @@ impl AppConfig {
         // Check whether upstream provided curated user-facing lists (agentModelSorts)
         let has_curated = model_accounts.iter().any(|a| {
             a.available_models
-                .iter()
+            .iter()
                 .any(|m| m.is_recommended_agent)
         });
 
