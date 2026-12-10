@@ -2,6 +2,28 @@
 
 All notable changes to **Antigravity-Manager-Rust (AMR)** will be documented in this file.
 
+## [1.3.1] - 2026-12-10
+
+### Antigravity 2.38.0 Protocol Alignment
+- **Hub 2.38.0 Signatures & Host OS Mirroring:** Updated `OFFICIAL_HUB_VERSION` to `2.38.0` (`CL 1035709027`), aligned `AUTO` platform/arch reporting with the actual host OS/arch (`host_os_type()`, `host_arch()`), switched `server/headers.rs` to `Accept-Encoding: gzip` without a synthetic `Accept` header, and aligned `loadCodeAssist` metadata to `ideType: "ANTIGRAVITY"`.
+- **Official Model Metadata Catalog (`model_meta.rs`):** Added `OfficialModelMeta` (`model_enum`, `thinkingLevel`, `maxOutputTokens`), live catalog updates from `fetchAvailableModels`, `last_step_index` label emission in `envelope.rs`, and updated STT/audio fallback to `gemini-2.5-flash`.
+
+### API & Routing Parity
+- **OpenAI Responses API (`POST /v1/responses`):** Added Codex CLI support with both JSON and SSE streaming (`SseByteBuffer` UTF-8/CRLF-safe framing, full `tool_calls` lifecycle events, `response.completed` `output` array, and `response.failed` error propagation).
+- **Image Generation (`POST /v1/images/generations`):** Added OpenAI-compatible image generation mapping `size`, `aspect_ratio`, `quality`, and reference `image` parts into Gemini `imageConfig`, with `b64_json`/`url` support, safety-block diagnostics, and model allowlist/routing enforcement.
+- **Regex / Series Model Routing:** Added `apply_model_routing_rules` with bounded regex caching, exact literal matching, and reasoning-effort suffix preservation.
+- **Optional Headless Web Admin UI (`/admin`):** Added a lightweight dark-mode web dashboard (enabled via `--web-admin` or `web_admin_enabled`) with strict `master_api_key` protection, CSP/XSS-safe DOM rendering, and non-blocking config updates.
+
+### Quota, Tiers & Security
+- **Configurable `requestType` Mode:** Added `request_type_mode` (`agent` | `standard` | `none`) across config, Antigravity/Gemini payload builders, Spoofing UI, and Web Admin UI for 1× quota billing control.
+- **Google AI Plus (`g1-plus-tier` / `PLUS`) Support:** Recognized `g1-plus-tier` as `PLUS` across `loadCodeAssist`, `AppConfig::load()`, and the Accounts UI badge without overwriting it to `PRO`.
+- **OAuth & Persistence Hardening:** Added late OAuth callback state recognition, dynamic proxy port lookup for browser OAuth, unified `SAVE_LOCK` serialization, and `AppConfig::save_async` (`spawn_blocking`) so async handlers never block on disk I/O under `RwLock`.
+
+### Modular Refactoring & Docs
+- **Modular Codebase & UI Split:** Split `src/config.rs`, `src/connectors.rs`, `src/proxy/stream.rs`, `src/main.rs`, and `ui/app.slint` into focused modules (`src/config/*`, `src/connectors/*`, `src/proxy/stream/*`, `src/app/*`, `ui/pages/*`, `ui/dialogs/modals.slint`), synchronized all 8 `i18n/*.json` bundles, and updated `README.md` and `AGENTS.md`.
+
+---
+
 ## [1.3.0] - 2026-12-06
 
 ### Fixes & Packaging (Updated)
