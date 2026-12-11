@@ -56,7 +56,9 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 | **License** | `MIT` (permissive, commercial use allowed) | `CC-BY-NC-SA-4.0` (non-commercial, ShareAlike) |
 | **UI & Runtime** | Native `Slint 1.9` desktop UI + dedicated headless `amr-server` with Vanilla HTML/JS Web UI | `Tauri v2` + `React` WebView + Rust backend |
 | **HTTP Server & TLS** | `Axum 0.8` + unified `wreq 6` (BoringSSL) | `Axum 0.7` + mixed `reqwest` (`rustls`) & `rquest 5.1` (BoringSSL) |
-| **Storage** | Atomic JSON files (`NamedTempFile` + `persist`, `0o600` config) | Bundled SQLite (`rusqlite 0.32`) + local app config (`~/.antigravity_tools/`) |
+| **Storage &amp; Portability** | 3 separate atomic JSON files (`config.json`, `stats.json`, `thought_cache.json`) + **Portable mode** (`amr.json` next to binary) | Bundled SQLite (`rusqlite 0.32`) + local app config (`~/.antigravity_tools/`) |
+| **Footprint &amp; Binary Size** | Linux `x86_64`: `.rpm` `14.0 MB`, `.deb` `20.0 MB`, `AppImage` `20.4 MB`; Desktop `~22 MB RSS`, Headless `amr-server` `~3.2 MB RSS` | Linux `x86_64`: `.rpm` `48.2 MB`, `AppImage` `116.2 MB`, `antigravity-server` `26.6 MB` (links GTK/WebKit) |
+| **Repository Files** | `130` tracked files (`git ls-files`) | `583` files (`main` branch) |
 | **API Endpoints** | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`) | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/*`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`), Admin API |
 | **MCP Server** | Built-in `/mcp` & `/v1/mcp` (`google_web_search`, SSRF-hardened `fetch_web_page`) | No built-in MCP server |
 | **Routing & Caching** | `Failover` / `QuotaAware` / `RoundRobin`, tiered routing (`PRO`/`PLUS`/`PRO PROMO`/`FREE`), regex/series routing, per-account HTTP/SOCKS5 `proxy_url`, 403/ToS detector, single-probe guard, KV-cache affinity, configurable `requestType` | Series/regex model router, tiered routing (Ultra/Pro/Plus/Free), sticky sessions, configurable `requestType`, silent Flash downgrade |
@@ -88,7 +90,7 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 <br/>
 
 - **Routing Strategies:** `Quota-Aware`, `Round-Robin`, and `Failover / Priority`, plus `Cache-First`, `Balanced`, and `Aggressive Spread` KV-cache affinity modes.
-- **Per-Account Proxy Pool &amp; Failover:** Dedicated HTTP/SOCKS5 `proxy_url` per account, automatic failover on `429`, `401/403`, `5xx`, and network errors, single-probe concurrency guard, and quota protection thresholds.
+- **Per-Account HTTP / SOCKS5 Proxy Pool &amp; Failover:** Dedicated `proxy_url` (`http://`, `https://`, `socks5://`) per account with isolated `wreq` client pools and connection latency testing, automatic failover on `429`, `401/403`, `5xx`, and network errors, single-probe concurrency guard, and quota protection thresholds.
 - **Subscription Tiers &amp; Model Routing:** Full recognition of `PRO`, `PLUS` (`g1-plus-tier`), `PRO PROMO`, and `FREE` accounts, configurable `requestType` (`agent` | `standard` | `none`), and regex/series `pattern => target_model` routing rules.
 
 </details>
@@ -97,9 +99,9 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 <summary><b>Anti-WAF, Official Envelope &amp; Stealth</b> — BoringSSL TLS + 2.38.0 alignment</summary>
 <br/>
 
-- **Unified BoringSSL Transport:** Single `wreq 6` client pool with HTTP/2 &amp; TLS fingerprint profiles (`AUTO`, `Chrome134`, `Chrome135`, `Chrome136`).
-- **Official 2.38.0 Alignment:** `align_official_envelope` (`preserve_order`), host OS/arch mirroring, `OfficialModelMeta` catalog (`model_enum`, `thinkingLevel`, `maxOutputTokens`), FNV-1a `sessionId`, and persistent atomic `thoughtSignature` cache.
-- **Resilience:** Markdown-fence-safe prompt sanitization (`sanitize_prompt_text`), `retry-after`-aware WAF-429 `systemInstruction` folding, and adaptive per-account concurrency/pacing limits.
+- **Unified BoringSSL Transport:** Single `wreq 6` client pool with HTTP/2 &amp; TLS fingerprint profiles (`AUTO`, `Chrome134`, `Chrome135`, `Chrome136`) and per-account `DeviceProfile` (`machine_id`, `mac_machine_id`, `dev_device_id`, `sqm_id`) with auto-rotation on rate limits.
+- **Official 2.38.0 Protocol Emulation:** `align_official_envelope` (`preserve_order`), Hub `2.38.0` (`CL 1035709027`) `User-Agent` with host OS/arch mirroring (`AUTO`, `LINUX`, `WINDOWS`, `MACOS`, `amd64`/`arm64`), `OfficialModelMeta` catalog (`model_enum`, `thinkingLevel`, `maxOutputTokens: 64000` for Claude), FNV-1a `sessionId`, deterministic UUIDv5 `conversationId`, optional `anthropic-beta` header, `thinking_off_to_low` mapping, and persistent atomic `thoughtSignature` cache (`skip_thought_signature_validator`).
+- **Anti-WAF &amp; Traffic Shaping:** Markdown-fence-safe prompt &amp; client-marker sanitization (`sanitize_prompt_text`), `retry-after`-aware WAF-429 `systemInstruction` folding, adaptive 429 cooldown with configurable jitter, and per-account max concurrency &amp; request pacing.
 
 </details>
 
@@ -117,7 +119,7 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 <summary><b>Desktop UI, Auto-Updated Connectors &amp; Security</b> — 14 languages, atomic storage</summary>
 <br/>
 
-- **Native Slint Desktop App:** System tray support, autostart (Linux XDG, Windows Registry, macOS LaunchAgent), live traffic inspector, latency percentiles (`p50`/`p95`/`p99`), and model diagnostics across **14 languages** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`, `JA`, `KO`, `IT`, `PL`, `TR`, `VI`).
+- **Native Slint Desktop App &amp; Portable Mode:** Supports **Portable mode** (`amr.json` next to the executable), system tray, autostart (Linux XDG, Windows Registry, macOS LaunchAgent), live traffic inspector, latency percentiles (`p50`/`p95`/`p99`), and model diagnostics across **14 languages** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`, `JA`, `KO`, `IT`, `PL`, `TR`, `VI`).
 - **12 Auto-Updated Agent Connectors:** Automatically syncs and updates configs on account/model changes for **OpenCode, Claude Code, Codex CLI, Gemini CLI, DeepSeek Harness, Cursor, Cline / Roo Code, OpenClaw, Windsurf, Factory Droid, and Hermes** using BOM/JSONC-safe writers.
 - **Deployment Hardening:** Atomic `NamedTempFile` persistence with `0o600` Unix permissions on `config.json`, strict CSP/`X-Frame-Options` headers on Web UI, and mandatory `master_api_key` on non-loopback bindings.
 
