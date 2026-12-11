@@ -375,7 +375,12 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_request_type_mode: t.lbl_request_type_mode.into(),
         lbl_request_type_mode_desc: t.lbl_request_type_mode_desc.into(),
     };
-    ui.set_github_update_status(t.btn_check_updates.clone().into());
+    let cur_upd = ui.get_github_update_status();
+    if cur_upd.is_empty()
+        || (!cur_upd.contains("v1.") && !cur_upd.contains("v2.") && !cur_upd.contains("Error"))
+    {
+        ui.set_github_update_status(t.btn_check_updates.clone().into());
+    }
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
     ui.set_i18n(i18n_struct);
     ui.set_current_language(lang.to_index());

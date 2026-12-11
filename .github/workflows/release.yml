@@ -162,9 +162,64 @@ jobs:
             AMR-*-x86_64.exe
             AMR-*-arm64.exe
 
+  build-macos:
+    name: Build macOS (DMG x86_64 & ARM64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Install macOS BoringSSL build dependencies
+        run: brew install cmake ninja nasm
+
+      - name: Cache cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build AMR (ARM64)
+        run: cargo build --release --locked --target aarch64-apple-darwin --bin amr
+
+      - name: Build AMR (x86_64)
+        run: cargo build --release --locked --target x86_64-apple-darwin --bin amr
+
+      - name: Package macOS .app & .dmg
+        run: |
+          RAW_VER="${GITHUB_REF_NAME#v}"
+          VERSION="${RAW_VER:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
+          echo "Packaging macOS DMGs for version $VERSION"
+
+          package_dmg() {
+            local target="$1"
+            local arch_label="$2"
+            local stage="dmg-stage-${arch_label}"
+            local app_dir="${stage}/AMR.app"
+            rm -rf "${stage}"
+            mkdir -p "${app_dir}/Contents/MacOS" "${app_dir}/Contents/Resources"
+            cp "target/${target}/release/amr" "${app_dir}/Contents/MacOS/amr"
+            chmod +x "${app_dir}/Contents/MacOS/amr"
+            sed "s/__VERSION__/${VERSION}/g" packaging/macos/Info.plist > "${app_dir}/Contents/Info.plist"
+            ln -s /Applications "${stage}/Applications"
+            hdiutil create -volname "AMR ${VERSION}" -srcfolder "${stage}" -ov -format UDZO "AMR-${VERSION}-${arch_label}.dmg"
+            rm -rf "${stage}"
+          }
+
+          package_dmg "aarch64-apple-darwin" "arm64"
+          package_dmg "x86_64-apple-darwin" "x86_64"
+
+      - name: Upload macOS DMGs
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: |
+            AMR-*-arm64.dmg
+            AMR-*-x86_64.dmg
+
   create-release:
-    name: Publish GitHub Release (AppImage, DEB, RPM, EXE)
-    needs: [build-linux, build-linux-arm64, build-windows]
+    name: Publish GitHub Release (AppImage, DEB, RPM, EXE, DMG)
+    needs: [build-linux, build-linux-arm64, build-windows, build-macos]
     if: always() && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -185,10 +240,12 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           VER="${TAG#v}"
           python3 - "$TAG" "$VER" << 'PYEOF' > release_body.md
+          import re
           import sys
 
           tag, ver = sys.argv[1], sys.argv[2]
           ver_lines = []
+          prev_ver = None
           try:
               with open("CHANGELOG.md", "r", encoding="utf-8") as f:
                   lines = f.read().splitlines()
@@ -199,6 +256,9 @@ jobs:
                       continue
                   if in_ver:
                       if line.startswith("## ["):
+                          m = re.match(r"^## \[([^\]]+)\]", line)
+                          if m:
+                              prev_ver = m.group(1)
                           break
                       ver_lines.append(line)
           except FileNotFoundError:
@@ -228,6 +288,13 @@ jobs:
           print("#### 🪟 Windows Portable EXE")
           print(f"- **x86_64:** [`AMR-{ver}-x86_64.exe`]({base_dl}/AMR-{ver}-x86_64.exe)")
           print(f"- **ARM64:** [`AMR-{ver}-arm64.exe`]({base_dl}/AMR-{ver}-arm64.exe)\n")
+
+          print("#### 🍎 macOS DMG")
+          print(f"- **Apple Silicon (ARM64):** [`AMR-{ver}-arm64.dmg`]({base_dl}/AMR-{ver}-arm64.dmg)")
+          print(f"- **Intel (x86_64):** [`AMR-{ver}-x86_64.dmg`]({base_dl}/AMR-{ver}-x86_64.dmg)\n")
+
+          if prev_ver:
+              print(f"**Full Changelog**: https://github.com/Qyzom/Antigravity-Manager-Rust/compare/v{prev_ver}...{tag}")
           PYEOF
 
       - name: Create Release
@@ -238,6 +305,6 @@ jobs:
           files: dist/*
           draft: false
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
           body_path: release_body.md
 

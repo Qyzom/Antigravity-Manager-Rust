@@ -63,7 +63,43 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
         Ok(())
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = dirs::home_dir() {
+            let agents_dir = home.join("Library").join("LaunchAgents");
+            let plist_path = agents_dir.join("com.qyzom.amr.plist");
+            if enable {
+                let _ = std::fs::create_dir_all(&agents_dir);
+                let current_exe = current_executable_path();
+                let exe_str = current_exe.to_string_lossy();
+                let plist = format!(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+<plist version=\"1.0\">\n\
+<dict>\n\
+    <key>Label</key>\n\
+    <string>com.qyzom.amr</string>\n\
+    <key>ProgramArguments</key>\n\
+    <array>\n\
+        <string>{}</string>\n\
+        <string>--start-minimized</string>\n\
+    </array>\n\
+    <key>RunAtLoad</key>\n\
+    <true/>\n\
+</dict>\n\
+</plist>\n",
+                    exe_str
+                );
+                std::fs::write(&plist_path, plist)
+                    .map_err(|e| format!("Failed to create LaunchAgent plist: {}", e))?;
+            } else if plist_path.exists() {
+                let _ = std::fs::remove_file(&plist_path);
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = enable;
         Ok(())

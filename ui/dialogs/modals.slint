@@ -569,7 +569,7 @@ export component AppModals inherits Rectangle {
 
         modal_card_diag := Rectangle {
             width: 680px;
-            height: modal_inner_diag.min-height;
+            height: min(parent.height - 48px, 640px);
             background: #141416;
             border-radius: 12px;
             border-width: 1px;
@@ -596,6 +596,12 @@ export component AppModals inherits Rectangle {
                 }
 
                 Rectangle { height: 1px; background: #27272a; }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    VerticalLayout {
+                        spacing: 12px;
 
                 // Model Metadata Card
                 Rectangle {
@@ -755,6 +761,8 @@ export component AppModals inherits Rectangle {
                             color: #71717a;
                             wrap: word-wrap;
                         }
+                    }
+                }
                     }
                 }
             }
@@ -1205,7 +1213,7 @@ export component AppModals inherits Rectangle {
 
         Rectangle {
             width: 460px;
-            height: 210px;
+            height: 250px;
             x: round((parent.width - self.width) / 2px) * 1px;
             y: round((parent.height - self.height) / 2px) * 1px;
             background: #18181b;

@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Rotar huella ante 429",
   "lbl_auto_rotate_fp_desc": "Genera nuevos IDs de dispositivo y máquina al recibir 429",
   "lbl_version_amr_release": "Versión AMR (Por defecto)",
-  "lbl_version_antigravity_latest": "Último Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "Último Antigravity (2.38.0)",
   "lbl_modal_health_title": "ESTADO DE SALUD Y CUARENTENA",
   "lbl_modal_quarantine_remaining": "Tiempo restante",
   "lbl_modal_quarantine_reason": "Motivo del fallo",

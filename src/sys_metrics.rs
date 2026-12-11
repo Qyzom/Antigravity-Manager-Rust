@@ -33,7 +33,18 @@ pub fn get_process_memory_mb() -> f64 {
         }
     }
 
-    // Default estimate if /proc is not available
+    #[cfg(target_os = "macos")]
+    {
+        unsafe {
+            let mut usage: libc::rusage = std::mem::zeroed();
+            if libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0 && usage.ru_maxrss > 0 {
+                // On macOS, ru_maxrss is in bytes.
+                return (usage.ru_maxrss as f64) / (1024.0 * 1024.0);
+            }
+        }
+    }
+
+    // Default estimate if /proc or getrusage is not available
     16.5
 }
 

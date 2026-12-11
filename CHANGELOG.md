@@ -2,6 +2,21 @@
 
 All notable changes to **Antigravity-Manager-Rust (AMR)** will be documented in this file.
 
+## [1.3.2] - 2026-12-11
+
+### macOS Support & Packaging
+- **Native macOS Builds (`ARM64` & `x86_64`):** Added macOS CI check (`ci.yml`), `packaging/macos/Info.plist`, and `.dmg` release packaging (`AMR-{ver}-arm64.dmg` & `AMR-{ver}-x86_64.dmg`) in `release.yml`.
+- **macOS Runtime Integration:** Added `~/Library/LaunchAgents/com.qyzom.amr.plist` autostart support (`autostart.rs`), `getrusage` RSS memory reporting (`sys_metrics.rs` + `libc` under `cfg(unix)`), Dock-safe tray hide (`ui_helpers.rs`), and macOS tray menu click handling (`tray/mod.rs`).
+
+### Localization
+- **6 New UI Languages (14 Total):** Added Japanese (`ja`), Korean (`ko`), Italian (`it`), Polish (`pl`), Turkish (`tr`), and Vietnamese (`vi`) across `src/i18n.rs`, `i18n/*.json`, and a 2-row language selector in Settings.
+
+### Bug Fixes & Polish
+- **Proxy Failover & Gemini SSE Aggregation:** Fixed non-streaming `gemini_content` to merge all SSE candidate `parts` via `merge_sse_or_json_response`, added `5xx` and network-error failover across OpenAI/Claude/Gemini handlers, handled `401/403` retry network errors, and distinguished `RoutingError::ModelNotAvailable` (`404`) from quota exhaustion (`429`).
+- **Window Lifecycle & Settings:** Honored `minimize_to_tray` in `on_close_requested` and removed the premature `process::exit(0)` race so `stop_sender` and `clear_logs_on_exit` run cleanly; switched Proxy `LineEdit`s to `accepted =>` only, made `master_api_key` read-only, updated Spoofing IDE version buttons/migration to `2.38.0`, completed `on_reset_spoofing_defaults`, and preserved active update banners across language switches.
+- **Stats, UI & Web Admin:** Included MCP/catalog/cache-hit metrics in the UI stats refresh key, fixed `on_reset_stats` initial rates (`0%`) and latency/MCP resets, fixed disabled-account label in diagnostics, added elision/scrolling to Logs & Diagnostic modal, resized the Spoofing unlock modal, and added error handling + rule validation to `/admin`.
+- **Clean Release Notes:** Disabled auto-generated `What's Changed` in `release.yml` while keeping the `Full Changelog` comparison link.
+
 ## [1.3.1] - 2026-12-10
 
 ### Antigravity 2.38.0 Protocol Alignment

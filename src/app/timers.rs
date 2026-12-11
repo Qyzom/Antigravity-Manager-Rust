@@ -35,7 +35,7 @@ pub fn setup_ui_timer(
     let states_timer = Arc::clone(&account_update_states);
     let p_running_timer = Arc::clone(&proxy_running);
     let mut last_seen_version: u64 = 0;
-    let mut last_stats_key: Option<(i32, u64, u64, u64)> = None;
+    let mut last_stats_key: Option<(i32, u64, u64, u64, u64, u64, u64, u64, u64)> = None;
     let w_timer = window_handle.clone();
 
     timer.start(
@@ -47,10 +47,24 @@ pub fn setup_ui_timer(
                 let range_idx = w.get_stat_time_range_index();
                 let (all_reqs, all_toks, _) = s_timer.get_metrics();
                 let all_think = s_timer.thinking_tokens.load(Ordering::Relaxed);
-                let stats_key = (range_idx, all_reqs, all_toks, all_think);
+                let mcp_total = s_timer.mcp_total_calls.load(Ordering::Relaxed);
+                let mcp_search = s_timer.mcp_search_calls.load(Ordering::Relaxed);
+                let mcp_fetch = s_timer.mcp_fetch_calls.load(Ordering::Relaxed);
+                let cat_ref = s_timer.catalog_refreshes.load(Ordering::Relaxed);
+                let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
+                let stats_key = (
+                    range_idx,
+                    all_reqs,
+                    all_toks,
+                    all_think,
+                    mcp_total,
+                    mcp_search,
+                    mcp_fetch,
+                    cat_ref,
+                    balancer_hit_rate.to_bits(),
+                );
                 if last_stats_key != Some(stats_key) {
                     last_stats_key = Some(stats_key);
-                    let (_, _, _, balancer_hit_rate, _) = b_timer.get_metrics();
                     let rs = s_timer.get_stats_for_range(range_idx, balancer_hit_rate);
                     w.set_total_requests(amr::proxy::stats::format_with_commas(all_reqs).into());
                     w.set_total_tokens(amr::proxy::stats::format_with_commas(rs.total_tokens).into());

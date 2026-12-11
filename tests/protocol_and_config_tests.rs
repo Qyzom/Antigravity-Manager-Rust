@@ -542,6 +542,12 @@ mod tests {
             Language::Fr,
             Language::Es,
             Language::Pt,
+            Language::Ja,
+            Language::Ko,
+            Language::It,
+            Language::Pl,
+            Language::Tr,
+            Language::Vi,
         ] {
             let t = get_translations(lang);
             assert!(!t.dash_title.is_empty());

@@ -194,6 +194,7 @@ pub fn hide_window_to_tray(w: &MainWindow) {
     {
         use i_slint_backend_winit::WinitWindowAccessor;
         w.window().with_winit_window(|win| {
+            #[cfg(not(target_os = "macos"))]
             win.set_minimized(true);
             win.set_visible(false);
         });
@@ -214,6 +215,12 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
             Language::Fr => "à l'instant".to_string(),
             Language::Es => "ahora mismo".to_string(),
             Language::Pt => "agora mesmo".to_string(),
+            Language::Ja => "たった今".to_string(),
+            Language::Ko => "방금".to_string(),
+            Language::It => "proprio ora".to_string(),
+            Language::Pl => "przed chwilą".to_string(),
+            Language::Tr => "az önce".to_string(),
+            Language::Vi => "vừa xong".to_string(),
             Language::En => "just now".to_string(),
         };
     }
@@ -231,6 +238,12 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
             Language::Fr => "à l'instant".to_string(),
             Language::Es => "ahora mismo".to_string(),
             Language::Pt => "agora mesmo".to_string(),
+            Language::Ja => "たった今".to_string(),
+            Language::Ko => "방금".to_string(),
+            Language::It => "proprio ora".to_string(),
+            Language::Pl => "przed chwilą".to_string(),
+            Language::Tr => "az önce".to_string(),
+            Language::Vi => "vừa xong".to_string(),
             Language::En => "just now".to_string(),
         }
     } else if diff < 3600 {
@@ -243,6 +256,12 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
             Language::Fr => format!("il y a {}m", mins),
             Language::Es => format!("hace {}m", mins),
             Language::Pt => format!("há {}m", mins),
+            Language::Ja => format!("{}分前", mins),
+            Language::Ko => format!("{}분 전", mins),
+            Language::It => format!("{}m fa", mins),
+            Language::Pl => format!("{}m temu", mins),
+            Language::Tr => format!("{}dk önce", mins),
+            Language::Vi => format!("{} phút trước", mins),
             Language::En => format!("{}m ago", mins),
         }
     } else if diff < 86400 {
@@ -255,6 +274,12 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
             Language::Fr => format!("il y a {}h", hours),
             Language::Es => format!("hace {}h", hours),
             Language::Pt => format!("há {}h", hours),
+            Language::Ja => format!("{}時間前", hours),
+            Language::Ko => format!("{}시간 전", hours),
+            Language::It => format!("{}h fa", hours),
+            Language::Pl => format!("{}g temu", hours),
+            Language::Tr => format!("{}sa önce", hours),
+            Language::Vi => format!("{} giờ trước", hours),
             Language::En => format!("{}h ago", hours),
         }
     } else {
@@ -267,6 +292,12 @@ pub(crate) fn format_elapsed_time(added_at: u64, lang: Language) -> String {
             Language::Fr => format!("il y a {}j", days),
             Language::Es => format!("hace {}d", days),
             Language::Pt => format!("há {}d", days),
+            Language::Ja => format!("{}日前", days),
+            Language::Ko => format!("{}일 전", days),
+            Language::It => format!("{}g fa", days),
+            Language::Pl => format!("{}d temu", days),
+            Language::Tr => format!("{}g önce", days),
+            Language::Vi => format!("{} ngày trước", days),
             Language::En => format!("{}d ago", days),
         }
     }

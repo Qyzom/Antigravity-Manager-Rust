@@ -139,6 +139,7 @@ pub(super) async fn claude_messages(
             let lat = start_time.elapsed().as_millis() as u64;
             let status = match e {
                 crate::proxy::balancer::RoutingError::NoAccounts => StatusCode::SERVICE_UNAVAILABLE,
+                crate::proxy::balancer::RoutingError::ModelNotAvailable { .. } => StatusCode::NOT_FOUND,
                 _ => StatusCode::TOO_MANY_REQUESTS,
             };
             let (lang, standardized) = {
@@ -561,7 +562,7 @@ platform_str,
                     })),
                 )
                     .into_response(),
-                is_429 || is_auth_error,
+                is_429 || is_auth_error || status.is_server_error(),
             );
         }
 

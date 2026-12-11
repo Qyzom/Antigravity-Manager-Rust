@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Auto-Rotate Fingerprint on 429",
   "lbl_auto_rotate_fp_desc": "Generates fresh device and hardware machine IDs when an account hits rate limit",
   "lbl_version_amr_release": "AMR Release (Default)",
-  "lbl_version_antigravity_latest": "Latest Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "Latest Antigravity (2.38.0)",
   "lbl_modal_health_title": "HEALTH & QUARANTINE STATUS",
   "lbl_modal_quarantine_remaining": "Cooldown Remaining",
   "lbl_modal_quarantine_reason": "Failure Cause",

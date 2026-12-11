@@ -257,6 +257,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let proxy_enable_tx = proxy_enable_tx.clone();
         let proxy_reload_tx = proxy_reload_tx.clone();
         let tray_holder = Rc::clone(&tray_holder);
+        let is_window_visible = Arc::clone(&is_window_visible);
 
         AMR_WIN_FACTORY.with(|cell| {
             *cell.borrow_mut() = Some(Box::new(move || {
@@ -334,13 +335,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
 
                 let tray_close = Rc::clone(&tray_holder);
+                let cfg_close = Arc::clone(&config_arc);
+                let vis_close = Arc::clone(&is_window_visible);
                 main_window.window().on_close_requested(move || {
+                    if cfg_close.read().minimize_to_tray {
+                        vis_close.store(false, Ordering::SeqCst);
+                        return slint::CloseRequestResponse::HideWindow;
+                    }
                     *tray_close.borrow_mut() = None;
                     let _ = slint::quit_event_loop();
-                    std::thread::spawn(|| {
-                        std::thread::sleep(Duration::from_millis(350));
-                        std::process::exit(0);
-                    });
                     slint::CloseRequestResponse::HideWindow
                 });
 

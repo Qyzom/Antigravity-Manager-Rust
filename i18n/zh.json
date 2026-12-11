@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "429 自动轮换硬件指纹",
   "lbl_auto_rotate_fp_desc": "当账号触发速率限制时自动重新生成全新的 Device ID 和 Machine ID",
   "lbl_version_amr_release": "AMR 发布版 (默认)",
-  "lbl_version_antigravity_latest": "最新 Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "最新 Antigravity (2.38.0)",
   "lbl_modal_health_title": "健康与隔离状态",
   "lbl_modal_quarantine_remaining": "剩余冷却时间",
   "lbl_modal_quarantine_reason": "故障原因",

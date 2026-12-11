@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Rotation d'empreinte sur 429",
   "lbl_auto_rotate_fp_desc": "Génère de nouveaux IDs appareil/machine après un 429",
   "lbl_version_amr_release": "Version AMR (Par défaut)",
-  "lbl_version_antigravity_latest": "Dernier Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "Dernier Antigravity (2.38.0)",
   "lbl_modal_health_title": "SANTÉ & QUARANTAINE",
   "lbl_modal_quarantine_remaining": "Temps restant",
   "lbl_modal_quarantine_reason": "Cause d'échec",

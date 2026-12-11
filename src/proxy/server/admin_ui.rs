@@ -146,15 +146,27 @@ async function loadStatus() {
   }
 }
 async function toggleAcc(id) {
-  await fetch('/admin/api/accounts/' + encodeURIComponent(id) + '/toggle', { method: 'POST', headers: hdrs() });
+  document.getElementById('err').textContent = '';
+  const r = await fetch('/admin/api/accounts/' + encodeURIComponent(id) + '/toggle', { method: 'POST', headers: hdrs() });
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    document.getElementById('err').textContent = d.error || ('HTTP ' + r.status);
+    return;
+  }
   loadStatus();
 }
 async function saveSettings() {
   document.getElementById('err').textContent = '';
-  const rules = document.getElementById('rules').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const rawLines = document.getElementById('rules').value.split('\n').map(l => l.trim()).filter(Boolean);
+  const rules = [];
+  for (const l of rawLines) {
     const parts = l.split('=>');
-    return parts.length === 2 ? [parts[0].trim(), parts[1].trim()] : null;
-  }).filter(Boolean);
+    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+      document.getElementById('err').textContent = 'Invalid routing rule (expected "pattern => target"): ' + l;
+      return;
+    }
+    rules.push([parts[0].trim(), parts[1].trim()]);
+  }
   const r = await fetch('/admin/api/settings', {
     method: 'POST',
     headers: hdrs(),

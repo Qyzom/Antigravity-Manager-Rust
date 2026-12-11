@@ -98,10 +98,10 @@ impl AppConfig {
         }
 
         if self.config_version.trim() != current_ver {
-            if self.config_version.trim().is_empty()
-                && (self.spoof_ide_version == "2.32.1"
-                    || self.spoof_ide_version == "2.29.1"
-                    || self.spoof_ide_version == "2.23.1")
+            if self.spoof_ide_version == "2.33.0"
+                || self.spoof_ide_version == "2.32.1"
+                || self.spoof_ide_version == "2.29.1"
+                || self.spoof_ide_version == "2.23.1"
             {
                 self.spoof_ide_version = VERSION_ANTIGRAVITY_LATEST.to_string();
             }

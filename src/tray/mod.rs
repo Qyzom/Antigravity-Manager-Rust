@@ -41,13 +41,17 @@ impl SystemTray {
 
             let icon = create_default_icon().map_err(|e| e.to_string())?;
 
-            let tray_icon = TrayIconBuilder::new()
+            #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+            let mut builder = TrayIconBuilder::new()
                 .with_menu(Box::new(tray_menu))
                 .with_tooltip(&tip_title)
                 .with_icon(icon)
-                .with_temp_dir_path(tray_temp_dir())
-                .build()
-                .map_err(|e| e.to_string())?;
+                .with_temp_dir_path(tray_temp_dir());
+            #[cfg(target_os = "macos")]
+            {
+                builder = builder.with_menu_on_left_click(false);
+            }
+            let tray_icon = builder.build().map_err(|e| e.to_string())?;
 
             let action_cb = std::sync::Arc::new(on_action);
 

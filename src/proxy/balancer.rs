@@ -28,6 +28,7 @@ impl ModelFamily {
 #[derive(Debug, Clone)]
 pub enum RoutingError {
     NoAccounts,
+    ModelNotAvailable { model: String },
     ClaudeQuotaExhausted { reset: String },
     GeminiQuotaExhausted { reset: String },
     AllCoolingDown { retry_after_secs: u64 },
@@ -37,6 +38,11 @@ impl std::fmt::Display for RoutingError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NoAccounts => write!(f, "No active upstream accounts configured in AMR"),
+            Self::ModelNotAvailable { model } => write!(
+                f,
+                "Model '{}' is not available on any active upstream account",
+                model
+            ),
             Self::ClaudeQuotaExhausted { reset } => write!(
                 f,
                 "Claude/GPT quota exhausted across all connected accounts (resets {})",
@@ -675,10 +681,12 @@ impl LoadBalancer {
 
         // 1. Check per-model quota when available_models is populated; fall back to family quota otherwise.
         // This prevents 0% on one model (e.g. gemini-pro or opus) from blocking other models (flash/sonnet) that still have quota.
+        let mut any_account_has_model = false;
         let quota_eligible: Vec<UpstreamAccount> = candidate_accounts
             .iter()
             .filter(|a| {
                 if is_virtual || a.available_models.is_empty() {
+                    any_account_has_model = true;
                     return family_has_quota(a);
                 }
 
@@ -699,6 +707,7 @@ impl LoadBalancer {
                     .collect();
 
                 if !matching.is_empty() {
+                    any_account_has_model = true;
                     matching
                         .iter()
                         .any(|m| !m.disabled && m.remaining_fraction > 0.0)
@@ -710,6 +719,11 @@ impl LoadBalancer {
             .collect();
 
         if quota_eligible.is_empty() {
+            if !any_account_has_model {
+                return Err(RoutingError::ModelNotAvailable {
+                    model: target_model.to_string(),
+                });
+            }
             return match family {
                 ModelFamily::ClaudeOrGpt => {
                     let reset = candidate_accounts

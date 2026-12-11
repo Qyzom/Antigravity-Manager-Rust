@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Авто-ротація Fingerprint при 429",
   "lbl_auto_rotate_fp_desc": "Генерує нові Device ID та Machine ID при ліміті 429",
   "lbl_version_amr_release": "Реліз AMR (за замовчуванням)",
-  "lbl_version_antigravity_latest": "Актуальна Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "Актуальна Antigravity (2.38.0)",
   "lbl_modal_health_title": "СТАН ЗДОРОВ'Я ТА КАРАНТИНУ",
   "lbl_modal_quarantine_remaining": "Залишилось у карантині",
   "lbl_modal_quarantine_reason": "Причина збою",
