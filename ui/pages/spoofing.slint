@@ -324,15 +324,15 @@ export component SpoofingPage inherits VerticalLayout {
                                     Text { text: root.i18n.lbl_spoof_ide_version + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
                                     ActionButton {
                                         text: root.i18n.lbl_version_amr_release;
-                                        is_primary: root.stealth_spoof_ide_version == "2.33.0";
-                                        is_accent: root.stealth_spoof_ide_version == "2.33.0";
-                                        clicked => { root.set_stealth_ide_version("2.33.0"); }
+                                        is_primary: root.stealth_spoof_ide_version == "2.38.0";
+                                        is_accent: root.stealth_spoof_ide_version == "2.38.0";
+                                        clicked => { root.set_stealth_ide_version("2.38.0"); }
                                     }
                                     ActionButton {
                                         text: root.i18n.lbl_version_antigravity_latest;
-                                        is_primary: root.stealth_spoof_ide_version == "2.29.1";
-                                        is_accent: root.stealth_spoof_ide_version == "2.29.1";
-                                        clicked => { root.set_stealth_ide_version("2.29.1"); }
+                                        is_primary: root.stealth_spoof_ide_version == "2.33.0";
+                                        is_accent: root.stealth_spoof_ide_version == "2.33.0";
+                                        clicked => { root.set_stealth_ide_version("2.33.0"); }
                                     }
                                 }
 

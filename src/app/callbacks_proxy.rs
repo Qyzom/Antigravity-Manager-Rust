@@ -442,7 +442,7 @@ pub fn register_proxy_callbacks(
             for acc in &cfg.accounts {
                 let acc_label = if !acc.name.is_empty() { &acc.name } else { &acc.id };
                 if !acc.is_active {
-                    breakdown_lines.push(format!("{}: {}", acc_label, t.lbl_stage_quarantine));
+                    breakdown_lines.push(format!("{}: {}", acc_label, t.lbl_status_disabled));
                     continue;
                 }
                 if let Some(m) = acc.available_models.iter().find(|m| m.id == model_id || m.id.starts_with(&model_id) || model_id.starts_with(&m.id)) {
@@ -660,8 +660,8 @@ pub fn register_proxy_callbacks(
             h.set_total_tokens("0".into());
             h.set_total_requests("0".into());
             h.set_avg_latency("0 ms".into());
-            h.set_stat_success_rate("100%".into());
-            h.set_stat_success_pct(100);
+            h.set_stat_success_rate("0%".into());
+            h.set_stat_success_pct(0);
             h.set_stat_error_count("0".into());
             h.set_stat_error_pct(0);
             h.set_stat_max_latency("0 ms".into());
@@ -670,6 +670,14 @@ pub fn register_proxy_callbacks(
             h.set_stat_think_pct(0);
             h.set_stat_claude_pct(0);
             h.set_stat_gemini_pct(0);
+            h.set_stat_cache_hit_rate("0.0%".into());
+            h.set_stat_p50_latency("0 ms".into());
+            h.set_stat_p95_latency("0 ms".into());
+            h.set_stat_p99_latency("0 ms".into());
+            h.set_stat_mcp_total("0".into());
+            h.set_stat_mcp_search("0".into());
+            h.set_stat_mcp_fetch("0".into());
+            h.set_stat_catalog_refreshes("0".into());
         }
     });
 

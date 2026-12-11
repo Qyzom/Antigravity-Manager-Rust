@@ -114,6 +114,7 @@ pub(super) async fn chat_completions(
             let lat = start_time.elapsed().as_millis() as u64;
             let status = match e {
                 crate::proxy::balancer::RoutingError::NoAccounts => StatusCode::SERVICE_UNAVAILABLE,
+                crate::proxy::balancer::RoutingError::ModelNotAvailable { .. } => StatusCode::NOT_FOUND,
                 _ => StatusCode::TOO_MANY_REQUESTS,
             };
             let (lang, standardized) = {
@@ -145,6 +146,7 @@ pub(super) async fn chat_completions(
                         "code": match e {
                             crate::proxy::balancer::RoutingError::ClaudeQuotaExhausted { .. } => "claude_quota_exhausted",
                             crate::proxy::balancer::RoutingError::GeminiQuotaExhausted { .. } => "gemini_quota_exhausted",
+                            crate::proxy::balancer::RoutingError::ModelNotAvailable { .. } => "model_not_found",
                             _ => "no_route_available"
                         }
                     }
@@ -596,7 +598,7 @@ platform_str,
                     })),
                 )
                     .into_response(),
-                is_429 || is_auth_error,
+                is_429 || is_auth_error || status.is_server_error(),
             );
         }
 
@@ -849,7 +851,7 @@ platform_str,
                     })),
                 )
                     .into_response(),
-                is_429 || is_auth_error,
+                is_429 || is_auth_error || status.is_server_error(),
             );
         }
 

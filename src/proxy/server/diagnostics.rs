@@ -575,6 +575,7 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
         Err(e) => {
             let code = match e {
                 crate::proxy::balancer::RoutingError::NoAccounts => 503,
+                crate::proxy::balancer::RoutingError::ModelNotAvailable { .. } => 404,
                 _ => 429,
             };
             return (code, t0.elapsed().as_millis() as u64, format!("Routing failed: {}", e));

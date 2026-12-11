@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Авто-ротация Fingerprint при лимите (429)",
   "lbl_auto_rotate_fp_desc": "Генерирует свежий Device ID и Machine ID при попадании аккаунта в 429",
   "lbl_version_amr_release": "Релиз AMR (по умолчанию)",
-  "lbl_version_antigravity_latest": "Актуальная Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "Актуальная Antigravity (2.38.0)",
   "lbl_modal_health_title": "СТАТУС ЗДОРОВЬЯ И КАРАНТИН",
   "lbl_modal_quarantine_remaining": "Осталось отлёжки",
   "lbl_modal_quarantine_reason": "Причина сбоя",

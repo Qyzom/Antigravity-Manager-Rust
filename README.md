@@ -4,14 +4,14 @@
 
 # Antigravity-Manager-Rust (AMR)
 
-[![Version](https://img.shields.io/badge/Version-v1.3.1-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.3.2-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
 [![Tokio](https://img.shields.io/badge/Async-Tokio_1-black.svg?logo=rust)](https://tokio.rs/)
 [![Axum](https://img.shields.io/badge/HTTP-Axum_0.8-teal.svg)](https://github.com/tokio-rs/axum)
 [![BoringSSL](https://img.shields.io/badge/TLS-BoringSSL_(wreq)-success.svg)](https://github.com/0x676e67/wreq)
-[![Platforms](https://img.shields.io/badge/Platform-Linux_%7C_Windows_(x86__64_%2F_ARM64)-lightgrey.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Platforms](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS_(x86__64_%2F_ARM64)-lightgrey.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 
 Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure Rust for Linux and Windows (`x86_64` & `ARM64`).
 
@@ -71,8 +71,8 @@ Built in **Rust** with a native **Slint 1.9 (`femtovg`)** desktop UI, **Axum 0.8
 | **Routing & Caching** | `Failover` / `QuotaAware` / `RoundRobin`, regex/series routing, single-probe guard, KV-cache affinity, configurable `requestType` (`agent`/`standard`/`none`), `g1-plus-tier` (`PLUS`) support | Series/regex model router, tiered routing (Ultra/Pro/Plus/Free), sticky sessions, configurable `requestType`, silent Flash downgrade |
 | **Anti-WAF & Resilience** | `align_official_envelope` (`preserve_order`), markdown-safe sanitizer, `thoughtSignature` cache, `retry-after`-aware WAF-429 fold | `signature_cache`, `qos_guardian`, automatic `429`/`401` retry & rotation, 100 MB payload limit |
 | **Client Connectors** | 8 built-in one-click connectors (BOM/JSONC-safe split API & MCP config) | Built-in sync for CLI/OpenCode/Droid/Hermes/OpenClaw + manual guides |
-| **UI Languages** | 8 (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`) | 12 (`AR`, `EN`, `ES`, `JA`, `KO`, `MY`, `PT`, `RU`, `TR`, `VI`, `ZH`, `ZH-TW`) |
-| **Platforms & Packaging** | Linux (`x86_64`, `ARM64`: AppImage, `.deb`, `.rpm`), Windows (`x86_64`, `ARM64`: portable `.exe`) | Windows (`.exe`), macOS (`.dmg`, Homebrew), Linux (`.deb`, `.rpm`, AppImage), Docker / headless `antigravity-server` |
+| **UI Languages** | 14 (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`, `JA`, `KO`, `IT`, `PL`, `TR`, `VI`) | 12 (`AR`, `EN`, `ES`, `JA`, `KO`, `MY`, `PT`, `RU`, `TR`, `VI`, `ZH`, `ZH-TW`) |
+| **Platforms & Packaging** | Linux (`x86_64`, `ARM64`: AppImage, `.deb`, `.rpm`), Windows (`x86_64`, `ARM64`: portable `.exe`), macOS (`Apple Silicon`, `Intel`: `.dmg`) | Windows (`.exe`), macOS (`.dmg`, Homebrew), Linux (`.deb`, `.rpm`, AppImage), Docker / headless `antigravity-server` |
 
 ---
 
@@ -94,7 +94,6 @@ Built in **Rust** with a native **Slint 1.9 (`femtovg`)** desktop UI, **Axum 0.8
 
 - **Cross-Platform Account Switcher:** Safe, fast, and stable IDE account switcher across Linux, Windows, and macOS.
 - **Production Docker & WebAssembly (Wasm):** Optimized production Docker image and Wasm-based headless/server build for lightweight cloud and self-hosted deployments.
-- **macOS Release:** Porting, testing, and packaging native macOS builds (`Apple Silicon` & `Intel`).
 
 ---
 
@@ -102,7 +101,7 @@ Built in **Rust** with a native **Slint 1.9 (`femtovg`)** desktop UI, **Axum 0.8
 
 ### Prebuilt Releases
 
-Download AppImage, `.deb`, `.rpm`, or Windows portable `.exe` (`x86_64` & `ARM64`) from [**Releases**](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest).
+Download AppImage, `.deb`, `.rpm`, Windows portable `.exe`, or macOS `.dmg` (`x86_64` & `ARM64`) from [**Releases**](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest).
 
 ### Building from Source
 

@@ -68,7 +68,6 @@ export component ProxyPage inherits VerticalLayout {
                                             LineEdit {
                                                 text <=> root.proxy_port_input;
                                                 accepted => { root.set_proxy_port_str(self.text); }
-                                                edited => { root.set_proxy_port_str(self.text); }
                                             }
                                         }
                                         VerticalLayout {
@@ -77,7 +76,6 @@ export component ProxyPage inherits VerticalLayout {
                                             LineEdit {
                                                 text <=> root.proxy_host_input;
                                                 accepted => { root.set_proxy_host_str(self.text); }
-                                                edited => { root.set_proxy_host_str(self.text); }
                                             }
                                         }
                                         VerticalLayout {
@@ -86,7 +84,6 @@ export component ProxyPage inherits VerticalLayout {
                                             LineEdit {
                                                 text <=> root.setting_timeout_str;
                                                 accepted => { root.set_proxy_timeout_str(self.text); }
-                                                edited => { root.set_proxy_timeout_str(self.text); }
                                             }
                                         }
                                         VerticalLayout {
@@ -95,7 +92,6 @@ export component ProxyPage inherits VerticalLayout {
                                             LineEdit {
                                                 text <=> root.setting_heartbeat_str;
                                                 accepted => { root.set_proxy_heartbeat_str(self.text); }
-                                                edited => { root.set_proxy_heartbeat_str(self.text); }
                                             }
                                         }
                                     }
@@ -129,6 +125,7 @@ export component ProxyPage inherits VerticalLayout {
                                             height: 34px;
                                             font-size: 11px;
                                             text: root.master_api_key;
+                                            read-only: true;
                                             input-type: root.master_key_visible ? InputType.text : InputType.password;
                                         }
                                         ActionButton {

@@ -1015,6 +1015,9 @@ async fn gemini_content(
                     crate::proxy::balancer::RoutingError::NoAccounts => {
                         StatusCode::SERVICE_UNAVAILABLE
                     }
+                    crate::proxy::balancer::RoutingError::ModelNotAvailable { .. } => {
+                        StatusCode::NOT_FOUND
+                    }
                     _ => StatusCode::TOO_MANY_REQUESTS,
                 };
                 let (lang, standardized) = {
@@ -1097,6 +1100,7 @@ async fn gemini_content(
         let mut res_opt = None;
         let mut hit_429 = false;
         let mut hit_auth = false;
+        let mut hit_server_or_net = false;
 
         for &endpoint_url in endpoints {
             let mut headers_to_use = if use_stream_endpoint {
@@ -1205,42 +1209,59 @@ async fn gemini_content(
                                 };
                                 apply_user_project_header(&mut retry_headers, account.project_id.as_deref());
 
-                                if let Ok(retry_res) = client
+                                match client
                                     .post(endpoint_url)
                                     .headers(retry_headers)
                                     .json(&payload_json)
                                     .send()
                                     .await
                                 {
-                                    let rs = retry_res.status();
-                                    if rs.is_success() {
-                                        res_opt = Some(retry_res);
-                                        break;
-                                    }
-                                    let err_b = retry_res.text().await.unwrap_or_default();
-                                    last_status = rs;
-                                    last_err = format!("HTTP {}: {}", rs.as_u16(), err_b);
-                                    if rs == StatusCode::TOO_MANY_REQUESTS {
-                                        hit_429 = true;
-                                        if cooldown_429 {
-                                            let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_b);
+                                    Ok(retry_res) => {
+                                        let rs = retry_res.status();
+                                        if rs.is_success() {
+                                            res_opt = Some(retry_res);
+                                            break;
+                                        }
+                                        let err_b = retry_res.text().await.unwrap_or_default();
+                                        last_status = rs;
+                                        last_err = format!("HTTP {}: {}", rs.as_u16(), err_b);
+                                        if rs == StatusCode::TOO_MANY_REQUESTS {
+                                            hit_429 = true;
+                                            if cooldown_429 {
+                                                let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_b);
+                                                state.balancer.record_rate_limit_hit(
+                                                    &account.id,
+                                                    429,
+                                                    cooldown_secs,
+                                                    cooldown_jitter,
+                                                    Some(&last_err),
+                                                    retry_hint,
+                                                );
+                                            }
+                                            break;
+                                        } else if rs == StatusCode::UNAUTHORIZED
+                                            || rs == StatusCode::FORBIDDEN
+                                        {
+                                            hit_auth = true;
+                                            let clean = crate::proxy::antigravity::extract_clean_error_message(&err_b);
+                                            mark_account_auth_error(&state, &account, rs, &clean);
+                                            break;
+                                        } else if rs.is_server_error() {
+                                            hit_server_or_net = true;
                                             state.balancer.record_rate_limit_hit(
                                                 &account.id,
-                                                429,
+                                                rs.as_u16(),
                                                 cooldown_secs,
                                                 cooldown_jitter,
                                                 Some(&last_err),
-                                                retry_hint,
+                                                None,
                                             );
                                         }
-                                        break;
-                                    } else if rs == StatusCode::UNAUTHORIZED
-                                        || rs == StatusCode::FORBIDDEN
-                                    {
-                                        hit_auth = true;
-                                        let clean = crate::proxy::antigravity::extract_clean_error_message(&err_b);
-                                        mark_account_auth_error(&state, &account, rs, &clean);
-                                        break;
+                                    }
+                                    Err(e) => {
+                                        hit_server_or_net = true;
+                                        last_status = StatusCode::BAD_GATEWAY;
+                                        last_err = format!("Network error on retry: {}", e);
                                     }
                                 }
                             } else {
@@ -1272,11 +1293,22 @@ async fn gemini_content(
                         last_err = format!("HTTP {}: {}", s.as_u16(), err_body);
                         if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
                             hit_auth = true;
+                        } else if s.is_server_error() {
+                            hit_server_or_net = true;
+                            state.balancer.record_rate_limit_hit(
+                                &account.id,
+                                s.as_u16(),
+                                cooldown_secs,
+                                cooldown_jitter,
+                                Some(&last_err),
+                                None,
+                            );
                         }
                     }
                 }
                 Err(e) => {
                     state.balancer.clear_probing(&account.id);
+                    hit_server_or_net = true;
                     last_err = format!("Network error: {}", e);
                 }
             }
@@ -1319,25 +1351,12 @@ async fn gemini_content(
                 let body_text = res.text().await.unwrap_or_default();
                 let lat = start_time.elapsed().as_millis() as u64;
 
-                let parsed_json = serde_json::from_str::<Value>(&body_text).ok().or_else(|| {
-                    let mut last_response: Option<Value> = None;
-                    for line in body_text.lines() {
-                        let trimmed = line.trim();
-                        if let Some(json_str) = trimmed.strip_prefix("data:").map(str::trim_start) {
-                            if json_str == "[DONE]" {
-                                continue;
-                            }
-                            if let Ok(v) = serde_json::from_str::<Value>(json_str) {
-                                if let Some(resp) = v.get("response") {
-                                    last_response = Some(resp.clone());
-                                } else {
-                                    last_response = Some(v);
-                                }
-                            }
-                        }
-                    }
-                    last_response
-                });
+                let merged = merge_sse_or_json_response(&body_text);
+                let parsed_json = if merged.as_object().is_none_or(|m| m.is_empty()) {
+                    None
+                } else {
+                    Some(merged)
+                };
 
                 let (in_tok, out_tok, think_tok) = parsed_json
                     .as_ref()
@@ -1378,7 +1397,7 @@ async fn gemini_content(
             }
         }
 
-        if (hit_429 || hit_auth) && failover_enabled {
+        if (hit_429 || hit_auth || hit_server_or_net) && failover_enabled {
             continue;
         }
         break;

@@ -697,7 +697,21 @@ pub fn register_settings_callbacks(
             cfg.spoof_ide_version = def.spoof_ide_version.clone();
             cfg.spoof_arch = def.spoof_arch.clone();
             cfg.spoof_tls_profile = def.spoof_tls_profile.clone();
+            cfg.request_type_mode = def.request_type_mode.clone();
+            cfg.waf_429_fold_retry = def.waf_429_fold_retry;
+            cfg.spoof_sanitize_client_markers = def.spoof_sanitize_client_markers;
+            cfg.cooldown_on_429 = def.cooldown_on_429;
+            cfg.cooldown_duration_secs = def.cooldown_duration_secs;
+            cfg.cooldown_jitter_percent = def.cooldown_jitter_percent;
+            cfg.auto_rotate_fp_on_limit = def.auto_rotate_fp_on_limit;
+            cfg.max_concurrent_per_account = def.max_concurrent_per_account;
+            cfg.request_pacing_ms = def.request_pacing_ms;
+            cfg.thinking_off_to_low = def.thinking_off_to_low;
             amr::proxy::server::headers::set_spoof_anthropic_beta_enabled(cfg.spoof_anthropic_beta);
+            amr::proxy::antigravity::set_request_type_mode(&cfg.request_type_mode);
+            amr::proxy::antigravity::set_client_marker_sanitization_enabled(
+                cfg.spoof_sanitize_client_markers,
+            );
             let _ = cfg.save();
         }
         if let Some(h) = h_rsd.upgrade() {
@@ -710,6 +724,16 @@ pub fn register_settings_callbacks(
             h.set_stealth_spoof_ide_version(def.spoof_ide_version.into());
             h.set_stealth_spoof_arch(def.spoof_arch.into());
             h.set_stealth_tls_profile(def.spoof_tls_profile.into());
+            h.set_stealth_request_type_mode(def.request_type_mode.into());
+            h.set_stealth_waf_fold_retry(def.waf_429_fold_retry);
+            h.set_stealth_sanitize_client_markers(def.spoof_sanitize_client_markers);
+            h.set_stealth_cooldown_429(def.cooldown_on_429);
+            h.set_stealth_cooldown_duration(def.cooldown_duration_secs as i32);
+            h.set_stealth_cooldown_jitter_pct(def.cooldown_jitter_percent as i32);
+            h.set_stealth_auto_rotate_fp(def.auto_rotate_fp_on_limit);
+            h.set_stealth_max_concurrent_per_account(def.max_concurrent_per_account as i32);
+            h.set_stealth_request_pacing_ms(def.request_pacing_ms as i32);
+            h.set_thinking_off_to_low(def.thinking_off_to_low);
         }
     });
 

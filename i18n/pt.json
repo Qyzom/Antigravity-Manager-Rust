@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Rodar impressão em 429",
   "lbl_auto_rotate_fp_desc": "Gera novos IDs de dispositivo e máquina ao atingir 429",
   "lbl_version_amr_release": "Versão AMR (Padrão)",
-  "lbl_version_antigravity_latest": "Antigravity Mais Recente (2.33.0)",
+  "lbl_version_antigravity_latest": "Antigravity Mais Recente (2.38.0)",
   "lbl_modal_health_title": "ESTADO DE SAÚDE E QUARENTENA",
   "lbl_modal_quarantine_remaining": "Tempo restante",
   "lbl_modal_quarantine_reason": "Motivo da falha",

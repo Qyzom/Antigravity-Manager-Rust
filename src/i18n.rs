@@ -10,6 +10,12 @@ pub enum Language {
     Fr,
     Es,
     Pt,
+    Ja,
+    Ko,
+    It,
+    Pl,
+    Tr,
+    Vi,
 }
 
 impl Language {
@@ -22,6 +28,12 @@ impl Language {
             "fr" => Language::Fr,
             "es" => Language::Es,
             "pt" => Language::Pt,
+            "ja" => Language::Ja,
+            "ko" => Language::Ko,
+            "it" => Language::It,
+            "pl" => Language::Pl,
+            "tr" => Language::Tr,
+            "vi" => Language::Vi,
             _ => Language::En,
         }
     }
@@ -36,6 +48,12 @@ impl Language {
             Language::Fr => "fr",
             Language::Es => "es",
             Language::Pt => "pt",
+            Language::Ja => "ja",
+            Language::Ko => "ko",
+            Language::It => "it",
+            Language::Pl => "pl",
+            Language::Tr => "tr",
+            Language::Vi => "vi",
         }
     }
 
@@ -52,6 +70,12 @@ impl Language {
             5 => Language::Fr,
             6 => Language::Es,
             7 => Language::Pt,
+            8 => Language::Ja,
+            9 => Language::Ko,
+            10 => Language::It,
+            11 => Language::Pl,
+            12 => Language::Tr,
+            13 => Language::Vi,
             _ => Language::En,
         }
     }
@@ -66,6 +90,12 @@ impl Language {
             Language::Fr => 5,
             Language::Es => 6,
             Language::Pt => 7,
+            Language::Ja => 8,
+            Language::Ko => 9,
+            Language::It => 10,
+            Language::Pl => 11,
+            Language::Tr => 12,
+            Language::Vi => 13,
         }
     }
 }
@@ -466,6 +496,12 @@ pub fn get_translations(lang: Language) -> TranslationBundle {
         Language::Fr => include_str!("../i18n/fr.json"),
         Language::Es => include_str!("../i18n/es.json"),
         Language::Pt => include_str!("../i18n/pt.json"),
+        Language::Ja => include_str!("../i18n/ja.json"),
+        Language::Ko => include_str!("../i18n/ko.json"),
+        Language::It => include_str!("../i18n/it.json"),
+        Language::Pl => include_str!("../i18n/pl.json"),
+        Language::Tr => include_str!("../i18n/tr.json"),
+        Language::Vi => include_str!("../i18n/vi.json"),
         Language::En => include_str!("../i18n/en.json"),
     };
     let clean = json_str.trim_start_matches('\u{feff}');

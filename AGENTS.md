@@ -19,8 +19,9 @@
 .
 ├── Cargo.toml                  # Crate manifest (`amr`, edition 2021, slint 1.9, axum 0.8, wreq 6, serde_json/preserve_order)
 ├── build.rs                    # Slint UI compiler & Windows resource embedding
-├── i18n/                       # Localization bundles (en, ru, zh, uk, de, fr, es, pt)
+├── i18n/                       # Localization bundles (en, ru, zh, uk, de, fr, es, pt, ja, ko, it, pl, tr, vi)
 ├── packaging/linux/            # AppImage, DEB, RPM build scripts & .desktop / metainfo.xml
+├── packaging/macos/            # macOS Info.plist for AMR.app / DMG bundle
 ├── ui/
 │   ├── app.slint               # MainWindow shell, sidebar & tab router
 │   ├── types.slint             # Exported Slint structs (I18nData, AccountData, ModelItemData, etc.)
@@ -35,9 +36,9 @@
 │   ├── cli.rs                  # Clap CLI parser (--port, --config, --start-minimized, --take-screenshots, --web-admin)
 │   ├── config/                 # AppConfig (mod.rs, types.rs, persistence.rs, models.rs, quota.rs)
 │   ├── connectors/             # Split API & MCP client connectors (mod.rs, jsonc.rs, writers.rs)
-│   ├── i18n.rs                 # TranslationBundle loader (EN / RU / ZH / UK / DE / FR / ES / PT)
+│   ├── i18n.rs                 # TranslationBundle loader (14 languages: EN..VI)
 │   ├── instance.rs             # Single-instance IPC lock & window restore signaling
-│   ├── autostart.rs            # XDG Desktop (Linux) & Registry (Windows) autostart
+│   ├── autostart.rs            # XDG Desktop (Linux), Registry (Windows), LaunchAgent (macOS) autostart
 │   ├── sys_metrics.rs          # Process RSS memory reader
 │   ├── tray/mod.rs             # System tray icon & localized context menu
 │   ├── app/

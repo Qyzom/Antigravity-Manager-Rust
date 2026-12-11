@@ -256,7 +256,7 @@
   "lbl_auto_rotate_fp": "Fingerprint-Rotation bei 429",
   "lbl_auto_rotate_fp_desc": "Erzeugt neue Device- und Machine-IDs bei einem 429-Limit",
   "lbl_version_amr_release": "AMR Release (Standard)",
-  "lbl_version_antigravity_latest": "Aktuelles Antigravity (2.33.0)",
+  "lbl_version_antigravity_latest": "Aktuelles Antigravity (2.38.0)",
   "lbl_modal_health_title": "GESUNDHEITS- & QUARANTÄNESTATUS",
   "lbl_modal_quarantine_remaining": "Restzeit Quarantäne",
   "lbl_modal_quarantine_reason": "Fehlerursache",

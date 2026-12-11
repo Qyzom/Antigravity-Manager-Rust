@@ -242,6 +242,12 @@ pub fn register_account_callbacks(
                 Language::Fr => "Vérif...",
                 Language::Es => "Probando...",
                 Language::Pt => "A testar...",
+                Language::Ja => "確認中...",
+                Language::Ko => "확인 중...",
+                Language::It => "Verifica...",
+                Language::Pl => "Sprawdzanie...",
+                Language::Tr => "Kontrol...",
+                Language::Vi => "Đang kiểm tra...",
                 Language::En => "Checking...",
             };
             states_tog
@@ -282,6 +288,12 @@ pub fn register_account_callbacks(
                         Language::Fr => "Activé",
                         Language::Es => "Activo",
                         Language::Pt => "Ativo",
+                        Language::Ja => "有効",
+                        Language::Ko => "활성",
+                        Language::It => "Attivo",
+                        Language::Pl => "Włączono",
+                        Language::Tr => "Etkin",
+                        Language::Vi => "Đã bật",
                         Language::En => "Enabled",
                     }
                 } else {
@@ -293,6 +305,12 @@ pub fn register_account_callbacks(
                         Language::Fr => "Erreur",
                         Language::Es => "Error",
                         Language::Pt => "Erro",
+                        Language::Ja => "失敗",
+                        Language::Ko => "실패",
+                        Language::It => "Errore",
+                        Language::Pl => "Błąd",
+                        Language::Tr => "Hata",
+                        Language::Vi => "Lỗi",
                         Language::En => "Failed",
                     }
                 };
@@ -329,6 +347,12 @@ pub fn register_account_callbacks(
             Language::Fr => "Mise à jour...",
             Language::Es => "Actualizando...",
             Language::Pt => "Atualizando...",
+            Language::Ja => "更新中...",
+            Language::Ko => "새로고침 중...",
+            Language::It => "Aggiornamento...",
+            Language::Pl => "Odświeżanie...",
+            Language::Tr => "Güncelleniyor...",
+            Language::Vi => "Đang làm mới...",
             Language::En => "Updating...",
         };
         states_ref.write().insert(id_str.clone(), (true, updating_lbl.to_string()));
@@ -351,6 +375,12 @@ pub fn register_account_callbacks(
                     Language::Fr => "À jour",
                     Language::Es => "Actualizada",
                     Language::Pt => "Atualizada",
+                    Language::Ja => "更新完了",
+                    Language::Ko => "업데이트됨",
+                    Language::It => "Aggiornato",
+                    Language::Pl => "Zaktualizowano",
+                    Language::Tr => "Güncellendi",
+                    Language::Vi => "Đã cập nhật",
                     Language::En => "Updated",
                 }
             } else {
@@ -362,6 +392,12 @@ pub fn register_account_callbacks(
                     Language::Fr => "Erreur",
                     Language::Es => "Error",
                     Language::Pt => "Erro",
+                    Language::Ja => "失敗",
+                    Language::Ko => "실패",
+                    Language::It => "Errore",
+                    Language::Pl => "Błąd",
+                    Language::Tr => "Hata",
+                    Language::Vi => "Lỗi",
                     Language::En => "Failed",
                 }
             };

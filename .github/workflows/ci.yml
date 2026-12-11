@@ -69,3 +69,23 @@ jobs:
 
       - name: Check desktop binary
         run: cargo check --locked --bin amr
+
+  macos-check:
+    name: macOS Check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install macOS BoringSSL build dependencies
+        run: brew install cmake ninja nasm
+
+      - name: Cache cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check desktop binary
+        run: cargo check --locked --bin amr
