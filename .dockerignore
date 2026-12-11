@@ -1,0 +1,10 @@
+target/
+.git/
+amr-data/
+dist/
+*.AppImage
+*.deb
+*.rpm
+*.dmg
+*.exe
+*.png

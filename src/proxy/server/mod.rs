@@ -12,7 +12,6 @@ use claude_handler::claude_messages;
 pub mod diagnostics;
 pub use diagnostics::*;
 pub mod admin_ui;
-use admin_ui::{admin_page, admin_status, admin_toggle_account, admin_update_settings};
 pub mod images_handler;
 use images_handler::images_generations;
 pub mod responses_handler;
@@ -320,20 +319,70 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
+async fn run_with_optional_admin_log(
+    state: &AppState,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let path = req.uri().path().to_string();
+    let method = req.method().as_str().to_string();
+    let is_mgmt = (path.starts_with("/admin/api/") || path.starts_with("/api/v1/"))
+        && path != "/api/v1/health";
+    if !is_mgmt || !state.config.read().log_web_admin_requests {
+        return next.run(req).await;
+    }
+    let t0 = std::time::Instant::now();
+    let resp = next.run(req).await;
+    let status = resp.status().as_u16();
+    let lat = t0.elapsed().as_millis() as u64;
+    state.stats.record_detailed_request(
+        &method,
+        &path,
+        "web-admin",
+        status,
+        0,
+        lat,
+        "WebAdmin",
+        "-",
+        "",
+        "",
+        "",
+        None,
+    );
+    resp
+}
+
 async fn require_master_api_key(
     State(state): State<AppState>,
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
     let path = req.uri().path();
+    if (path == "/" || path == "/admin" || path == "/admin/" || path.starts_with("/admin/api/"))
+        && !state.config.read().web_admin_enabled
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     if req.method() == axum::http::Method::OPTIONS
+        || path == "/"
         || path == "/health"
         || path == "/health/"
+        || path == "/api/v1/health"
+        || path == "/assets/Unbounded.ttf"
+        || path == "/assets/logo.png"
         || path == "/oauth/callback"
         || path == "/admin"
         || path == "/admin/"
+        || path == "/admin/api/login"
+        || path == "/admin/api/logout"
     {
         return next.run(req).await;
+    }
+
+    if (path.starts_with("/admin/api/") || path.starts_with("/api/v1/"))
+        && admin_ui::has_valid_session(req.headers())
+    {
+        return run_with_optional_admin_log(&state, req, next).await;
     }
 
     let (expected_key, bound_host) = {
@@ -343,9 +392,10 @@ async fn require_master_api_key(
             cfg.host.trim().to_ascii_lowercase(),
         )
     };
+    let is_mgmt = path.starts_with("/admin/api/") || path.starts_with("/api/v1/");
     if expected_key.is_empty() {
         let is_loopback = matches!(bound_host.as_str(), "127.0.0.1" | "::1" | "localhost" | "");
-        if is_loopback && !path.starts_with("/admin/api/") {
+        if is_loopback && !is_mgmt {
             return next.run(req).await;
         }
         return (
@@ -383,7 +433,7 @@ async fn require_master_api_key(
 
     if let Some(k) = provided_key {
         if constant_time_eq(k.as_bytes(), expected_key.as_bytes()) {
-            return next.run(req).await;
+            return run_with_optional_admin_log(&state, req, next).await;
         }
     }
 
@@ -415,8 +465,37 @@ fn is_allowed_local_origin(origin: &str) -> bool {
     })
 }
 
+fn is_allowed_origin(origin: &str, base_url: &str) -> bool {
+    if is_allowed_local_origin(origin) {
+        return true;
+    }
+    if let Ok(parsed_base) = url::Url::parse(base_url.trim()) {
+        if let Ok(parsed_origin) = url::Url::parse(origin.trim()) {
+            return parsed_base.scheme() == parsed_origin.scheme()
+                && parsed_base.host_str() == parsed_origin.host_str()
+                && parsed_base.port_or_known_default() == parsed_origin.port_or_known_default();
+        }
+    }
+    false
+}
+
+fn base_path_from_url(base_url: &str) -> Option<String> {
+    let parsed = url::Url::parse(base_url.trim()).ok()?;
+    let trimmed = parsed.path().trim_end_matches('/');
+    if trimmed.is_empty() || trimmed == "/" {
+        None
+    } else if trimmed.starts_with('/') {
+        Some(trimmed.to_string())
+    } else {
+        Some(format!("/{}", trimmed))
+    }
+}
+
 pub fn create_proxy_router(state: AppState) -> Router {
-    Router::new()
+    let base_url_for_cors = state.config.read().base_url.clone();
+    let base_path = base_path_from_url(&base_url_for_cors);
+    let cors_cfg = Arc::clone(&state.config);
+    let inner = Router::new()
         .route("/health", get(health_check))
         .route("/health/", get(health_check))
         .route("/v1/models", get(list_models))
@@ -441,10 +520,6 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/v1/audio/transcriptions/", post(crate::proxy::audio::handle_audio_transcriptions))
         .route("/audio/transcriptions", post(crate::proxy::audio::handle_audio_transcriptions))
         .route("/audio/transcriptions/", post(crate::proxy::audio::handle_audio_transcriptions))
-        .route("/v1/search", post(crate::proxy::audio::handle_web_search))
-        .route("/v1/search/", post(crate::proxy::audio::handle_web_search))
-        .route("/search", post(crate::proxy::audio::handle_web_search))
-        .route("/search/", post(crate::proxy::audio::handle_web_search))
         // Model Context Protocol (MCP) Endpoints
         .route("/mcp", post(crate::proxy::mcp::mcp_handler))
         .route("/mcp/", post(crate::proxy::mcp::mcp_handler))
@@ -475,11 +550,37 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/v1/usage/", get(billing_usage))
         .route("/usage", get(billing_usage))
         .route("/usage/", get(billing_usage))
-        .route("/admin", get(admin_page))
-        .route("/admin/", get(admin_page))
-        .route("/admin/api/status", get(admin_status))
-        .route("/admin/api/settings", post(admin_update_settings))
-        .route("/admin/api/accounts/{id}/toggle", post(admin_toggle_account))
+        .route("/", get(admin_ui::admin_page))
+        .route("/assets/Unbounded.ttf", get(admin_ui::asset_font_unbounded))
+        .route("/assets/logo.png", get(admin_ui::asset_logo))
+        .route("/admin", get(admin_ui::admin_page))
+        .route("/admin/", get(admin_ui::admin_page))
+        .route("/admin/api/login", post(admin_ui::admin_login))
+        .route("/admin/api/logout", post(admin_ui::admin_logout))
+        .route("/admin/api/status", get(admin_ui::admin_status))
+        .route("/admin/api/settings", post(admin_ui::admin_update_settings))
+        .route("/admin/api/accounts/{id}/toggle", post(admin_ui::admin_toggle_account))
+        .route("/admin/api/accounts/{id}/refresh", post(admin_ui::admin_refresh_account))
+        .route("/admin/api/accounts/{id}/delete", post(admin_ui::admin_delete_account))
+        .route("/admin/api/accounts/refresh-all", post(admin_ui::admin_refresh_all_accounts))
+        .route("/admin/api/oauth/start", post(admin_ui::admin_oauth_start))
+        .route("/admin/api/oauth/complete", post(admin_ui::admin_oauth_complete))
+        .route("/admin/api/models/{id}/toggle", post(admin_ui::admin_toggle_model))
+        .route("/admin/api/models/{id}/diagnose", post(admin_ui::admin_diagnose_model))
+        .route("/admin/api/logs/clear", post(admin_ui::admin_clear_logs))
+        .route("/admin/api/stats/reset", post(admin_ui::admin_reset_stats))
+        // Full Management & Stats REST API (/api/v1/*)
+        .route("/api/v1/health", get(health_check))
+        .route("/api/v1/stats", get(admin_ui::admin_api_stats))
+        .route("/api/v1/accounts", get(admin_ui::admin_api_accounts))
+        .route("/api/v1/accounts/{id}/toggle", post(admin_ui::admin_toggle_account))
+        .route("/api/v1/accounts/{id}/refresh", post(admin_ui::admin_refresh_account))
+        .route("/api/v1/accounts/{id}", axum::routing::delete(admin_ui::admin_delete_account))
+        .route("/api/v1/models", get(admin_ui::admin_api_models))
+        .route("/api/v1/models/{id}/toggle", post(admin_ui::admin_toggle_model))
+        .route("/api/v1/models/{id}/diagnose", post(admin_ui::admin_diagnose_model))
+        .route("/api/v1/logs", get(admin_ui::admin_api_logs).delete(admin_ui::admin_clear_logs))
+        .route("/api/v1/settings", get(admin_ui::admin_api_settings).patch(admin_ui::admin_update_settings))
         .route("/oauth/callback", get(oauth_callback))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -487,14 +588,23 @@ pub fn create_proxy_router(state: AppState) -> Router {
         ))
         .layer(
             CorsLayer::new()
-                .allow_origin(tower_http::cors::AllowOrigin::predicate(|origin, _| {
-                    is_allowed_local_origin(origin.to_str().unwrap_or(""))
+                .allow_origin(tower_http::cors::AllowOrigin::predicate(move |origin, _| {
+                    let base = cors_cfg.read().base_url.clone();
+                    is_allowed_origin(origin.to_str().unwrap_or(""), &base)
                 }))
                 .allow_methods(tower_http::cors::Any)
                 .allow_headers(tower_http::cors::Any),
         )
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
-        .with_state(state)
+        .with_state(state);
+
+    if let Some(prefix) = base_path {
+        Router::new()
+            .nest(&prefix, inner.clone())
+            .merge(inner)
+    } else {
+        inner
+    }
 }
 
 fn escape_html(input: &str) -> String {
@@ -516,8 +626,15 @@ async fn oauth_callback(
     State(state): State<AppState>,
     axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> Response {
-    let port = state.config.read().port;
-    let redirect_uri = format!("http://127.0.0.1:{}/oauth/callback", port);
+    let (port, base_url) = {
+        let cfg = state.config.read();
+        (cfg.port, cfg.base_url.trim().trim_end_matches('/').to_string())
+    };
+    let redirect_uri = if !base_url.is_empty() {
+        format!("{}/oauth/callback", base_url)
+    } else {
+        format!("http://127.0.0.1:{}/oauth/callback", port)
+    };
 
     let Some(oauth_state) = params.get("state").filter(|s| !s.trim().is_empty()) else {
         return (
@@ -1419,5 +1536,178 @@ async fn gemini_content(
             }
         })),
     ).into_response()
+}
+
+pub fn configured_ua_for_config(cfg: &AppConfig) -> String {
+    crate::proxy::antigravity::get_official_hub_user_agent_with_meta(
+        Some(cfg.resolved_platform()),
+        Some(&cfg.spoof_ide_version),
+        Some(&cfg.spoof_arch),
+    )
+}
+
+/// Shared account quota & model catalog sync helper with proxy isolation, configured UA, and OAuth refresh.
+pub async fn sync_account_quota_and_models(
+    app_state: &AppState,
+    acc_id: &str,
+    ensure_project_id: bool,
+    mark_error_on_any_failure: bool,
+) -> bool {
+    let acc_snapshot = {
+        let cfg = app_state.config.read();
+        cfg.accounts.iter().find(|a| a.id == acc_id).cloned()
+    };
+    let Some(acc_snapshot) = acc_snapshot else {
+        return false;
+    };
+
+    let mut token = acc_snapshot.api_key.clone();
+    let refresh_tok = acc_snapshot.refresh_token.clone();
+    let mut pid = acc_snapshot.project_id.clone();
+    let client = app_state.get_client_for_account(&acc_snapshot);
+    let ua = {
+        let cfg = app_state.config.read();
+        configured_ua_for_config(&cfg)
+    };
+
+    if ensure_project_id {
+        let (pid_opt, tier) =
+            crate::proxy::antigravity::fetch_project_and_tier_with_ua(&client, &token, Some(&ua)).await;
+        if pid_opt.is_some()
+            && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
+        {
+            pid = pid_opt.clone();
+        }
+        let mut cfg = app_state.config.write();
+        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+            if let Some(new_pid) = pid_opt {
+                if acc.project_id.is_none()
+                    || acc.project_id.as_deref() == Some("aicode-consumers")
+                {
+                    acc.project_id = Some(new_pid);
+                }
+            }
+            acc.tier = tier;
+        }
+        let _ = cfg.save();
+    }
+
+    let mut quota_res = crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
+        &client,
+        &token,
+        pid.as_deref(),
+        Some(&ua),
+    )
+    .await;
+
+    if quota_res.is_err() {
+        if let Some(ref rtok) = refresh_tok {
+            if let Ok(ref_res) =
+                crate::proxy::antigravity::refresh_token_with_ua(&client, rtok, Some(&ua)).await
+            {
+                token = ref_res.access_token.clone();
+                {
+                    let mut cfg = app_state.config.write();
+                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                        acc.api_key = token.clone();
+                        if ref_res.refresh_token.is_some() {
+                            acc.refresh_token = ref_res.refresh_token;
+                        }
+                    }
+                    let _ = cfg.save();
+                }
+                if ensure_project_id {
+                    let (pid_opt, tier) =
+                        crate::proxy::antigravity::fetch_project_and_tier_with_ua(&client, &token, Some(&ua))
+                            .await;
+                    if pid_opt.is_some()
+                        && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
+                    {
+                        pid = pid_opt.clone();
+                    }
+                    let mut cfg = app_state.config.write();
+                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                        if let Some(new_pid) = pid_opt {
+                            if acc.project_id.is_none()
+                                || acc.project_id.as_deref() == Some("aicode-consumers")
+                            {
+                                acc.project_id = Some(new_pid);
+                            }
+                        }
+                        acc.tier = tier;
+                    }
+                    let _ = cfg.save();
+                }
+                quota_res = crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
+                    &client,
+                    &token,
+                    pid.as_deref(),
+                    Some(&ua),
+                )
+                .await;
+            }
+        }
+    }
+
+    match quota_res {
+        Ok((acc_models, _models, used, limit, reset, detailed_quota)) => {
+            {
+                let mut cfg = app_state.config.write();
+                if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                    acc.available_models = acc_models;
+                    acc.quota_used = used;
+                    acc.quota_limit = limit;
+                    acc.quota_reset = reset;
+                    acc.claude_percent = detailed_quota.claude_percent;
+                    acc.claude_reset = detailed_quota.claude_reset;
+                    acc.claude_weekly_percent = detailed_quota.claude_weekly_percent;
+                    acc.claude_weekly_reset = detailed_quota.claude_weekly_reset;
+                    acc.gemini_percent = detailed_quota.gemini_percent;
+                    acc.gemini_reset = detailed_quota.gemini_reset;
+                    acc.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
+                    acc.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
+                    if acc.status != "ERROR" {
+                        acc.error_message = None;
+                        acc.status = if acc.is_active {
+                            "ACTIVE".to_string()
+                        } else {
+                            "DISABLED".to_string()
+                        };
+                    }
+                    acc.tier = crate::proxy::antigravity::refine_tier_from_models(
+                        &acc.tier,
+                        &acc.available_models,
+                        detailed_quota.claude_percent,
+                    );
+                }
+                cfg.rebuild_models_from_accounts();
+                let _ = cfg.save();
+            }
+            app_state.cfg_version.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        }
+        Err(e) => {
+            let err_str = e.to_string();
+            let is_auth = err_str.contains("401")
+                || err_str.contains("403")
+                || err_str.contains("invalid_grant");
+            if is_auth || mark_error_on_any_failure {
+                {
+                    let mut cfg = app_state.config.write();
+                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                        acc.status = "ERROR".to_string();
+                        if acc.refresh_token.is_none() {
+                            acc.error_message = Some("Google OAuth access token (ya29...) has expired. Please Login via Browser to obtain a persistent session.".to_string());
+                        } else if is_auth {
+                            acc.error_message = Some(format!("Authentication failed: {}", err_str));
+                        }
+                    }
+                    let _ = cfg.save();
+                }
+                app_state.cfg_version.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            false
+        }
+    }
 }
 

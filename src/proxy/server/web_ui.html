@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMR — Antigravity Manager Rust</title>
+<style>
+  @font-face {
+    font-family: 'Unbounded';
+    src: url('assets/Unbounded.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: swap;
+  }
+  :root {
+    color-scheme: dark;
+    --bg: #09090b;
+    --card: #18181b;
+    --card-hover: #202023;
+    --border: #27272a;
+    --border-strong: #3f3f46;
+    --text: #fafafa;
+    --text-soft: #e4e4e7;
+    --muted: #a1a1aa;
+    --dim: #71717a;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .hidden { display: none !important; }
+  .app { display: flex; min-height: 100vh; background: var(--bg); }
+
+  /* Sidebar 1:1 with ui/app.slint */
+  .sidebar {
+    width: 204px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: #0b0b0e;
+    border-right: 1px solid var(--border);
+    padding: 16px 12px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .brand {
+    padding: 4px 10px 14px;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .brand-title { font-family: 'Unbounded', sans-serif; font-size: 17px; font-weight: 800; color: #ffffff; letter-spacing: 0.4px; }
+  .brand-ver { font-size: 11px; color: var(--dim); font-weight: 600; }
+  .nav-btn {
+    width: 100%;
+    height: 36px;
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 0 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+  }
+  .nav-btn:hover { background: var(--card); color: var(--text-soft); }
+  .nav-btn:active { transform: scale(0.98); }
+  .nav-btn.active { background: var(--border); color: var(--text); font-weight: 700; }
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 14px 4px 4px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Main Workspace */
+  .main { flex: 1; min-width: 0; padding: 20px 26px 32px; max-width: 1220px; }
+  .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .page-title { font-family: 'Unbounded', sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; margin: 0; }
+  .page-sub { font-size: 11px; color: var(--dim); margin-top: 3px; }
+
+  /* Cards & Grids */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .card-title { font-size: 13px; font-weight: 700; margin: 0 0 10px; color: #ffffff; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 960px) {
+    .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .stat-lbl { font-size: 10px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-val { font-size: 20px; font-weight: 800; color: var(--text); }
+  .stat-sub { font-size: 10px; color: var(--muted); }
+  .inner-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+  }
+
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+  /* Inputs */
+  input[type="text"], input[type="password"], input[type="number"], select, textarea {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    min-width: 0;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #52525b; }
+
+  /* ActionButton 1:1 with common.slint + tactile feedback */
+  .btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 70ms ease, opacity 120ms ease;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+  }
+  .btn:hover:not(:disabled) { background: var(--card-hover); }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
+  .btn.primary { background: var(--border); border-color: var(--border-strong); color: var(--text); }
+  .btn.primary:hover:not(:disabled) { background: var(--border-strong); }
+  .btn.accent { background: #f4f4f5; border-color: #ffffff; color: #09090b; }
+  .btn.accent:hover:not(:disabled) { background: #ffffff; }
+  .btn.danger { background: #451010; border-color: #991b1b; color: #fca5a5; }
+  .btn.danger:hover:not(:disabled) { background: #7f1d1d; }
+  .btn.sm { height: 26px; padding: 0 10px; font-size: 11px; }
+
+  .seg-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg-btn {
+    flex: 1;
+    min-width: fit-content;
+    height: 32px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    background: var(--bg);
+    color: var(--text-soft);
+    border: 1px solid var(--border);
+    padding: 0 12px;
+    white-space: nowrap;
+    transition: background 120ms ease, color 120ms ease, transform 70ms ease;
+  }
+  .seg-btn:hover { background: var(--card-hover); }
+  .seg-btn:active { transform: scale(0.97); }
+  .seg-btn.active { background: #f4f4f5; border-color: #ffffff; color: #09090b; }
+
+  .lang-btn {
+    min-width: 38px;
+    height: 28px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    background: var(--bg);
+    color: var(--text-soft);
+    border: 1px solid var(--border);
+    padding: 0 8px;
+    transition: background 120ms ease, transform 70ms ease;
+  }
+  .lang-btn:active { transform: scale(0.96); }
+  .lang-btn.active { background: #f4f4f5; border-color: #ffffff; color: #09090b; }
+
+  /* ToggleSwitch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .slider {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    transition: background 150ms ease;
+  }
+  .slider::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: var(--dim);
+    transition: transform 150ms ease-out, background 150ms ease-out;
+  }
+  .switch input:checked + .slider { background: #f4f4f5; }
+  .switch input:checked + .slider::before { transform: translateX(20px); background: #09090b; }
+
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid #27272a80;
+    gap: 16px;
+  }
+  .toggle-row:last-child { border-bottom: none; padding-bottom: 2px; }
+  .toggle-title { font-size: 12px; color: var(--text-soft); font-weight: 600; }
+  .toggle-desc { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+  /* Badge */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--border);
+    border: 1px solid var(--border-strong);
+    color: #d4d4d8;
+    white-space: nowrap;
+  }
+  .badge.xs { height: 17px; padding: 0 5px; font-size: 9px; }
+  .badge.ok { background: #14281e; border-color: #1e4a34; color: var(--green); }
+  .badge.warn { background: #291c10; border-color: #4e3518; color: var(--amber); }
+  .badge.err { background: #291212; border-color: #4a1c1c; color: var(--red); }
+
+  .q-lbl-ok { font-size: 11px; font-weight: 700; color: var(--green); }
+  .q-lbl-warn { font-size: 11px; font-weight: 700; color: var(--amber); }
+  .q-lbl-err { font-size: 11px; font-weight: 700; color: var(--red); }
+  .prog { width: 100%; height: 6px; background: #27272a; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+  .prog > div { height: 100%; border-radius: 999px; }
+  .prog.ok > div { background: #22c55e; }
+  .prog.warn > div { background: #f59e0b; }
+  .prog.err > div { background: #ef4444; }
+  .prog.blue > div { background: #3b82f6; }
+  .prog.purple > div { background: #a855f7; }
+  .prog.cyan > div { background: #06b6d4; }
+
+  .model-row {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .log-row {
+    background: #121215;
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    display: grid;
+    grid-template-columns: 72px 58px 1fr 170px 70px 60px 65px;
+    gap: 8px;
+    align-items: center;
+    cursor: pointer;
+  }
+  .log-row:hover { background: #1e1e23; }
+  .ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  .caution-box { background: #1f0d0d; border: 1px solid #7f1d1d; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .master-box { background: #161821; border: 1px solid #1e3a5f; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .sec-hdr { font-size: 10px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px; margin: 14px 0 8px; }
+  .doc-block { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-top: 6px; }
+
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    background: var(--card);
+    border: 1px solid var(--border-strong);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    z-index: 100;
+    box-shadow: 0 10px 30px #000000a0;
+  }
+  .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .login-card { width: 100%; max-width: 360px; }
+  .modal-bg { position: fixed; inset: 0; background: #000000b0; display: flex; align-items: center; justify-content: center; z-index: 90; padding: 20px; }
+  .modal { background: #141416; border: 1px solid var(--border); border-radius: 10px; max-width: 700px; width: 100%; max-height: 85vh; overflow: auto; padding: 18px; }
+  pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow: auto; max-height: 220px; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: var(--text-soft); margin: 6px 0 0; }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login-wrap hidden">
+  <div class="card login-card">
+    <div style="font-family:'Unbounded',sans-serif;font-size:16px;font-weight:800;color:#ffffff">AMR Server Control</div>
+    <div class="page-sub" style="margin-bottom:14px">Sign in with Admin Password or Master API Key</div>
+    <form id="loginForm">
+      <div style="margin-bottom:12px">
+        <input id="loginPass" type="password" placeholder="Admin Password / sk-amr-..." style="width:100%" autocomplete="current-password" required />
+      </div>
+      <button type="submit" class="btn accent" style="width:100%">Sign In</button>
+      <div id="loginErr" style="color:var(--red);font-size:11px;margin-top:10px"></div>
+    </form>
+  </div>
+</div>
+
+<div id="appView" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand" id="sidebarBrand">
+      <span class="brand-title">AMR</span>
+      <span id="verBadge" class="brand-ver">v1.3.2</span>
+    </div>
+    <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+    <button class="nav-btn" data-tab="accounts">Accounts</button>
+    <button class="nav-btn" data-tab="models">Models &amp; MCP</button>
+    <button class="nav-btn" data-tab="proxy">Proxy Layer</button>
+    <button class="nav-btn" data-tab="spoofing">Spoofing</button>
+    <button class="nav-btn" id="navLogs" data-tab="logs">Traffic Logs</button>
+    <button class="nav-btn" id="navStats" data-tab="stats">Statistics</button>
+    <button class="nav-btn" data-tab="docs">Docs &amp; API</button>
+    <button class="nav-btn" data-tab="settings">Settings</button>
+    <div class="sidebar-footer">
+      <div class="between">
+        <span style="font-size:10px;color:var(--dim);font-weight:700">SERVER</span>
+        <span id="sideStatusBadge" class="badge xs ok">ONLINE (8045)</span>
+      </div>
+      <button class="btn sm" style="width:100%" onclick="logout()">Sign Out</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- 1. DASHBOARD -->
+    <section id="tab-dashboard" class="tab-sec">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Dashboard &amp; Overview</h1>
+          <div class="page-sub">Aggregate quota health, active proxy state, and live metrics</div>
+        </div>
+        <div class="row">
+          <button class="btn accent" id="btnDashRefreshAll" onclick="runBtn(this, 'Refreshing...', refreshAllAccounts)">Refresh All Quotas</button>
+          <button class="btn primary" id="btnDashReload" onclick="runBtn(this, 'Reloading...', () => loadStatus(true))">Reload</button>
+        </div>
+      </div>
+
+      <div class="grid-3" id="dashMetricsGrid">
+        <div class="stat-card"><div class="stat-lbl">TOTAL REQUESTS</div><div id="dReqs" class="stat-val">0</div><div class="stat-sub">Inbound requests</div></div>
+        <div class="stat-card"><div class="stat-lbl">APP MEMORY</div><div id="dMem" class="stat-val">-</div><div class="stat-sub">Process RAM</div></div>
+        <div class="stat-card"><div class="stat-lbl">PROXY ENGINE</div><div id="dPort" class="stat-val">ONLINE</div><div class="stat-sub" id="dBaseSub">Active (Listening)</div></div>
+      </div>
+
+      <div class="card" id="dashClaudeCard">
+        <div class="between" style="margin-bottom:10px">
+          <h3 class="card-title" style="margin:0">Claude Quota Pool</h3>
+          <div class="row"><span id="dCl5hReset" class="badge ok">5h Reset: -</span></div>
+        </div>
+        <div id="dCl5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
+        <div id="dCl5hBar" class="prog ok"><div style="width:0%"></div></div>
+      </div>
+
+      <div class="card" id="dashGeminiCard">
+        <div class="between" style="margin-bottom:10px">
+          <h3 class="card-title" style="margin:0">Gemini Quota Pool</h3>
+          <div class="row"><span id="dGm5hReset" class="badge ok">5h Reset: -</span></div>
+        </div>
+        <div id="dGm5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
+        <div id="dGm5hBar" class="prog ok"><div style="width:0%"></div></div>
+      </div>
+
+      <div class="card" id="dashNearestCard">
+        <div class="between" style="margin-bottom:10px">
+          <h3 class="card-title" style="margin:0">Nearest Quota Reset &amp; Account Pool</h3>
+          <span id="dPoolBadge" class="badge">Account Pool: 0 active</span>
+        </div>
+        <div class="grid-2" style="margin-bottom:0">
+          <div class="inner-box"><div class="stat-sub">Claude / GPT Nearest Reset</div><div id="dNearCl" style="font-size:15px;font-weight:800;margin-top:4px">-</div></div>
+          <div class="inner-box"><div class="stat-sub">Gemini Nearest Reset</div><div id="dNearGm" style="font-size:15px;font-weight:800;margin-top:4px">-</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ACCOUNTS -->
+    <section id="tab-accounts" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Upstream Accounts &amp; Quota Balances</h1>
+          <div class="page-sub">Antigravity accounts pool with automatic email and quota tracking</div>
+        </div>
+        <button class="btn primary" onclick="runBtn(this, 'Refreshing...', refreshAllAccounts)">Refresh All</button>
+      </div>
+
+      <div class="card">
+        <div class="between">
+          <div>
+            <div style="font-size:13px;font-weight:700;color:#ffffff">Connect Google Account</div>
+            <div class="page-sub">Authenticate via Google OAuth (works both locally and behind reverse proxy)</div>
+          </div>
+          <button class="btn accent" onclick="openOAuthModal()">Browser Login (OAuth)</button>
+        </div>
+      </div>
+
+      <div id="accPoolHeader" class="sec-hdr">CONNECTED ACCOUNTS (POOL) — 0 ACTIVE</div>
+      <div id="accList"></div>
+    </section>
+
+    <!-- 3. MODELS & MCP -->
+    <section id="tab-models" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Model Catalog &amp; MCP Tools</h1>
+          <div class="page-sub">Model broadcast permissions, thinking grouping, and Model Context Protocol (MCP)</div>
+        </div>
+        <input id="modelSearch" type="text" placeholder="Filter models..." oninput="renderModels()" style="width:220px" />
+      </div>
+
+      <div class="card">
+        <div class="toggle-row" style="padding-top:2px">
+          <div><div class="toggle-title">Model Context Protocol (MCP) Server</div><div class="toggle-desc" id="mcpUrlDesc">URL: -</div></div>
+          <label class="switch"><input id="mMcpEn" type="checkbox" onchange="quickSaveToggle({mcp_enabled:this.checked})" /><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Show Experimental Models</div><div class="toggle-desc">Include non-curated and experimental upstream models (e.g. sonar, legacy 2.5/3.x)</div></div>
+          <label class="switch"><input id="mShowExp" type="checkbox" onchange="quickSaveToggle({show_experimental_models:this.checked})" /><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Hide Unavailable Models</div><div class="toggle-desc">Omit exhausted, disabled and account-unavailable models from /v1/models and /v1beta/models</div></div>
+          <label class="switch"><input id="mHideUnavail" type="checkbox" onchange="quickSaveToggle({hide_unavailable_models:this.checked})" /><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="sec-hdr">CATALOG MODELS &amp; BROADCAST PERMISSIONS</div>
+      <div id="modelList"></div>
+    </section>
+
+    <!-- 4. PROXY LAYER -->
+    <section id="tab-proxy" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Proxy Routing &amp; Protocol Gateways</h1>
+          <div class="page-sub">Smart quota routing, prompt cache affinity, and network ports</div>
+        </div>
+        <button class="btn accent" onclick="runBtn(this, 'Saving...', saveProxySettings)">Save Proxy Settings</button>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Network &amp; Service Binding</h3>
+        <div class="grid-4" style="margin-bottom:0">
+          <div><div class="stat-sub">Listening Port</div><input id="pPort" type="text" readonly style="width:100%;margin-top:4px" /></div>
+          <div><div class="stat-sub">Listening Host</div><input id="pHost" type="text" readonly style="width:100%;margin-top:4px" /></div>
+          <div><div class="stat-sub">Upstream Timeout (s)</div><input id="pTimeout" type="number" style="width:100%;margin-top:4px" /></div>
+          <div><div class="stat-sub">SSE Keepalive / Ping (s)</div><input id="pHeartbeat" type="number" style="width:100%;margin-top:4px" /></div>
+        </div>
+        <div style="margin-top:10px">
+          <div class="stat-sub">Public Base URL (Reverse Proxy / AMR_BASE_URL)</div>
+          <input id="pBaseUrl" type="text" placeholder="https://amr.example.com/amr" style="width:100%;margin-top:4px" />
+        </div>
+      </div>
+
+      <div class="master-box">
+        <div style="font-size:12px;font-weight:700;color:#ffffff">Master Client Authorization Key</div>
+        <div class="page-sub" style="margin-bottom:8px">Clients connecting to AMR (Cursor, VS Code, Cline, OpenAI SDK) pass this key in Authorization: Bearer header.</div>
+        <div class="row">
+          <input id="pMasterKey" type="password" readonly style="flex:1" class="mono" />
+          <button class="btn sm primary" onclick="toggleMasterKey()">Show</button>
+          <button class="btn sm primary" onclick="copyText(document.getElementById('pMasterKey').value)">Copy Key</button>
+          <button class="btn sm danger" onclick="regenMasterKey()">Regenerate</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Multi-Account Routing Strategy</h3>
+        <div class="seg-group" id="pStratGroup">
+          <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pStrat', 0)">Quota-Aware (Smart)</button>
+          <button type="button" class="seg-btn" data-val="1" onclick="setSeg('pStrat', 1)">Round-Robin</button>
+          <button type="button" class="seg-btn" data-val="2" onclick="setSeg('pStrat', 2)">Failover / Priority</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Prompt Cache Affinity</h3>
+        <div class="seg-group" id="pCacheGroup" style="margin-bottom:10px">
+          <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pCache', 0)">Cache-First (Speed)</button>
+          <button type="button" class="seg-btn" data-val="1" onclick="setSeg('pCache', 1)">Balanced (Hybrid)</button>
+          <button type="button" class="seg-btn" data-val="2" onclick="setSeg('pCache', 2)">Aggressive Spread</button>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Seamless Zero-Downtime 429 Failover</div><div class="toggle-desc">Silently and instantly failover to another healthy account if upstream returns 429 or 5xx</div></div>
+          <label class="switch"><input id="pFail429" type="checkbox" /><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Enable Billing Emulation</div><div class="toggle-desc">Emit standard usage &amp; token accounting fields</div></div>
+          <label class="switch"><input id="pBilling" type="checkbox" /><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Account Quota Protection Threshold</h3>
+        <div class="seg-group" id="pProtGroup">
+          <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pProt', 0)">0% (Off)</button>
+          <button type="button" class="seg-btn" data-val="5" onclick="setSeg('pProt', 5)">5% (Default)</button>
+          <button type="button" class="seg-btn" data-val="10" onclick="setSeg('pProt', 10)">10%</button>
+          <button type="button" class="seg-btn" data-val="15" onclick="setSeg('pProt', 15)">15%</button>
+          <button type="button" class="seg-btn" data-val="20" onclick="setSeg('pProt', 20)">20%</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Regex / Series Routing Rules (pattern =&gt; target_model)</h3>
+        <textarea id="pRules" rows="4" style="width:100%" class="mono" placeholder="gpt-4.* => claude-sonnet-4-6&#10;claude-haiku-.* => gemini-2.5-flash"></textarea>
+      </div>
+    </section>
+
+    <!-- 5. SPOOFING -->
+    <section id="tab-spoofing" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Stealth &amp; Anti-Detection Spoofing</h1>
+          <div class="page-sub">1-to-1 official Antigravity SDK emulation, adaptive ladder backoff, platform spoofing and telemetry shielding</div>
+        </div>
+        <div class="row">
+          <button class="btn danger" onclick="runBtn(this, 'Resetting...', resetSpoofing)">Reset Defaults</button>
+          <button class="btn accent" onclick="runBtn(this, 'Saving...', saveSpoofingSettings)">Save Spoofing</button>
+        </div>
+      </div>
+
+      <div class="caution-box">
+        <div style="font-size:12px;font-weight:700;color:var(--red)">Caution: Anti-Fraud &amp; Protocol Spoofing Settings</div>
+        <div style="font-size:11px;color:#fca5a5;margin-top:3px">Changing these low-level parameters can trigger Google anti-fraud. Do not modify defaults unless you understand the upstream protocol.</div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Go SDK &amp; Protocol Emulation</h3>
+        <div class="toggle-row"><div><div class="toggle-title">Lock to Production Endpoints</div><div class="toggle-desc">Prevents abnormal flapping to internal Google sandbox clusters on rate limits</div></div><label class="switch"><input id="sLockProd" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title" style="color:var(--red)">[HIGH RISK] Anthropic Beta Header (claude-code-20250219)</div><div class="toggle-desc">Injects official anthropic-beta header on Claude upstream requests</div></div><label class="switch"><input id="sBeta" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">FNV-1a sessionId &amp; Deterministic conversationId</div><div class="toggle-desc">Derives official negative-integer sessionId and UUIDv5-as-v4 conversationId for multi-turn affinity</div></div><label class="switch"><input id="sFnv" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Thought Signature Validator Spoofing</div><div class="toggle-desc">Injects skip_thought_signature_validator on Gemini functionCalls and strips it for Claude</div></div><label class="switch"><input id="sThinkSig" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Treat 'No Thinking' as Low</div><div class="toggle-desc">Send low-level thinking instead of none (official Antigravity has no off level)</div></div><label class="switch"><input id="sThinkOff" type="checkbox" /><span class="slider"></span></label></div>
+        <div style="margin-top:10px">
+          <div class="stat-sub" style="margin-bottom:6px">requestType Mode</div>
+          <div class="seg-group" id="sRtModeGroup" style="margin-bottom:10px">
+            <button type="button" class="seg-btn" data-val="agent" onclick="setSeg('sRtMode', 'agent')">agent (Default)</button>
+            <button type="button" class="seg-btn" data-val="standard" onclick="setSeg('sRtMode', 'standard')">standard (1x Quota)</button>
+            <button type="button" class="seg-btn" data-val="none" onclick="setSeg('sRtMode', 'none')">none (Omit)</button>
+          </div>
+          <div class="stat-sub" style="margin-bottom:6px">Claude Default maxOutputTokens</div>
+          <div class="seg-group" id="sClaudeMaxGroup">
+            <button type="button" class="seg-btn" data-val="64000" onclick="setSeg('sClaudeMax', 64000)">64000 (Default)</button>
+            <button type="button" class="seg-btn" data-val="32000" onclick="setSeg('sClaudeMax', 32000)">32000</button>
+            <button type="button" class="seg-btn" data-val="16384" onclick="setSeg('sClaudeMax', 16384)">16384</button>
+            <button type="button" class="seg-btn" data-val="8192" onclick="setSeg('sClaudeMax', 8192)">8192</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Client Identity &amp; Operating System</h3>
+        <div style="margin-bottom:10px">
+          <div class="stat-sub" style="margin-bottom:6px">Operating System Platform</div>
+          <div class="seg-group" id="sPlatformGroup">
+            <button type="button" class="seg-btn" data-val="AUTO" onclick="setSeg('sPlatform', 'AUTO')">Auto (System)</button>
+            <button type="button" class="seg-btn" data-val="LINUX" onclick="setSeg('sPlatform', 'LINUX')">Linux</button>
+            <button type="button" class="seg-btn" data-val="WINDOWS" onclick="setSeg('sPlatform', 'WINDOWS')">Windows</button>
+            <button type="button" class="seg-btn" data-val="MACOS" onclick="setSeg('sPlatform', 'MACOS')">macOS</button>
+          </div>
+        </div>
+        <div class="grid-3" style="margin-bottom:10px">
+          <div><div class="stat-sub">Client IDE Version</div><input id="sIdeVer" type="text" style="width:100%;margin-top:4px" /></div>
+          <div><div class="stat-sub">TLS Profile</div><select id="sTls" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="Chrome134">Chrome134</option><option value="Chrome135">Chrome135</option><option value="Chrome136">Chrome136</option></select></div>
+          <div><div class="stat-sub">CPU Architecture</div><select id="sArch" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="amd64">amd64</option><option value="arm64">arm64</option></select></div>
+        </div>
+        <div class="grid-3" style="margin-bottom:10px">
+          <div><div class="stat-sub">Max Concurrent / Account</div><input id="sConc" type="number" min="0" max="32" style="width:100%;margin-top:4px" /></div>
+          <div><div class="stat-sub">Request Pacing (ms)</div><input id="sPacing" type="number" min="0" max="10000" style="width:100%;margin-top:4px" /></div>
+          <div><div class="stat-sub">429 Cooldown (secs)</div><input id="sCdSecs" type="number" min="10" max="86400" style="width:100%;margin-top:4px" /></div>
+        </div>
+        <div class="toggle-row"><div><div class="toggle-title">WAF-429 System Prompt Folding</div><div class="toggle-desc">Automatically folds systemInstruction into contents once when Google WAF returns 429 without Retry-After</div></div><label class="switch"><input id="sWafFold" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Sanitize 3rd-Party Agent Markers</div><div class="toggle-desc">Neutralizes third-party CLI agent names and billing headers</div></div><label class="switch"><input id="sSanitize" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Cooldown on 429</div><div class="toggle-desc">Put rate-limited account into adaptive backoff</div></div><label class="switch"><input id="sCd429" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Auto-Rotate Fingerprint on Limit</div><div class="toggle-desc">Regenerate DeviceProfile on 429 hits</div></div><label class="switch"><input id="sRotFp" type="checkbox" /><span class="slider"></span></label></div>
+      </div>
+    </section>
+
+    <!-- 6. TRAFFIC LOGS -->
+    <section id="tab-logs" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Real-time Traffic &amp; Stream Inspector</h1>
+          <div class="page-sub">Inspect real-time HTTP streams, headers, latency, and errors</div>
+        </div>
+      </div>
+      <div class="card between">
+        <div class="row" style="gap:18px">
+          <div class="row">
+            <span style="font-size:12px;font-weight:700;color:#ffffff">Enable Request Logging</span>
+            <label class="switch"><input id="lLogEn" type="checkbox" onchange="quickSaveToggle({log_enabled:this.checked})" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <span style="font-size:12px;font-weight:700;color:#a1a1aa">Log Web Admin / API Requests</span>
+            <label class="switch"><input id="lLogAdmin" type="checkbox" onchange="quickSaveToggle({log_web_admin_requests:this.checked})" /><span class="slider"></span></label>
+          </div>
+        </div>
+        <button class="btn primary" onclick="runBtn(this, 'Clearing...', clearLogs)">Clear Logs</button>
+      </div>
+      <div class="card">
+        <div class="log-row" style="background:transparent;cursor:default;color:var(--dim);font-size:10px;font-weight:700;text-transform:uppercase">
+          <div>TIME</div><div>METHOD</div><div>ENDPOINT</div><div>MODEL</div><div>STATUS</div><div>TOKENS</div><div>LATENCY</div>
+        </div>
+        <div id="logList"></div>
+      </div>
+    </section>
+
+    <!-- 7. STATISTICS -->
+    <section id="tab-stats" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Telemetry Analytics &amp; Token Distribution</h1>
+          <div class="page-sub">Telemetry analytics, QoS reliability, and token consumption</div>
+        </div>
+      </div>
+      <div class="between" style="margin-bottom:14px">
+        <div class="row">
+          <span class="stat-lbl">TIME RANGE:</span>
+          <div class="seg-group" id="statRangeGroup">
+            <button type="button" class="seg-btn active" style="min-width:72px" data-val="0" onclick="setStatRange(0)">Today</button>
+            <button type="button" class="seg-btn" style="min-width:72px" data-val="1" onclick="setStatRange(1)">7 Days</button>
+            <button type="button" class="seg-btn" style="min-width:72px" data-val="2" onclick="setStatRange(2)">30 Days</button>
+            <button type="button" class="seg-btn" style="min-width:72px" data-val="3" onclick="setStatRange(3)">All Time</button>
+          </div>
+        </div>
+        <button class="btn accent" onclick="runBtn(this, 'Resetting...', resetStats)">Reset Stats</button>
+      </div>
+
+      <div class="grid-3">
+        <div class="stat-card"><div class="stat-lbl">INPUT TOKENS</div><div id="stPrompt" class="stat-val">0</div><div class="stat-sub">Input instructions</div></div>
+        <div class="stat-card"><div class="stat-lbl">OUTPUT TOKENS</div><div id="stComp" class="stat-val">0</div><div class="stat-sub">Model response</div></div>
+        <div class="stat-card"><div class="stat-lbl">THINKING TOKENS</div><div id="stThink" class="stat-val">0</div><div class="stat-sub">Reasoning budget</div></div>
+      </div>
+      <div class="grid-3">
+        <div class="stat-card"><div class="stat-lbl">TOTAL TOKENS</div><div id="stTotTok" class="stat-val">0</div><div class="stat-sub">Aggregate volume</div></div>
+        <div class="stat-card"><div class="stat-lbl">AVG LATENCY</div><div id="stAvgLat" class="stat-val">0 ms</div><div class="stat-sub">Stream TTFT average</div></div>
+        <div class="stat-card"><div class="stat-lbl">SUCCESS RATE</div><div id="stSucc" class="stat-val">0%</div><div class="stat-sub">HTTP 2xx ratio</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="stat-card"><div class="stat-lbl">ERRORS</div><div id="stErr" class="stat-val">0</div><div class="stat-sub">Failed requests</div></div>
+        <div class="stat-card"><div class="stat-lbl">PEAK LATENCY</div><div id="stMax" class="stat-val">0 ms</div><div class="stat-sub">Max wait time</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="between" style="margin-bottom:10px"><h3 class="card-title" style="margin:0">Token Composition</h3><span id="stTokBadge" class="stat-lbl">0 TOKENS</span></div>
+          <div class="between"><span style="color:#60a5fa">● Input</span><span id="stPromptPct" style="color:#60a5fa;font-weight:700">0%</span></div>
+          <div class="prog blue" style="margin-bottom:8px"><div id="stPromptBar" style="width:0%"></div></div>
+          <div class="between"><span style="color:var(--green)">● Output</span><span id="stCompPct" style="color:var(--green);font-weight:700">0%</span></div>
+          <div class="prog ok" style="margin-bottom:8px"><div id="stCompBar" style="width:0%"></div></div>
+          <div class="between"><span style="color:var(--amber)">● Thinking</span><span id="stThinkPct" style="color:var(--amber);font-weight:700">0%</span></div>
+          <div class="prog warn"><div id="stThinkBar" style="width:0%"></div></div>
+        </div>
+        <div class="card">
+          <div class="between" style="margin-bottom:10px"><h3 class="card-title" style="margin:0">Protocol Reliability &amp; QoS</h3><span id="stSuccTop" style="color:var(--green);font-weight:700">0%</span></div>
+          <div class="between"><span style="color:var(--green)">● Success</span><span id="stSucc2" style="color:var(--green);font-weight:700">0%</span></div>
+          <div class="prog ok" style="margin-bottom:8px"><div id="stSuccBar" style="width:0%"></div></div>
+          <div class="between"><span style="color:var(--red)">● Error</span><span id="stErrPct" style="color:var(--red);font-weight:700">0%</span></div>
+          <div class="prog err" style="margin-bottom:8px"><div id="stErrBar" style="width:0%"></div></div>
+          <div class="between"><span class="stat-sub">● MCP Calls (Search / Fetch)</span><span id="stMcpSummary" style="font-weight:700">0 (0 / 0)</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Model Traffic Share</h3>
+        <div class="between"><span style="color:#a855f7">● Anthropic Claude</span><span id="stClPct" style="color:#a855f7;font-weight:700">0%</span></div>
+        <div class="prog purple" style="margin-bottom:10px"><div id="stClBar" style="width:0%"></div></div>
+        <div class="between"><span style="color:#06b6d4">● Google Gemini</span><span id="stGmPct" style="color:#06b6d4;font-weight:700">0%</span></div>
+        <div class="prog cyan"><div id="stGmBar" style="width:0%"></div></div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:0">
+        <div class="stat-card"><div class="stat-lbl">CACHE HIT RATE</div><div id="stCache" class="stat-val">0.0%</div></div>
+        <div class="stat-card"><div class="stat-lbl">p50 TTFT</div><div id="stP50" class="stat-val">0 ms</div></div>
+        <div class="stat-card"><div class="stat-lbl">p95 LATENCY</div><div id="stP95" class="stat-val">0 ms</div></div>
+        <div class="stat-card"><div class="stat-lbl">p99 LATENCY</div><div id="stP99" class="stat-val">0 ms</div></div>
+      </div>
+    </section>
+
+    <!-- 8. DOCS & API -->
+    <section id="tab-docs" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Documentation &amp; REST API Reference</h1>
+          <div class="page-sub">AI inference gateways, MCP tools, and full Management / Stats REST API</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">AI Protocol Endpoints</h3>
+        <div class="doc-block">
+          <div class="between"><strong>OpenAI Chat, Codex Responses &amp; Images</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlOai').textContent)">Copy curl</button></div>
+          <pre id="docCurlOai" class="mono"></pre>
+        </div>
+        <div class="doc-block">
+          <div class="between"><strong>Anthropic Claude Messages (/v1/messages)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlCl').textContent)">Copy curl</button></div>
+          <pre id="docCurlCl" class="mono"></pre>
+        </div>
+        <div class="doc-block">
+          <div class="between"><strong>Google Gemini Native (/v1beta/models) &amp; Audio STT (/v1/audio/transcriptions)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlGm').textContent)">Copy curl</button></div>
+          <pre id="docCurlGm" class="mono"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Management &amp; Stats REST API (/api/v1/*)</h3>
+        <div class="page-sub" style="margin-bottom:8px">Authenticate with <span class="mono">Authorization: Bearer &lt;master_api_key&gt;</span> (works even in pure headless mode <span class="mono">AMR_WEB_ADMIN=false</span>).</div>
+        <div class="doc-block"><pre id="docCurlMgmt" class="mono"></pre></div>
+      </div>
+    </section>
+
+    <!-- 9. SETTINGS -->
+    <section id="tab-settings" class="tab-sec hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Application &amp; System Preferences</h1>
+          <div class="page-sub">Visual preferences, localization, and system behaviors</div>
+        </div>
+        <button class="btn accent" onclick="runBtn(this, 'Saving...', saveGeneralSettings)">Save Settings</button>
+      </div>
+
+      <div class="card">
+        <div class="between">
+          <div class="row" style="gap:14px">
+            <img src="assets/logo.png" alt="AMR" style="width:42px;height:42px;border-radius:8px;border:1px solid var(--border)" />
+            <div>
+              <div style="font-size:15px;font-weight:800;color:#ffffff">AMR — Antigravity Manager Rust</div>
+              <div class="page-sub" id="settAbout">Headless Server Mode · Tokio 1.x · Axum 0.8 · BoringSSL (wreq 6)</div>
+            </div>
+          </div>
+          <span id="settVerBadge" class="badge">v1.3.2</span>
+        </div>
+      </div>
+
+      <div class="master-box">
+        <div style="font-size:12px;font-weight:700;color:#ffffff">Admin Web UI Password</div>
+        <div class="page-sub" style="margin-bottom:8px">Protects this Web Control Panel (stored as a salted SHA-256 hash in config.json).</div>
+        <div class="row">
+          <input id="gNewPass" type="password" placeholder="Enter new admin password..." style="flex:1" />
+          <button class="btn sm accent" onclick="runBtn(this, 'Updating...', updateAdminPassword)">Update Password</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Visual &amp; Sidebar Preferences</h3>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Interface Language</div><div class="toggle-desc">Select application interface language (14 supported)</div></div>
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end" id="langGrid">
+            <div class="row" style="gap:4px">
+              <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+              <button type="button" class="lang-btn" data-lang="ru" onclick="setLang('ru')">RU</button>
+              <button type="button" class="lang-btn" data-lang="zh" onclick="setLang('zh')">ZH</button>
+              <button type="button" class="lang-btn" data-lang="uk" onclick="setLang('uk')">UK</button>
+              <button type="button" class="lang-btn" data-lang="de" onclick="setLang('de')">DE</button>
+              <button type="button" class="lang-btn" data-lang="fr" onclick="setLang('fr')">FR</button>
+              <button type="button" class="lang-btn" data-lang="es" onclick="setLang('es')">ES</button>
+            </div>
+            <div class="row" style="gap:4px">
+              <button type="button" class="lang-btn" data-lang="pt" onclick="setLang('pt')">PT</button>
+              <button type="button" class="lang-btn" data-lang="ja" onclick="setLang('ja')">JA</button>
+              <button type="button" class="lang-btn" data-lang="ko" onclick="setLang('ko')">KO</button>
+              <button type="button" class="lang-btn" data-lang="it" onclick="setLang('it')">IT</button>
+              <button type="button" class="lang-btn" data-lang="pl" onclick="setLang('pl')">PL</button>
+              <button type="button" class="lang-btn" data-lang="tr" onclick="setLang('tr')">TR</button>
+              <button type="button" class="lang-btn" data-lang="vi" onclick="setLang('vi')">VI</button>
+            </div>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Quota Window Metric Display</div><div class="toggle-desc">Select which quota windows to monitor</div></div>
+          <div class="seg-group" id="gQViewGroup">
+            <button type="button" class="seg-btn" data-val="both" onclick="setSeg('gQView', 'both')">Both (5h &amp; Week)</button>
+            <button type="button" class="seg-btn" data-val="5hour" onclick="setSeg('gQView', '5hour')">5-Hour Only</button>
+            <button type="button" class="seg-btn" data-val="weekly" onclick="setSeg('gQView', 'weekly')">Weekly Only</button>
+          </div>
+        </div>
+        <div class="toggle-row"><div><div class="toggle-title">Show Hundredths of Percent</div><div class="toggle-desc">Display quota percentages with two decimals</div></div><label class="switch"><input id="gHundredths" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Hide AMR Brand in Sidebar</div><div class="toggle-desc">Collapses AMR brand header in sidebar</div></div><label class="switch"><input id="gHideBrand" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Show Traffic Logs in Sidebar</div><div class="toggle-desc">Display traffic logs tab in sidebar navigation</div></div><label class="switch"><input id="gShowLogs" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Show Statistics in Sidebar</div><div class="toggle-desc">Display statistics tab in sidebar navigation</div></div><label class="switch"><input id="gShowStats" type="checkbox" /><span class="slider"></span></label></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Dashboard Cards &amp; System Security</h3>
+        <div class="toggle-row"><div><div class="toggle-title">Show Dashboard Top Metrics</div><div class="toggle-desc">Display Requests, App RAM, and Proxy Engine cards on Dashboard</div></div><label class="switch"><input id="gDashMetrics" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Show Claude &amp; GPT Quota Card</div><div class="toggle-desc">Display global Claude &amp; GPT quota progress on Dashboard</div></div><label class="switch"><input id="gDashClaude" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Show Gemini Quota Card</div><div class="toggle-desc">Display global Gemini quota progress on Dashboard</div></div><label class="switch"><input id="gDashGemini" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Show Nearest Reset Card</div><div class="toggle-desc">Display nearest quota reset countdown on Dashboard</div></div><label class="switch"><input id="gDashNearest" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Log Web Admin / Management API Requests</div><div class="toggle-desc">Record /admin/api/* and /api/v1/* calls inside Traffic Logs</div></div><label class="switch"><input id="gLogWebAdmin" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Standardized Error Handling</div><div class="toggle-desc">Format upstream errors with localized explanations</div></div><label class="switch"><input id="gStdErr" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Clear Logs on Exit</div><div class="toggle-desc">Wipe stored request logs on graceful shutdown</div></div><label class="switch"><input id="gClearExit" type="checkbox" /><span class="slider"></span></label></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- OAUTH MODAL -->
+<div id="oauthModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('oauthModal')">
+  <div class="modal">
+    <div class="between" style="margin-bottom:12px"><h3 style="margin:0;color:#ffffff">Connect Google Account (OAuth)</h3><button class="btn sm" onclick="closeModal('oauthModal')">Close</button></div>
+    <p style="color:var(--muted);margin-top:0">1. Open the authorization URL below in your browser and sign in with Google.<br>2. Copy the full redirect URL from your browser address bar and paste it below.</p>
+    <div class="row" style="margin-bottom:12px">
+      <input id="oauthUrlBox" type="text" readonly style="flex:1" class="mono" />
+      <a id="oauthOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="btn accent">Open in Browser</a>
+    </div>
+    <div class="stat-sub">Callback URL</div>
+    <div class="row" style="margin-top:6px">
+      <input id="oauthCallbackInput" type="text" placeholder="Paste callback URL here..." style="flex:1" class="mono" />
+      <button class="btn accent" onclick="runBtn(this, 'Connecting...', completeOAuth)">Connect</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOG DETAIL MODAL -->
+<div id="logModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('logModal')">
+  <div class="modal">
+    <div class="between" style="margin-bottom:12px"><h3 style="margin:0;color:#ffffff" id="logModalTitle">Request Details</h3><button class="btn sm" onclick="closeModal('logModal')">Close</button></div>
+    <div id="logModalMeta" style="margin-bottom:10px;color:var(--muted)"></div>
+    <div id="logModalErrWrap" class="hidden"><div class="stat-lbl" style="color:var(--red)">Error</div><pre id="logModalErr"></pre></div>
+    <div class="stat-lbl">Request Body</div><pre id="logModalReq"></pre>
+    <div class="stat-lbl">Response Body</div><pre id="logModalResp"></pre>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+let DATA = null;
+let CURRENT_TAB = 'dashboard';
+let STAT_RANGE = 0;
+const SEG = { pStrat: 0, pCache: 1, pProt: 5, sRtMode: 'agent', sClaudeMax: 64000, sPlatform: 'AUTO', gLang: 'en', gQView: 'both' };
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function toast(msg, err = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = err ? '#991b1b' : '#3f3f46';
+  el.style.color = err ? '#fca5a5' : '#fafafa';
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+async function runBtn(btn, busyText, fn) {
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = busyText;
+  try { await fn(); } finally { btn.disabled = false; btn.textContent = orig; }
+}
+function copyText(txt) {
+  navigator.clipboard?.writeText(txt).then(() => toast('Copied to clipboard'));
+}
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+function setSeg(key, val) {
+  SEG[key] = val;
+  const grp = document.getElementById(key + 'Group');
+  if (grp) grp.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === String(val)));
+}
+function setLang(code) {
+  SEG.gLang = code;
+  document.querySelectorAll('#langGrid .lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === code));
+}
+function setStatRange(r) {
+  STAT_RANGE = r;
+  document.querySelectorAll('#statRangeGroup .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === String(r)));
+  loadStatus();
+}
+
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    CURRENT_TAB = btn.dataset.tab;
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-sec').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + CURRENT_TAB));
+  });
+});
+
+document.getElementById('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  document.getElementById('loginErr').textContent = '';
+  const pw = document.getElementById('loginPass').value;
+  const r = await fetch('admin/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pw })
+  });
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    document.getElementById('loginErr').textContent = d.error || 'Authentication failed';
+    return;
+  }
+  document.getElementById('loginPass').value = '';
+  await loadStatus();
+});
+
+async function logout() {
+  await fetch('admin/api/logout', { method: 'POST' });
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('loginView').classList.remove('hidden');
+}
+
+async function apiPost(url, body = null) {
+  const opts = { method: 'POST', headers: {} };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+
+async function loadStatus(notify = false) {
+  const r = await fetch('admin/api/status?range=' + encodeURIComponent(STAT_RANGE));
+  if (r.status === 401) {
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+    return;
+  }
+  if (!r.ok) { toast('Failed to load status', true); return; }
+  DATA = await r.json();
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('appView').classList.remove('hidden');
+  renderAll();
+  if (notify) toast('Status reloaded');
+}
+
+function pctClass(p) { return p > 50 ? 'ok' : p > 15 ? 'warn' : 'err'; }
+
+function renderAll() {
+  if (!DATA) return;
+  const s = DATA.stats;
+  const cfg = DATA.settings;
+  document.getElementById('verBadge').textContent = 'v' + DATA.version;
+  document.getElementById('settVerBadge').textContent = 'v' + DATA.version;
+  document.getElementById('sideStatusBadge').textContent = `ONLINE (${DATA.port})`;
+
+  // Sidebar & Dashboard visibility prefs
+  document.getElementById('sidebarBrand').classList.toggle('hidden', !!cfg.hide_sidebar_brand);
+  document.getElementById('navLogs').classList.toggle('hidden', cfg.show_logs_tab === false);
+  document.getElementById('navStats').classList.toggle('hidden', cfg.show_stats_tab === false);
+  document.getElementById('dashMetricsGrid').classList.toggle('hidden', cfg.dash_show_metrics === false);
+  document.getElementById('dashClaudeCard').classList.toggle('hidden', cfg.dash_show_claude_quota === false);
+  document.getElementById('dashGeminiCard').classList.toggle('hidden', cfg.dash_show_gemini_quota === false);
+  document.getElementById('dashNearestCard').classList.toggle('hidden', cfg.dash_show_nearest_reset === false);
+
+  // Dashboard
+  document.getElementById('dReqs').textContent = s.all_requests.toLocaleString();
+  document.getElementById('dMem').textContent = DATA.memory;
+  document.getElementById('dPort').textContent = 'ONLINE (' + DATA.port + ')';
+  document.getElementById('dBaseSub').textContent = DATA.effective_base_url;
+
+  const activeAccs = DATA.accounts.filter(a => a.is_active);
+  const clAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.claude_percent, 0) / activeAccs.length) : 0;
+  const gmAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.gemini_percent, 0) / activeAccs.length) : 0;
+  const clReset = activeAccs[0]?.claude_reset || '-';
+  const gmReset = activeAccs[0]?.gemini_reset || '-';
+
+  document.getElementById('dCl5hReset').textContent = '5h Reset: ' + clReset;
+  document.getElementById('dCl5hLbl').textContent = `5-Hour Rolling: ${clAvg}% Available`;
+  document.getElementById('dCl5hLbl').className = 'q-lbl-' + pctClass(clAvg);
+  document.getElementById('dCl5hBar').className = 'prog ' + pctClass(clAvg);
+  document.getElementById('dCl5hBar').firstElementChild.style.width = clAvg + '%';
+
+  document.getElementById('dGm5hReset').textContent = '5h Reset: ' + gmReset;
+  document.getElementById('dGm5hLbl').textContent = `5-Hour Rolling: ${gmAvg}% Available`;
+  document.getElementById('dGm5hLbl').className = 'q-lbl-' + pctClass(gmAvg);
+  document.getElementById('dGm5hBar').className = 'prog ' + pctClass(gmAvg);
+  document.getElementById('dGm5hBar').firstElementChild.style.width = gmAvg + '%';
+
+  document.getElementById('dPoolBadge').textContent = `Account Pool: ${activeAccs.length} active`;
+  document.getElementById('dNearCl').textContent = clReset;
+  document.getElementById('dNearGm').textContent = gmReset;
+
+  // Accounts
+  document.getElementById('accPoolHeader').textContent = `CONNECTED ACCOUNTS (POOL) — ${activeAccs.length} ACTIVE`;
+  document.getElementById('accList').innerHTML = DATA.accounts.length === 0
+    ? '<div class="card" style="color:var(--dim)">No accounts connected yet. Click "Browser Login (OAuth)" above.</div>'
+    : DATA.accounts.map(a => `
+      <div class="card">
+        <div class="between" style="margin-bottom:10px">
+          <div class="row">
+            <strong style="font-size:13px;color:#ffffff">${esc(a.name)}</strong>
+            <span class="badge ok">${esc(a.tier)}</span>
+            <span class="badge ${a.status==='ACTIVE'?'ok':a.status==='ERROR'?'err':'warn'}">${esc(a.status)}</span>
+            ${a.error_message ? `<span style="color:var(--red);font-size:11px">${esc(a.error_message)}</span>` : ''}
+          </div>
+          <div class="row">
+            <button class="btn sm primary" onclick="runBtn(this, '...', () => refreshAccount('${esc(a.id)}'))">Update</button>
+            <button class="btn sm" onclick="toggleAccount('${esc(a.id)}')">${a.is_active?'Disable':'Enable'}</button>
+            <button class="btn sm danger" onclick="deleteAccount('${esc(a.id)}')">Delete</button>
+          </div>
+        </div>
+        <div style="margin-bottom:8px">
+          <div class="between"><span class="q-lbl-${pctClass(a.claude_percent)}">Claude 5h: ${a.claude_percent}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(a.claude_reset)}</span></div>
+          <div class="prog ${pctClass(a.claude_percent)}"><div style="width:${a.claude_percent}%"></div></div>
+        </div>
+        <div>
+          <div class="between"><span class="q-lbl-${pctClass(a.gemini_percent)}">Gemini 5h: ${a.gemini_percent}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(a.gemini_reset)}</span></div>
+          <div class="prog ${pctClass(a.gemini_percent)}"><div style="width:${a.gemini_percent}%"></div></div>
+        </div>
+      </div>`).join('');
+
+  // Models & MCP
+  document.getElementById('mcpUrlDesc').textContent = 'URL: ' + DATA.effective_base_url + '/mcp';
+  document.getElementById('mMcpEn').checked = !!cfg.mcp_enabled;
+  document.getElementById('mShowExp').checked = !!cfg.show_experimental_models;
+  document.getElementById('mHideUnavail').checked = !!cfg.hide_unavailable_models;
+  renderModels();
+
+  // Proxy
+  document.getElementById('pPort').value = DATA.port;
+  document.getElementById('pHost').value = DATA.host;
+  document.getElementById('pTimeout').value = cfg.request_timeout_secs;
+  document.getElementById('pHeartbeat').value = cfg.heartbeat_interval_secs;
+  document.getElementById('pBaseUrl').value = cfg.base_url || '';
+  document.getElementById('pMasterKey').value = DATA.master_api_key || '';
+  setSeg('pStrat', cfg.routing_strategy_index);
+  setSeg('pCache', cfg.cache_affinity_mode_index);
+  setSeg('pProt', cfg.quota_protection_threshold);
+  document.getElementById('pFail429').checked = !!cfg.failover_on_429;
+  document.getElementById('pBilling').checked = !!cfg.enable_billing_emulation;
+  document.getElementById('pRules').value = (cfg.model_routing_rules || []).map(r => r[0] + ' => ' + r[1]).join('\n');
+
+  // Spoofing
+  setSeg('sRtMode', cfg.request_type_mode || 'agent');
+  setSeg('sClaudeMax', cfg.spoof_claude_max_tokens || 64000);
+  setSeg('sPlatform', cfg.spoof_platform || 'AUTO');
+  document.getElementById('sIdeVer').value = cfg.spoof_ide_version || '2.38.0';
+  document.getElementById('sTls').value = cfg.spoof_tls_profile || 'AUTO';
+  document.getElementById('sArch').value = cfg.spoof_arch || 'AUTO';
+  document.getElementById('sConc').value = cfg.max_concurrent_per_account;
+  document.getElementById('sPacing').value = cfg.request_pacing_ms;
+  document.getElementById('sCdSecs').value = cfg.cooldown_duration_secs;
+  document.getElementById('sLockProd').checked = !!cfg.lock_production_endpoints;
+  document.getElementById('sCd429').checked = !!cfg.cooldown_on_429;
+  document.getElementById('sRotFp').checked = !!cfg.auto_rotate_fp_on_limit;
+  document.getElementById('sWafFold').checked = !!cfg.waf_429_fold_retry;
+  document.getElementById('sSanitize').checked = !!cfg.spoof_sanitize_client_markers;
+  document.getElementById('sFnv').checked = !!cfg.spoof_session_id_fnv;
+  document.getElementById('sThinkSig').checked = !!cfg.spoof_thinking_signature;
+  document.getElementById('sBeta').checked = !!cfg.spoof_anthropic_beta;
+  document.getElementById('sThinkOff').checked = !!cfg.thinking_off_to_low;
+
+  // Logs
+  document.getElementById('lLogEn').checked = !!cfg.log_enabled;
+  document.getElementById('lLogAdmin').checked = !!cfg.log_web_admin_requests;
+  document.getElementById('logList').innerHTML = DATA.logs.map((l, idx) => `
+    <div class="log-row" onclick="openLog(${idx})">
+      <div class="mono" style="color:var(--dim)">${esc(l.time)}</div>
+      <div><strong>${esc(l.method)}</strong></div>
+      <div class="mono ellip" style="color:var(--text-soft)">${esc(l.path)}</div>
+      <div class="mono ellip" style="color:var(--muted)">${esc(l.model)}</div>
+      <div style="font-weight:700;color:${l.status===200?'var(--green)':'var(--red)'}">${l.status===200?'200 OK':l.status}</div>
+      <div style="color:var(--muted)">${l.tokens}</div>
+      <div style="color:var(--dim)">${l.latency_ms}ms</div>
+    </div>`).join('') || '<div style="color:var(--dim);padding:8px 0">No logs recorded yet</div>';
+
+  // Stats
+  document.getElementById('stPrompt').textContent = s.prompt_tokens.toLocaleString();
+  document.getElementById('stComp').textContent = s.completion_tokens.toLocaleString();
+  document.getElementById('stThink').textContent = s.thinking_tokens.toLocaleString();
+  document.getElementById('stTotTok').textContent = s.total_tokens.toLocaleString();
+  document.getElementById('stAvgLat').textContent = s.avg_latency_ms + ' ms';
+  const succRate = s.total_requests > 0 ? (s.successful_requests / s.total_requests) * 100 : 0;
+  const errRate = s.total_requests > 0 ? (s.error_requests / s.total_requests) * 100 : 0;
+  document.getElementById('stSucc').textContent = succRate.toFixed(1) + '%';
+  document.getElementById('stSuccTop').textContent = succRate.toFixed(1) + '%';
+  document.getElementById('stSucc2').textContent = succRate.toFixed(1) + '%';
+  document.getElementById('stSuccBar').style.width = succRate.toFixed(1) + '%';
+  document.getElementById('stErr').textContent = s.error_requests.toLocaleString();
+  document.getElementById('stErrPct').textContent = `${errRate.toFixed(1)}% (${s.error_requests})`;
+  document.getElementById('stErrBar').style.width = errRate.toFixed(1) + '%';
+  document.getElementById('stMax').textContent = s.max_latency_ms + ' ms';
+
+  const tokSum = s.prompt_tokens + s.completion_tokens + s.thinking_tokens;
+  const pPct = tokSum > 0 ? Math.round((s.prompt_tokens / tokSum) * 100) : 0;
+  const cPct = tokSum > 0 ? Math.round((s.completion_tokens / tokSum) * 100) : 0;
+  const tPct = tokSum > 0 ? Math.max(0, 100 - pPct - cPct) : 0;
+  document.getElementById('stTokBadge').textContent = s.total_tokens.toLocaleString() + ' TOKENS';
+  document.getElementById('stPromptPct').textContent = `${pPct}% (${s.prompt_tokens.toLocaleString()})`;
+  document.getElementById('stPromptBar').style.width = pPct + '%';
+  document.getElementById('stCompPct').textContent = `${cPct}% (${s.completion_tokens.toLocaleString()})`;
+  document.getElementById('stCompBar').style.width = cPct + '%';
+  document.getElementById('stThinkPct').textContent = `${tPct}% (${s.thinking_tokens.toLocaleString()})`;
+  document.getElementById('stThinkBar').style.width = tPct + '%';
+
+  document.getElementById('stMcpSummary').textContent = `${s.mcp_total} (${s.mcp_search} / ${s.mcp_fetch})`;
+  document.getElementById('stClPct').textContent = s.claude_pct + '%';
+  document.getElementById('stClBar').style.width = s.claude_pct + '%';
+  document.getElementById('stGmPct').textContent = s.gemini_pct + '%';
+  document.getElementById('stGmBar').style.width = s.gemini_pct + '%';
+  document.getElementById('stCache').textContent = Number(s.cache_hit_rate).toFixed(1) + '%';
+  document.getElementById('stP50').textContent = s.p50_latency_ms + ' ms';
+  document.getElementById('stP95').textContent = s.p95_latency_ms + ' ms';
+  document.getElementById('stP99').textContent = s.p99_latency_ms + ' ms';
+
+  // Docs & API examples
+  const b = DATA.effective_base_url;
+  const k = DATA.master_api_key || 'sk-amr-...';
+  document.getElementById('docCurlOai').textContent =
+`curl ${b}/v1/chat/completions \\
+  -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\
+  -d '{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"Hello"}]}'
+
+# Codex Responses API: POST ${b}/v1/responses
+# Image Generation:    POST ${b}/v1/images/generations
+# Models List:         GET  ${b}/v1/models`;
+  document.getElementById('docCurlCl').textContent =
+`curl ${b}/v1/messages \\
+  -H "x-api-key: ${k}" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \\
+  -d '{"model":"claude-sonnet-4-6","max_tokens":1024,"messages":[{"role":"user","content":"Hello"}]}'`;
+  document.getElementById('docCurlGm').textContent =
+`# Gemini Native: POST ${b}/v1beta/models/gemini-2.5-pro:generateContent
+# Audio STT:     POST ${b}/v1/audio/transcriptions (multipart/form-data)
+# MCP Server:    POST ${b}/mcp (google_web_search, fetch_web_page)`;
+  document.getElementById('docCurlMgmt').textContent =
+`GET    ${b}/api/v1/health                  # Public health probe
+GET    ${b}/api/v1/stats?range=0           # Stats (0=Today, 1=7D, 2=30D, 3=All)
+GET    ${b}/api/v1/accounts                # List accounts & quotas
+POST   ${b}/api/v1/accounts/{id}/toggle    # Enable / disable account
+POST   ${b}/api/v1/accounts/{id}/refresh   # Sync quota & models
+DELETE ${b}/api/v1/accounts/{id}           # Delete account
+GET    ${b}/api/v1/models                  # Model catalog
+POST   ${b}/api/v1/models/{id}/toggle      # Enable / disable model
+POST   ${b}/api/v1/models/{id}/diagnose    # Live model diagnostic
+GET    ${b}/api/v1/logs                    # Recent traffic logs
+DELETE ${b}/api/v1/logs                    # Clear logs
+GET    ${b}/api/v1/settings                # Read settings
+PATCH  ${b}/api/v1/settings                # Update settings JSON`;
+
+  // Settings
+  setLang(cfg.language || 'en');
+  setSeg('gQView', cfg.quota_view_mode || 'both');
+  document.getElementById('gHundredths').checked = !!cfg.quota_show_hundredths;
+  document.getElementById('gHideBrand').checked = !!cfg.hide_sidebar_brand;
+  document.getElementById('gShowLogs').checked = cfg.show_logs_tab !== false;
+  document.getElementById('gShowStats').checked = cfg.show_stats_tab !== false;
+  document.getElementById('gDashMetrics').checked = cfg.dash_show_metrics !== false;
+  document.getElementById('gDashClaude').checked = cfg.dash_show_claude_quota !== false;
+  document.getElementById('gDashGemini').checked = cfg.dash_show_gemini_quota !== false;
+  document.getElementById('gDashNearest').checked = cfg.dash_show_nearest_reset !== false;
+  document.getElementById('gLogWebAdmin').checked = !!cfg.log_web_admin_requests;
+  document.getElementById('gStdErr').checked = !!cfg.standardized_error_handling;
+  document.getElementById('gClearExit').checked = !!cfg.clear_logs_on_exit;
+}
+
+function renderModels() {
+  if (!DATA) return;
+  const q = (document.getElementById('modelSearch').value || '').toLowerCase();
+  const list = DATA.models.filter(m => !q || m.id.toLowerCase().includes(q) || m.display_name.toLowerCase().includes(q));
+  document.getElementById('modelList').innerHTML = list.map(m => `
+    <div class="model-row">
+      <div class="row" style="min-width:0;flex:1">
+        <strong style="color:#ffffff;font-size:13px">${esc(m.display_name)}</strong>
+        <span class="mono" style="color:var(--dim);font-size:11px">— ${esc(m.id)}</span>
+        ${m.supports_thinking ? '<span class="badge">Thinking</span>' : ''}
+        <span class="badge ${m.availability_status==='available'?'ok':m.availability_status==='exhausted'?'warn':'err'}">${esc(m.availability_status)} (${m.quota_percent}%)</span>
+      </div>
+      <div class="row">
+        <button class="btn sm primary" onclick="runBtn(this, 'Testing...', () => diagnoseModel('${esc(m.id)}'))">Diagnostics</button>
+        <label class="switch"><input type="checkbox" ${m.is_enabled?'checked':''} onchange="toggleModel('${esc(m.id)}')" /><span class="slider"></span></label>
+      </div>
+    </div>`).join('') || '<div class="card" style="color:var(--dim)">No matching models</div>';
+}
+
+async function quickSaveToggle(patch) {
+  try { await apiPost('admin/api/settings', patch); await loadStatus(); toast('Saved'); } catch (e) { toast(e.message, true); }
+}
+async function toggleAccount(id) { try { await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/toggle'); await loadStatus(); toast('Account updated'); } catch (e) { toast(e.message, true); } }
+async function refreshAccount(id) { try { await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/refresh'); await loadStatus(); toast('Account refreshed'); } catch (e) { toast(e.message, true); } }
+async function deleteAccount(id) { if (!confirm('Delete this account?')) return; try { await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/delete'); await loadStatus(); toast('Deleted'); } catch (e) { toast(e.message, true); } }
+async function refreshAllAccounts() { try { const r = await apiPost('admin/api/accounts/refresh-all'); await loadStatus(); toast('Refreshed ' + r.refreshed + ' account(s)'); } catch (e) { toast(e.message, true); } }
+
+async function openOAuthModal() {
+  try {
+    const r = await apiPost('admin/api/oauth/start');
+    document.getElementById('oauthUrlBox').value = r.auth_url;
+    document.getElementById('oauthOpenLink').href = r.auth_url;
+    document.getElementById('oauthCallbackInput').value = '';
+    document.getElementById('oauthModal').classList.remove('hidden');
+  } catch (e) { toast(e.message, true); }
+}
+async function completeOAuth() {
+  const cb = document.getElementById('oauthCallbackInput').value.trim();
+  if (!cb) { toast('Paste callback URL first', true); return; }
+  try {
+    const r = await apiPost('admin/api/oauth/complete', { callback_url: cb });
+    closeModal('oauthModal');
+    await loadStatus();
+    toast('Connected: ' + r.email);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function toggleModel(id) { try { await apiPost('admin/api/models/' + encodeURIComponent(id) + '/toggle'); await loadStatus(); toast('Model updated'); } catch (e) { toast(e.message, true); } }
+async function diagnoseModel(id) {
+  try {
+    const r = await apiPost('admin/api/models/' + encodeURIComponent(id) + '/diagnose');
+    toast(`HTTP ${r.status} (${r.latency_ms}ms): ${r.message}`, r.status !== 200);
+  } catch (e) { toast(e.message, true); }
+}
+
+function toggleMasterKey() {
+  const el = document.getElementById('pMasterKey');
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+async function regenMasterKey() {
+  if (!confirm('Regenerate Master API Key? Existing clients will need the new key.')) return;
+  try { await apiPost('admin/api/settings', { regenerate_master_key: true }); await loadStatus(); toast('Master API Key regenerated'); } catch (e) { toast(e.message, true); }
+}
+
+async function saveProxySettings() {
+  const rawLines = document.getElementById('pRules').value.split('\n').map(l => l.trim()).filter(Boolean);
+  const rules = [];
+  for (const l of rawLines) {
+    const parts = l.split('=>');
+    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+      toast('Invalid routing rule: ' + l, true); return;
+    }
+    rules.push([parts[0].trim(), parts[1].trim()]);
+  }
+  try {
+    await apiPost('admin/api/settings', {
+      base_url: document.getElementById('pBaseUrl').value.trim(),
+      routing_strategy_index: Number(SEG.pStrat),
+      cache_affinity_mode_index: Number(SEG.pCache),
+      request_timeout_secs: Number(document.getElementById('pTimeout').value),
+      heartbeat_interval_secs: Number(document.getElementById('pHeartbeat').value),
+      quota_protection_threshold: Number(SEG.pProt),
+      failover_on_429: document.getElementById('pFail429').checked,
+      enable_billing_emulation: document.getElementById('pBilling').checked,
+      model_routing_rules: rules
+    });
+    await loadStatus();
+    toast('Proxy settings saved');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function saveSpoofingSettings() {
+  try {
+    await apiPost('admin/api/settings', {
+      request_type_mode: String(SEG.sRtMode),
+      spoof_platform: String(SEG.sPlatform),
+      spoof_ide_version: document.getElementById('sIdeVer').value.trim(),
+      spoof_tls_profile: document.getElementById('sTls').value,
+      spoof_arch: document.getElementById('sArch').value,
+      max_concurrent_per_account: Number(document.getElementById('sConc').value),
+      request_pacing_ms: Number(document.getElementById('sPacing').value),
+      cooldown_duration_secs: Number(document.getElementById('sCdSecs').value),
+      spoof_claude_max_tokens: Number(SEG.sClaudeMax),
+      lock_production_endpoints: document.getElementById('sLockProd').checked,
+      cooldown_on_429: document.getElementById('sCd429').checked,
+      auto_rotate_fp_on_limit: document.getElementById('sRotFp').checked,
+      waf_429_fold_retry: document.getElementById('sWafFold').checked,
+      spoof_sanitize_client_markers: document.getElementById('sSanitize').checked,
+      spoof_session_id_fnv: document.getElementById('sFnv').checked,
+      spoof_thinking_signature: document.getElementById('sThinkSig').checked,
+      spoof_anthropic_beta: document.getElementById('sBeta').checked,
+      thinking_off_to_low: document.getElementById('sThinkOff').checked
+    });
+    await loadStatus();
+    toast('Spoofing settings saved');
+  } catch (e) { toast(e.message, true); }
+}
+async function resetSpoofing() {
+  try { await apiPost('admin/api/settings', { reset_spoofing_defaults: true }); await loadStatus(); toast('Spoofing reset to defaults'); } catch (e) { toast(e.message, true); }
+}
+
+async function updateAdminPassword() {
+  const np = document.getElementById('gNewPass').value.trim();
+  if (!np) { toast('Enter a new password first', true); return; }
+  try {
+    await apiPost('admin/api/settings', { new_admin_password: np });
+    document.getElementById('gNewPass').value = '';
+    await loadStatus();
+    toast('Admin password updated');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function saveGeneralSettings() {
+  try {
+    const body = {
+      language: SEG.gLang,
+      quota_view_mode: SEG.gQView,
+      quota_show_hundredths: document.getElementById('gHundredths').checked,
+      hide_sidebar_brand: document.getElementById('gHideBrand').checked,
+      show_logs_tab: document.getElementById('gShowLogs').checked,
+      show_stats_tab: document.getElementById('gShowStats').checked,
+      dash_show_metrics: document.getElementById('gDashMetrics').checked,
+      dash_show_claude_quota: document.getElementById('gDashClaude').checked,
+      dash_show_gemini_quota: document.getElementById('gDashGemini').checked,
+      dash_show_nearest_reset: document.getElementById('gDashNearest').checked,
+      log_web_admin_requests: document.getElementById('gLogWebAdmin').checked,
+      standardized_error_handling: document.getElementById('gStdErr').checked,
+      clear_logs_on_exit: document.getElementById('gClearExit').checked
+    };
+    const np = document.getElementById('gNewPass').value.trim();
+    if (np) body.new_admin_password = np;
+    await apiPost('admin/api/settings', body);
+    document.getElementById('gNewPass').value = '';
+    await loadStatus();
+    toast('Settings saved');
+  } catch (e) { toast(e.message, true); }
+}
+
+function openLog(idx) {
+  const l = DATA?.logs?.[idx];
+  if (!l) return;
+  document.getElementById('logModalTitle').textContent = `${l.method} ${l.path} (${l.status})`;
+  document.getElementById('logModalMeta').textContent = `Model: ${l.model} | Account: ${l.account} | Tokens: ${l.tokens} | Latency: ${l.latency_ms} ms`;
+  const errWrap = document.getElementById('logModalErrWrap');
+  if (l.error_message) {
+    errWrap.classList.remove('hidden');
+    document.getElementById('logModalErr').textContent = l.error_message;
+  } else {
+    errWrap.classList.add('hidden');
+  }
+  document.getElementById('logModalReq').textContent = l.request_body || '(empty)';
+  document.getElementById('logModalResp').textContent = l.response_body || '(empty)';
+  document.getElementById('logModal').classList.remove('hidden');
+}
+
+async function clearLogs() { try { await apiPost('admin/api/logs/clear'); await loadStatus(); toast('Logs cleared'); } catch (e) { toast(e.message, true); } }
+async function resetStats() { try { await apiPost('admin/api/stats/reset'); await loadStatus(); toast('Stats reset'); } catch (e) { toast(e.message, true); } }
+
+loadStatus();
+</script>
+</body>
+</html>

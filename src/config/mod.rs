@@ -170,9 +170,18 @@ pub struct AppConfig {
     /// Custom regex/series model routing rules: `(pattern, target_model)`.
     #[serde(default)]
     pub model_routing_rules: Vec<(String, String)>,
-    /// Enable optional lightweight headless Web Admin UI at `/admin` (protected by `master_api_key`).
+    /// Enable optional lightweight headless Web Admin UI at `/` and `/admin`.
     #[serde(default)]
     pub web_admin_enabled: bool,
+    /// Public Base URL (e.g. from `AMR_BASE_URL`) for server/Docker mode endpoints and OAuth callback display.
+    #[serde(default)]
+    pub base_url: String,
+    /// Salted SHA-256 hash of the Web Admin UI password (set via `AMR_ADMIN_PASSWORD` or UI).
+    #[serde(default)]
+    pub admin_password_hash: String,
+    /// Log `/admin/api/*` and `/api/v1/*` requests into Traffic Logs.
+    #[serde(default)]
+    pub log_web_admin_requests: bool,
 }
 
 fn default_reasoning_mode_val() -> String {
@@ -341,6 +350,9 @@ impl Default for AppConfig {
             request_type_mode: default_request_type_mode(),
             model_routing_rules: Vec::new(),
             web_admin_enabled: false,
+            base_url: String::new(),
+            admin_password_hash: String::new(),
+            log_web_admin_requests: false,
         }
     }
 }

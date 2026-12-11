@@ -1,6 +1,7 @@
 pub mod autostart;
 pub mod cli;
 pub mod config;
+#[cfg(feature = "connectors")]
 pub mod connectors;
 pub mod i18n;
 pub mod proxy;
