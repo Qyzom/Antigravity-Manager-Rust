@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -61,6 +63,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -106,6 +110,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -167,6 +173,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -224,6 +232,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download all release artifacts
         uses: actions/download-artifact@v4
@@ -240,35 +250,27 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           VER="${TAG#v}"
           python3 - "$TAG" "$VER" << 'PYEOF' > release_body.md
-          import re
+          import subprocess
           import sys
 
           tag, ver = sys.argv[1], sys.argv[2]
-          ver_lines = []
-          prev_ver = None
+          prev_tag = None
           try:
-              with open("CHANGELOG.md", "r", encoding="utf-8") as f:
-                  lines = f.read().splitlines()
-              in_ver = False
-              for line in lines:
-                  if line.startswith(f"## [{ver}]"):
-                      in_ver = True
-                      continue
-                  if in_ver:
-                      if line.startswith("## ["):
-                          m = re.match(r"^## \[([^\]]+)\]", line)
-                          if m:
-                              prev_ver = m.group(1)
-                          break
-                      ver_lines.append(line)
-          except FileNotFoundError:
+              out = subprocess.check_output(
+                  ["git", "tag", "--sort=-v:refname"],
+                  text=True,
+              )
+              tags = [t.strip() for t in out.splitlines() if t.strip().startswith("v")]
+              if tag in tags:
+                  idx = tags.index(tag)
+                  if idx + 1 < len(tags):
+                      prev_tag = tags[idx + 1]
+              elif tags:
+                  prev_tag = tags[0]
+          except Exception:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver_lines:
-              for l in ver_lines:
-                  print(l)
-              print()
 
           base_dl = f"https://github.com/Qyzom/Antigravity-Manager-Rust/releases/download/{tag}"
 
@@ -293,8 +295,8 @@ jobs:
           print(f"- **Apple Silicon (ARM64):** [`AMR-{ver}-arm64.dmg`]({base_dl}/AMR-{ver}-arm64.dmg)")
           print(f"- **Intel (x86_64):** [`AMR-{ver}-x86_64.dmg`]({base_dl}/AMR-{ver}-x86_64.dmg)\n")
 
-          if prev_ver:
-              print(f"**Full Changelog**: https://github.com/Qyzom/Antigravity-Manager-Rust/compare/v{prev_ver}...{tag}")
+          if prev_tag:
+              print(f"**Full Changelog**: https://github.com/Qyzom/Antigravity-Manager-Rust/compare/{prev_tag}...{tag}")
           PYEOF
 
       - name: Create Release
