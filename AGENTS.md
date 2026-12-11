@@ -146,7 +146,7 @@ Use this table to jump straight to the right file for any issue:
 | **Model missing after sync / wrong effort order** | `src/config/models.rs` (`rebuild_models_from_accounts`, `compare_model_ids_by_effort`) | `show_experimental_models` must keep non-image models regardless of `recommended`; sort efforts `none < minimal < low < medium < high < xhigh < max`. |
 | **Stats reset / wrong % / time-range filter** | `src/proxy/stats.rs`, `src/app/timers.rs` | Persist `stats.json` atomically on every request; `get_stats_for_range(0..=3)` drives `Today / 7D / 30D / All Time`. |
 | **Old `config.json` breaks on update** | `src/config/persistence.rs` (`migrate_if_needed`) | Bump/adapt `config_version` migration rules when changing `AppConfig` fields. |
-| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/pages/*`, `ui/dialogs/modals.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 8 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
+| **UI layout, Dashboard cards, Settings toggles** | `ui/app.slint`, `ui/pages/*`, `ui/dialogs/modals.slint`, `ui/types.slint`, `ui/components/common.slint`, `src/app/i18n_bridge.rs`, `i18n/*.json` | Keep all 14 i18n JSONs, `TranslationBundle`, `I18nData`, and `apply_translations` in sync. |
 
 
 
@@ -173,10 +173,9 @@ Every documented endpoint, connector, CLI flag, and file path must match the act
 When bumping version `X.Y.Z`, update all of the following atomically:
 - `Cargo.toml` (`version = "X.Y.Z"`) and `Cargo.lock`
 - `README.md` (Version badge)
-- `CHANGELOG.md` (`## [X.Y.Z]`)
 
 ### Release Format & Workflow
 - **Tag:** `vX.Y.Z`
 - **Release Title:** `AMR vX.Y.Z`
-- **Release Notes Source:** `.github/workflows/release.yml` extracts `## [X.Y.Z]` from `CHANGELOG.md`.
+- **Release Notes Source:** `.github/workflows/release.yml` builds the download links and `Full Changelog` comparison link from git tags (`generate_release_notes: false`).
 - **Verification before release:** `cargo clippy --locked --lib -- -D warnings && cargo test --locked`.
