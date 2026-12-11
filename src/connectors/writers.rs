@@ -626,3 +626,111 @@ pub(crate) fn check_cline_status(path: &Path, config: &AppConfig) -> ConnectorSy
         ConnectorSyncStatus::Outdated
     }
 }
+
+// --- OpenClaw (~/.openclaw/openclaw.json) ---
+fn build_openclaw_provider(config: &AppConfig) -> Value {
+    let models: Vec<Value> = active_chat_models(config)
+        .into_iter()
+        .map(|(id, name)| {
+            let mut obj = Map::new();
+            obj.insert("id".to_string(), Value::String(id));
+            obj.insert("name".to_string(), Value::String(name));
+            Value::Object(obj)
+        })
+        .collect();
+    let mut prov = Map::new();
+    prov.insert("baseUrl".to_string(), Value::String(format!("{}/v1", base_http_url(config))));
+    prov.insert("apiKey".to_string(), Value::String(config.master_api_key.clone()));
+    prov.insert("api".to_string(), Value::String("openai-completions".to_string()));
+    prov.insert("models".to_string(), Value::Array(models));
+    Value::Object(prov)
+}
+
+pub(crate) fn sync_openclaw_api(path: &Path, config: &AppConfig, enable: bool) -> Result<(), String> {
+    let mut root = read_json_object(path)?;
+    let mut models_obj = match root.get("models") {
+        Some(Value::Object(m)) => m.clone(),
+        _ => Map::new(),
+    };
+    let mut providers = match models_obj.get("providers") {
+        Some(Value::Object(p)) => p.clone(),
+        _ => Map::new(),
+    };
+    if enable {
+        providers.insert("amr".to_string(), build_openclaw_provider(config));
+    } else {
+        providers.remove("amr");
+    }
+    models_obj.insert("providers".to_string(), Value::Object(providers));
+    root.insert("models".to_string(), Value::Object(models_obj));
+    write_json_object(path, &root)
+}
+
+pub(crate) fn check_openclaw_api_status(path: &Path, config: &AppConfig) -> ConnectorSyncStatus {
+    if !path.exists() {
+        return ConnectorSyncStatus::NotSynced;
+    }
+    let root = match read_json_object(path) {
+        Ok(r) => r,
+        Err(e) => return ConnectorSyncStatus::Error(e),
+    };
+    let Some(existing) = root.get("models").and_then(|m| m.get("providers")).and_then(|p| p.get("amr")) else {
+        return ConnectorSyncStatus::NotSynced;
+    };
+    if existing == &build_openclaw_provider(config) {
+        ConnectorSyncStatus::Synced
+    } else {
+        ConnectorSyncStatus::Outdated
+    }
+}
+
+// --- Factory Droid & Hermes (~/.factory/config.json, ~/.hermes/config.json) ---
+fn build_provider_amr_entry(config: &AppConfig) -> Value {
+    let models: Vec<Value> = active_chat_models(config)
+        .into_iter()
+        .map(|(id, name)| {
+            let mut obj = Map::new();
+            obj.insert("id".to_string(), Value::String(id));
+            obj.insert("name".to_string(), Value::String(name));
+            Value::Object(obj)
+        })
+        .collect();
+    let mut prov = Map::new();
+    prov.insert("base_url".to_string(), Value::String(format!("{}/v1", base_http_url(config))));
+    prov.insert("api_key".to_string(), Value::String(config.master_api_key.clone()));
+    prov.insert("models".to_string(), Value::Array(models));
+    Value::Object(prov)
+}
+
+pub(crate) fn sync_provider_amr_entry(path: &Path, config: &AppConfig, enable: bool) -> Result<(), String> {
+    let mut root = read_json_object(path)?;
+    let mut providers = match root.get("providers") {
+        Some(Value::Object(p)) => p.clone(),
+        _ => Map::new(),
+    };
+    if enable {
+        providers.insert("amr".to_string(), build_provider_amr_entry(config));
+    } else {
+        providers.remove("amr");
+    }
+    root.insert("providers".to_string(), Value::Object(providers));
+    write_json_object(path, &root)
+}
+
+pub(crate) fn check_provider_amr_entry_status(path: &Path, config: &AppConfig) -> ConnectorSyncStatus {
+    if !path.exists() {
+        return ConnectorSyncStatus::NotSynced;
+    }
+    let root = match read_json_object(path) {
+        Ok(r) => r,
+        Err(e) => return ConnectorSyncStatus::Error(e),
+    };
+    let Some(existing) = root.get("providers").and_then(|p| p.get("amr")) else {
+        return ConnectorSyncStatus::NotSynced;
+    };
+    if existing == &build_provider_amr_entry(config) {
+        ConnectorSyncStatus::Synced
+    } else {
+        ConnectorSyncStatus::Outdated
+    }
+}

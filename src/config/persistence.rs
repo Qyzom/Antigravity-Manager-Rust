@@ -51,6 +51,16 @@ impl AppConfig {
         if let Some(custom) = CUSTOM_CONFIG_PATH.get() {
             return custom.clone();
         }
+        if let Ok(env_cfg) = std::env::var("AMR_CONFIG") {
+            let trimmed = env_cfg.trim();
+            if !trimmed.is_empty() {
+                let p = PathBuf::from(trimmed);
+                if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+                    let _ = fs::create_dir_all(parent);
+                }
+                return p;
+            }
+        }
         let exe_portable = Self::portable_config_path();
         if exe_portable.exists() {
             return exe_portable;
@@ -189,7 +199,7 @@ impl AppConfig {
                         }
                     }
 
-                    if migrated {
+                    if migrated || cfg.apply_env_overrides() {
                         let _ = cfg.save();
                     }
 
@@ -209,9 +219,74 @@ impl AppConfig {
                 return Self::default();
             }
         }
-        let default_cfg = Self::default();
+        let mut default_cfg = Self::default();
+        default_cfg.apply_env_overrides();
         let _ = default_cfg.save();
         default_cfg
+    }
+
+    pub fn hash_admin_password(plain: &str) -> String {
+        let salt = uuid::Uuid::new_v4().simple().to_string();
+        let digest = sha256_hex(format!("{}:{}", salt, plain).as_bytes());
+        format!("sha256:{}:{}", salt, digest)
+    }
+
+    pub fn verify_admin_password(&self, candidate: &str) -> bool {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        if !self.admin_password_hash.is_empty() {
+            if let Some(rest) = self.admin_password_hash.strip_prefix("sha256:") {
+                if let Some((salt, expected_hex)) = rest.split_once(':') {
+                    let actual_hex = sha256_hex(format!("{}:{}", salt, candidate).as_bytes());
+                    return const_time_eq_bytes(actual_hex.as_bytes(), expected_hex.as_bytes());
+                }
+            }
+        }
+        let mk = self.master_api_key.trim();
+        !mk.is_empty() && const_time_eq_bytes(trimmed.as_bytes(), mk.as_bytes())
+    }
+
+    pub fn apply_env_overrides(&mut self) -> bool {
+        let mut changed = false;
+        if let Ok(base) = std::env::var("AMR_BASE_URL") {
+            let norm = base.trim().trim_end_matches('/').to_string();
+            if !norm.is_empty() && self.base_url != norm {
+                self.base_url = norm;
+                changed = true;
+            }
+        }
+        if let Ok(pass) = std::env::var("AMR_ADMIN_PASSWORD") {
+            let trimmed = pass.trim();
+            if !trimmed.is_empty() && !self.verify_admin_password(trimmed) {
+                self.admin_password_hash = Self::hash_admin_password(trimmed);
+                changed = true;
+            }
+        }
+        if let Ok(mk) = std::env::var("AMR_MASTER_API_KEY") {
+            let trimmed = mk.trim().to_string();
+            if !trimmed.is_empty() && self.master_api_key != trimmed {
+                self.master_api_key = trimmed;
+                changed = true;
+            }
+        }
+        if let Ok(host) = std::env::var("AMR_HOST") {
+            let trimmed = host.trim().to_string();
+            if !trimmed.is_empty() && self.host != trimmed {
+                self.host = trimmed;
+                changed = true;
+            }
+        }
+        if let Ok(port_str) = std::env::var("AMR_PORT") {
+            if let Ok(p) = port_str.trim().parse::<u16>() {
+                if p > 0 && self.port != p {
+                    self.port = p;
+                    changed = true;
+                }
+            }
+        }
+        changed
     }
 
     pub fn config_folder_info() -> (PathBuf, u64) {
@@ -248,6 +323,7 @@ impl AppConfig {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
+        let _ = fs::create_dir_all(parent);
         let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
         #[cfg(unix)]
         {
@@ -261,4 +337,80 @@ impl AppConfig {
         temporary.persist(&path).map_err(|error| error.error)?;
         Ok(())
     }
+}
+
+fn const_time_eq_bytes(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64) * 8;
+    let mut padded = data.to_vec();
+    padded.push(0x80);
+    while (padded.len() % 64) != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in padded.as_chunks::<64>().0 {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+    let mut out = String::with_capacity(64);
+    for word in h {
+        out.push_str(&format!("{:08x}", word));
+    }
+    out
 }

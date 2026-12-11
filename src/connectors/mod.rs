@@ -78,6 +78,26 @@ pub const CONNECTORS: &[ConnectorDescriptor] = &[
         name: "Cline / Roo Code",
         category: "API & MCP",
     },
+    ConnectorDescriptor {
+        id: "openclaw_api",
+        name: "OpenClaw — API",
+        category: "API",
+    },
+    ConnectorDescriptor {
+        id: "windsurf_mcp",
+        name: "Windsurf — MCP",
+        category: "MCP",
+    },
+    ConnectorDescriptor {
+        id: "factory_droid_api",
+        name: "Factory Droid — API",
+        category: "API",
+    },
+    ConnectorDescriptor {
+        id: "hermes_api",
+        name: "Hermes — API",
+        category: "API",
+    },
 ];
 
 pub fn migrate_legacy_connector_ids(config: &mut AppConfig) -> bool {
@@ -140,6 +160,10 @@ pub fn connector_config_path(id: &str) -> Option<PathBuf> {
         "deepseek_harness" => Some(home.join(".deepseek").join("config.json")),
         "cursor" => Some(home.join(".cursor").join("mcp.json")),
         "cline" => Some(home.join(".amr").join("connectors").join("cline-amr.json")),
+        "openclaw_api" => Some(home.join(".openclaw").join("openclaw.json")),
+        "windsurf_mcp" => Some(home.join(".codeium").join("windsurf").join("mcp_config.json")),
+        "factory_droid_api" => Some(home.join(".factory").join("config.json")),
+        "hermes_api" => Some(home.join(".hermes").join("config.json")),
         _ => None,
     }
 }
@@ -213,6 +237,10 @@ pub fn sync_connector(id: &str, config: &AppConfig, enable: bool) -> Result<(), 
         "deepseek_harness" => sync_deepseek_harness(&path, config, enable),
         "cursor" => sync_cursor(&path, config, enable),
         "cline" => sync_cline(&path, config, enable),
+        "openclaw_api" => sync_openclaw_api(&path, config, enable),
+        "windsurf_mcp" => sync_cursor(&path, config, enable),
+        "factory_droid_api" => sync_provider_amr_entry(&path, config, enable),
+        "hermes_api" => sync_provider_amr_entry(&path, config, enable),
         _ => Err(format!("Unsupported connector: {}", id)),
     }
 }
@@ -237,6 +265,10 @@ pub fn check_connector_status(id: &str, config: &AppConfig) -> ConnectorSyncStat
         "deepseek_harness" => check_deepseek_harness_status(&path, config),
         "cursor" => check_cursor_status(&path, config),
         "cline" => check_cline_status(&path, config),
+        "openclaw_api" => check_openclaw_api_status(&path, config),
+        "windsurf_mcp" => check_cursor_status(&path, config),
+        "factory_droid_api" => check_provider_amr_entry_status(&path, config),
+        "hermes_api" => check_provider_amr_entry_status(&path, config),
         _ => ConnectorSyncStatus::Error("Unknown connector".to_string()),
     }
 }

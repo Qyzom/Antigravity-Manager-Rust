@@ -7,9 +7,9 @@
 
 ## 1. Project Philosophy
 
-- **Single-Purpose Gateway:** AMR is strictly a standalone AI API proxy & quota balancer (OpenAI, Claude, Gemini Native, STT, MCP).
-- **100% Autonomous & Zero-Invasion:** Never require Antigravity IDE to be installed locally and never read, modify, or patch third-party app databases/files (`state.vscdb`, Keychain, `storage.json`). No OS-specific IDE account-switcher bloat.
-- **Zero Bloat & Zero Telemetry:** No WebViews, Chromium, Electron, Node.js, SQLite, or analytics. Keep `LICENSE` (`MIT`) intact.
+- **Modular Gateway & Tooling:** AMR is a standalone AI API proxy & quota balancer (OpenAI, Claude, Gemini Native, STT, MCP) with dedicated headless server (`amr-server`) and planned modular switcher/CLI tools.
+- **Zero Bloat & Zero Telemetry:** No WebViews, Chromium, Electron, Node.js, or analytics. Keep `LICENSE` (`MIT`) intact.
+- **Optional IDE Integration:** Core proxy (`amr` / `amr-server`) remains standalone without requiring Antigravity IDE; IDE/host account switching (`state.vscdb`, Keyring, `storage.json`) is scoped to dedicated switcher modules/binaries.
 
 ---
 
@@ -156,14 +156,13 @@ Use this table to jump straight to the right file for any issue:
 
 ### `README.md` Structure
 All updates to `README.md` must preserve the unified section order:
-1. Title, badges (`Version`, `License`, `Rust`, `Slint`), and one-line summary
-2. `## Overview`
-3. `## Comparison vs. Antigravity-Manager (\`lbjlaq/Antigravity-Manager\`)`
-4. `## Features (Relative to \`lbjlaq/Antigravity-Manager\`)`
-5. `## Roadmap`
-6. `## Installation` (Prebuilt Releases + Building from Source)
-7. `## Usage`
-8. `## License`
+1. Title, badges (`Version`, `License`, `Rust`, `Slint`, `Tokio`, `Axum`, `BoringSSL`, `Platforms`), one-line summary, and screenshots
+2. `## Comparison vs. Antigravity-Manager (\`lbjlaq/Antigravity-Manager\`)`
+3. `## Features` (collapsible `<details>` sections)
+4. `## Installation` (Prebuilt Releases, Building from Source, Docker)
+5. `## Usage`
+6. `## License`
+7. `## System Requirements`
 
 *(Do not include `## Project Structure` in `README.md`; repository layout belongs exclusively in `AGENTS.md`.)*
 

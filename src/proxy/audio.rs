@@ -5,15 +5,13 @@ use axum::{
     Json,
 };
 use base64::{engine::general_purpose, Engine as _};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Instant;
 
 use crate::config::UpstreamAccount;
 use crate::proxy::antigravity::{
-    build_web_search_payload, extract_clean_error_message, extract_grounding_info,
-    normalize_antigravity_upstream_model, GENERATE_ENDPOINTS,
+    extract_clean_error_message, normalize_antigravity_upstream_model, GENERATE_ENDPOINTS,
 };
 use crate::proxy::server::{build_upstream_headers_json, AppState};
 
@@ -84,17 +82,6 @@ pub(crate) fn pick_dynamic_gemini_model(state: &AppState, modality: &str, reques
         "search" => "gemini-3.5-flash-lite".to_string(),
         _ => "gemini-2.5-flash".to_string(),
     }
-}
-
-/// Request schema for /v1/search (Web Search / Google Grounding)
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct WebSearchRequest {
-    #[serde(default, alias = "q", alias = "prompt")]
-    pub query: String,
-    #[serde(default)]
-    pub domain: Option<String>,
-    #[serde(default)]
-    pub model: Option<String>,
 }
 
 /// Wraps raw linear PCM (little-endian 16-bit mono) in a standard 44-byte RIFF/WAVE header.
@@ -584,93 +571,6 @@ pub async fn handle_audio_transcriptions(
 }
 
 
-
-/// Handler for /v1/search (Antigravity GetWebSearchResults / Google Grounding)
-pub async fn handle_web_search(
-    State(state): State<AppState>,
-    Json(req): Json<WebSearchRequest>,
-) -> Response {
-    if !state.config.read().is_model_enabled("web-search") {
-        return error_response(
-            StatusCode::FORBIDDEN,
-            "AMR: Model 'web-search' is disabled by administrator in settings.".to_string(),
-            "model_disabled",
-        );
-    }
-    let start_time = Instant::now();
-    let query = req.query.trim().to_string();
-    if query.is_empty() {
-        return error_response(
-            StatusCode::BAD_REQUEST,
-            "Search query cannot be empty".to_string(),
-            "missing_query",
-        );
-    }
-
-    let target_model = pick_dynamic_gemini_model(&state, "search", req.model.as_deref());
-    let domain = req.domain.clone().filter(|d| !d.trim().is_empty());
-
-    let res = execute_generate_content(&state, &target_model, &target_model, |acc| {
-        build_web_search_payload(&query, domain.as_deref(), &target_model, acc.project_id.as_deref())
-    })
-    .await;
-
-    match res {
-        Ok((json_resp, account_name)) => {
-            let actual = json_resp.get("response").unwrap_or(&json_resp);
-            let parts = extract_candidate_parts(&json_resp);
-            let answer = collect_non_thought_text(parts);
-            let (search_queries, results, _sources_md) = extract_grounding_info(actual);
-            let grounding_metadata = actual
-                .pointer("/candidates/0/groundingMetadata")
-                .cloned()
-                .unwrap_or(Value::Null);
-
-            let elapsed_ms = start_time.elapsed().as_millis() as u64;
-            state.stats.record_detailed_request(
-                "POST",
-                "/v1/search",
-                "web-search",
-                200,
-                answer.len() as u64,
-                elapsed_ms,
-                &account_name,
-                "off",
-                "Content-Type: application/json",
-                &query,
-                &answer,
-                None,
-            );
-
-            (
-                StatusCode::OK,
-                Json(json!({
-                    "object": "web_search.result",
-                    "query": query,
-                    "domain": domain,
-                    "model": target_model,
-                    "answer": answer,
-                    "search_queries": search_queries,
-                    "results": results,
-                    "grounding_metadata": grounding_metadata
-                })),
-            )
-                .into_response()
-        }
-        Err((status, msg)) => {
-            let elapsed_ms = start_time.elapsed().as_millis() as u64;
-            state.stats.record_request(
-                "POST",
-                "/v1/search",
-                "web-search",
-                status.as_u16(),
-                0,
-                elapsed_ms,
-            );
-            error_response(status, msg, "web_search_error")
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

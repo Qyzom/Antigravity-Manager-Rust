@@ -1,0 +1,23 @@
+services:
+  amr-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AMR_ADMIN_PASSWORD: ${AMR_ADMIN_PASSWORD:-change-me-now}
+        AMR_BASE_URL: ${AMR_BASE_URL:-http://localhost:8045}
+    image: amr-server:latest
+    container_name: amr-server
+    restart: unless-stopped
+    ports:
+      - "${AMR_PORT:-8045}:8045"
+    environment:
+      AMR_HOST: 0.0.0.0
+      AMR_PORT: 8045
+      AMR_CONFIG: /data/amr.json
+      AMR_BASE_URL: ${AMR_BASE_URL:-http://localhost:8045}
+      AMR_ADMIN_PASSWORD: ${AMR_ADMIN_PASSWORD:-change-me-now}
+      AMR_MASTER_API_KEY: ${AMR_MASTER_API_KEY:-}
+      AMR_WEB_ADMIN: ${AMR_WEB_ADMIN:-true}
+    volumes:
+      - ./amr-data:/data

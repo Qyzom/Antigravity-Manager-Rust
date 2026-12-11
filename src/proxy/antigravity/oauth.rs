@@ -134,6 +134,10 @@ pub fn is_oauth_state_recently_completed(state: &str) -> bool {
 
 pub fn get_oauth_authorization_url(port: u16) -> String {
     let redirect_uri = format!("http://127.0.0.1:{}/oauth/callback", port);
+    get_oauth_authorization_url_with_redirect(&redirect_uri)
+}
+
+pub fn get_oauth_authorization_url_with_redirect(redirect_uri: &str) -> String {
     let state = generate_oauth_state();
     let scopes = [
         "openid",
@@ -150,7 +154,7 @@ pub fn get_oauth_authorization_url(port: u16) -> String {
         "{}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}&access_type=offline&prompt=consent",
         GOOGLE_AUTH_URL,
         get_google_client_id(),
-        url_encode(&redirect_uri),
+        url_encode(redirect_uri),
         url_encode(&scopes),
         url_encode(&state)
     )

@@ -1,192 +1,83 @@
-use super::AppState;
-use crate::config::{AppConfig, RoutingStrategy};
+use super::{configured_hub_user_agent, sync_account_quota_and_models, AppState};
+use crate::config::{AppConfig, CacheAffinityMode, DeviceProfile, RoutingStrategy, UpstreamAccount};
 use axum::{
-    extract::{Path, State},
-    http::{header, HeaderValue, StatusCode},
+    extract::{Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
     Json,
 };
+use parking_lot::RwLock;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 const MAX_ROUTING_RULES: usize = 64;
 const MAX_RULE_PATTERN_LEN: usize = 256;
+const SESSION_TTL: Duration = Duration::from_secs(24 * 3600);
+const MAX_SESSIONS: usize = 128;
 
-const ADMIN_HTML: &str = r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AMR Web Admin</title>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; background: #09090b; color: #fafafa; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px; }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
-  .card { background: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .stat { font-size: 22px; font-weight: 700; color: #4ade80; }
-  .lbl { font-size: 12px; color: #a1a1aa; margin-bottom: 4px; }
-  input, select, textarea, button { background: #09090b; color: #fafafa; border: 1px solid #27272a; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
-  button { cursor: pointer; background: #27272a; font-weight: 600; }
-  button.primary { background: #4ade80; color: #09090b; border-color: #4ade80; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #27272a; }
-  th { color: #a1a1aa; font-weight: 600; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #27272a; }
-  .ok { color: #4ade80; } .warn { color: #fbbf24; } .err { color: #f87171; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="top">
-    <div>
-      <h2 style="margin:0">AMR Headless Web Admin</h2>
-      <div class="lbl" id="ver">Connecting...</div>
-    </div>
-    <div class="row">
-      <input id="apikey" type="password" placeholder="Master API Key (sk-amr-...)" style="min-width:260px" />
-      <button class="primary" id="btn-refresh">Connect / Refresh</button>
-    </div>
-  </div>
-  <div id="err" class="lbl err" style="margin-bottom:12px"></div>
-  <div class="grid">
-    <div class="card"><div class="lbl">Total Requests</div><div class="stat" id="reqs">0</div></div>
-    <div class="card"><div class="lbl">Total Tokens</div><div class="stat" id="toks">0</div></div>
-    <div class="card"><div class="lbl">Avg Latency</div><div class="stat" id="lat">0 ms</div></div>
-    <div class="card"><div class="lbl">Active Accounts</div><div class="stat" id="accs">0</div></div>
-  </div>
-  <div class="card">
-    <h3 style="margin-top:0">Gateway Settings</h3>
-    <div class="row" style="margin-bottom:12px">
-      <label class="lbl">requestType Mode:
-        <select id="rtmode">
-          <option value="agent">agent</option>
-          <option value="standard">standard (1x)</option>
-          <option value="none">none</option>
-        </select>
-      </label>
-      <label class="lbl">Routing Strategy:
-        <select id="rstrat">
-          <option value="0">QuotaAware</option>
-          <option value="1">RoundRobin</option>
-          <option value="2">Failover</option>
-        </select>
-      </label>
-      <label class="lbl"><input type="checkbox" id="failover429" /> Failover on 429</label>
-    </div>
-    <div class="lbl">Regex / Series Model Routing Rules (one per line: <code>pattern => target</code>)</div>
-    <textarea id="rules" rows="4" style="width:100%;box-sizing:border-box;margin:6px 0 10px 0" placeholder="^claude-3-5-sonnet.* => claude-sonnet-4-6"></textarea>
-    <button class="primary" id="btn-save">Save Settings</button>
-  </div>
-  <div class="card">
-    <h3 style="margin-top:0">Accounts</h3>
-    <table>
-      <thead><tr><th>Account</th><th>Tier</th><th>Status</th><th>Claude</th><th>Gemini</th><th>Action</th></tr></thead>
-      <tbody id="acctbody"></tbody>
-    </table>
-  </div>
-</div>
-<script>
-const keyInput = document.getElementById('apikey');
-keyInput.value = localStorage.getItem('amr_admin_key') || '';
-document.getElementById('btn-refresh').addEventListener('click', loadStatus);
-document.getElementById('btn-save').addEventListener('click', saveSettings);
-function hdrs() {
-  const k = keyInput.value.trim();
-  localStorage.setItem('amr_admin_key', k);
-  return { 'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json' };
+const ADMIN_HTML: &str = include_str!("web_ui.html");
+
+static ADMIN_SESSIONS: OnceLock<RwLock<HashMap<String, Instant>>> = OnceLock::new();
+
+fn sessions_map() -> &'static RwLock<HashMap<String, Instant>> {
+    ADMIN_SESSIONS.get_or_init(|| RwLock::new(HashMap::new()))
 }
-function cell(text, cls) {
-  const td = document.createElement('td');
-  if (cls) td.className = cls;
-  td.textContent = String(text ?? '');
-  return td;
-}
-async function loadStatus() {
-  document.getElementById('err').textContent = '';
-  try {
-    const r = await fetch('/admin/api/status', { headers: hdrs() });
-    if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + await r.text());
-    const d = await r.json();
-    document.getElementById('ver').textContent = 'AMR v' + d.version + ' | Host ' + d.host + ':' + d.port;
-    document.getElementById('reqs').textContent = d.stats.total_requests;
-    document.getElementById('toks').textContent = d.stats.total_tokens;
-    document.getElementById('lat').textContent = d.stats.avg_latency_ms + ' ms';
-    document.getElementById('accs').textContent = d.accounts.filter(a => a.is_active).length + ' / ' + d.accounts.length;
-    document.getElementById('rtmode').value = d.settings.request_type_mode;
-    document.getElementById('rstrat').value = String(d.settings.routing_strategy_index);
-    document.getElementById('failover429').checked = !!d.settings.failover_on_429;
-    document.getElementById('rules').value = (d.settings.model_routing_rules || []).map(x => x[0] + ' => ' + x[1]).join('\n');
-    const tb = document.getElementById('acctbody');
-    tb.replaceChildren();
-    for (const a of d.accounts) {
-      const tr = document.createElement('tr');
-      tr.appendChild(cell(a.name));
-      const tdTier = document.createElement('td');
-      const badge = document.createElement('span');
-      badge.className = 'badge';
-      badge.textContent = String(a.tier ?? '');
-      tdTier.appendChild(badge);
-      tr.appendChild(tdTier);
-      tr.appendChild(cell(a.status, a.is_active ? 'ok' : 'err'));
-      tr.appendChild(cell(String(a.claude_percent) + '%'));
-      tr.appendChild(cell(String(a.gemini_percent) + '%'));
-      const tdAct = document.createElement('td');
-      const btn = document.createElement('button');
-      btn.textContent = a.is_active ? 'Disable' : 'Enable';
-      btn.addEventListener('click', () => toggleAcc(a.id));
-      tdAct.appendChild(btn);
-      tr.appendChild(tdAct);
-      tb.appendChild(tr);
+
+fn extract_session_token(headers: &HeaderMap) -> Option<String> {
+    if let Some(tok) = headers.get("x-amr-session").and_then(|v| v.to_str().ok()) {
+        let t = tok.trim();
+        if !t.is_empty() {
+            return Some(t.to_string());
+        }
     }
-  } catch (e) {
-    document.getElementById('err').textContent = e.message;
-  }
-}
-async function toggleAcc(id) {
-  document.getElementById('err').textContent = '';
-  const r = await fetch('/admin/api/accounts/' + encodeURIComponent(id) + '/toggle', { method: 'POST', headers: hdrs() });
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({}));
-    document.getElementById('err').textContent = d.error || ('HTTP ' + r.status);
-    return;
-  }
-  loadStatus();
-}
-async function saveSettings() {
-  document.getElementById('err').textContent = '';
-  const rawLines = document.getElementById('rules').value.split('\n').map(l => l.trim()).filter(Boolean);
-  const rules = [];
-  for (const l of rawLines) {
-    const parts = l.split('=>');
-    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
-      document.getElementById('err').textContent = 'Invalid routing rule (expected "pattern => target"): ' + l;
-      return;
+    if let Some(cookie_hdr) = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()) {
+        for part in cookie_hdr.split(';') {
+            let trimmed = part.trim();
+            if let Some(val) = trimmed.strip_prefix("amr_session=") {
+                let t = val.trim();
+                if !t.is_empty() {
+                    return Some(t.to_string());
+                }
+            }
+        }
     }
-    rules.push([parts[0].trim(), parts[1].trim()]);
-  }
-  const r = await fetch('/admin/api/settings', {
-    method: 'POST',
-    headers: hdrs(),
-    body: JSON.stringify({
-      request_type_mode: document.getElementById('rtmode').value,
-      routing_strategy_index: Number(document.getElementById('rstrat').value),
-      failover_on_429: document.getElementById('failover429').checked,
-      model_routing_rules: rules
-    })
-  });
-  if (!r.ok) {
-    document.getElementById('err').textContent = 'Save failed: ' + await r.text();
-    return;
-  }
-  loadStatus();
+    None
 }
-loadStatus();
-</script>
-</body>
-</html>"##;
+
+pub fn has_valid_session(headers: &HeaderMap) -> bool {
+    let Some(token) = extract_session_token(headers) else {
+        return false;
+    };
+    let now = Instant::now();
+    let map = sessions_map().read();
+    map.get(&token)
+        .is_some_and(|exp| *exp > now)
+}
+
+fn create_session() -> String {
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let now = Instant::now();
+    let mut map = sessions_map().write();
+    map.retain(|_, exp| *exp > now);
+    if map.len() >= MAX_SESSIONS {
+        if let Some(oldest_key) = map
+            .iter()
+            .min_by_key(|(_, exp)| *exp)
+            .map(|(k, _)| k.clone())
+        {
+            map.remove(&oldest_key);
+        }
+    }
+    map.insert(token.clone(), now + SESSION_TTL);
+    token
+}
 
 pub(super) async fn admin_page(State(state): State<AppState>) -> Response {
     if !state.config.read().web_admin_enabled {
@@ -201,7 +92,7 @@ pub(super) async fn admin_page(State(state): State<AppState>) -> Response {
     hdrs.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(
-            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",
         ),
     );
     hdrs.insert(
@@ -215,16 +106,101 @@ pub(super) async fn admin_page(State(state): State<AppState>) -> Response {
     resp
 }
 
-pub(super) async fn admin_status(State(state): State<AppState>) -> Response {
+#[derive(Debug, Deserialize)]
+pub(super) struct LoginRequest {
+    pub password: String,
+}
+
+pub(super) async fn admin_login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<LoginRequest>,
+) -> Response {
+    let ok = {
+        let cfg = state.config.read();
+        if !cfg.web_admin_enabled {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        cfg.verify_admin_password(&body.password)
+    };
+    if !ok {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"error": "Invalid admin password or Master API Key"})),
+        )
+            .into_response();
+    }
+    let token = create_session();
+    let is_https = {
+        let cfg = state.config.read();
+        cfg.base_url.trim().to_ascii_lowercase().starts_with("https://")
+    } || headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|p| p.trim().eq_ignore_ascii_case("https"));
+    let secure_attr = if is_https { "; Secure" } else { "" };
+    let cookie = format!(
+        "amr_session={}; Path=/; HttpOnly; SameSite=Strict{}; Max-Age={}",
+        token,
+        secure_attr,
+        SESSION_TTL.as_secs()
+    );
+    let mut resp = Json(json!({"ok": true})).into_response();
+    if let Ok(hv) = HeaderValue::from_str(&cookie) {
+        resp.headers_mut().insert(header::SET_COOKIE, hv);
+    }
+    resp
+}
+
+pub(super) async fn admin_logout(headers: HeaderMap) -> Response {
+    if let Some(token) = extract_session_token(&headers) {
+        sessions_map().write().remove(&token);
+    }
+    let mut resp = Json(json!({"ok": true})).into_response();
+    if let Ok(hv) = HeaderValue::from_str(
+        "amr_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+    ) {
+        resp.headers_mut().insert(header::SET_COOKIE, hv);
+    }
+    resp
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct StatusQuery {
+    pub range: Option<i32>,
+}
+
+pub(super) async fn admin_status(
+    State(state): State<AppState>,
+    Query(q): Query<StatusQuery>,
+) -> Response {
     let cfg = state.config.read().clone();
     if !cfg.web_admin_enabled {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let (total_requests, total_tokens, avg_latency_ms) = state.stats.get_metrics();
+
+    let range_idx = q.range.unwrap_or(0).clamp(0, 3);
+    let (all_reqs, _, _) = state.stats.get_metrics();
+    let (_, _, _, balancer_hit_rate, _) = state.balancer.get_metrics();
+    let rs = state.stats.get_stats_for_range(range_idx, balancer_hit_rate);
+    let mem_str = crate::sys_metrics::get_process_memory_string();
+
+    let effective_base_url = if !cfg.base_url.trim().is_empty() {
+        cfg.base_url.trim().trim_end_matches('/').to_string()
+    } else {
+        let host_disp = if cfg.host == "0.0.0.0" || cfg.host == "::" {
+            "127.0.0.1"
+        } else {
+            cfg.host.as_str()
+        };
+        format!("http://{}:{}", host_disp, cfg.port)
+    };
+
     let accounts: Vec<Value> = cfg
         .accounts
         .iter()
         .map(|a| {
+            let is_active_sel = cfg.active_account_id.as_deref() == Some(a.id.as_str());
             json!({
                 "id": a.id,
                 "name": a.name,
@@ -232,38 +208,207 @@ pub(super) async fn admin_status(State(state): State<AppState>) -> Response {
                 "tier": a.tier,
                 "status": a.status,
                 "is_active": a.is_active,
+                "is_selected": is_active_sel,
                 "claude_percent": a.claude_percent,
+                "claude_reset": a.claude_reset,
                 "gemini_percent": a.gemini_percent,
+                "gemini_reset": a.gemini_reset,
+                "error_message": a.error_message,
+                "models_count": a.available_models.len(),
             })
         })
         .collect();
+
+    let models: Vec<Value> = cfg
+        .models
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "display_name": m.display_name,
+                "provider": m.provider,
+                "tier": m.tier,
+                "is_enabled": m.is_enabled,
+                "supports_thinking": m.supports_thinking,
+                "availability_status": m.availability_status,
+                "quota_percent": m.quota_percent,
+                "notice": m.notice,
+                "available_accounts_count": m.available_accounts_count,
+                "max_tokens": m.max_tokens,
+                "max_output_tokens": m.max_output_tokens,
+            })
+        })
+        .collect();
+
+    let logs: Vec<Value> = state
+        .stats
+        .get_recent_logs()
+        .into_iter()
+        .take(100)
+        .map(|l| {
+            json!({
+                "id": l.id,
+                "time": l.time,
+                "method": l.method,
+                "path": l.path,
+                "model": l.model,
+                "status": l.status,
+                "tokens": l.tokens,
+                "prompt_tokens": l.prompt_tokens,
+                "completion_tokens": l.completion_tokens,
+                "thinking_tokens": l.thinking_tokens,
+                "latency_ms": l.latency_ms,
+                "account": l.account,
+                "reasoning_effort": l.reasoning_effort,
+                "error_message": l.error_msg,
+                "request_body": l.request_body,
+                "response_body": l.response_body,
+            })
+        })
+        .collect();
+
+    let stats_json = json!({
+        "range": range_idx,
+        "all_requests": all_reqs,
+        "total_requests": rs.total_requests,
+        "successful_requests": rs.successful_requests,
+        "error_requests": rs.error_requests,
+        "total_tokens": rs.total_tokens,
+        "prompt_tokens": rs.prompt_tokens,
+        "completion_tokens": rs.completion_tokens,
+        "thinking_tokens": rs.thinking_tokens,
+        "avg_latency_ms": rs.avg_latency_ms,
+        "max_latency_ms": rs.max_latency_ms,
+        "p50_latency_ms": rs.p50_latency_ms,
+        "p95_latency_ms": rs.p95_latency_ms,
+        "p99_latency_ms": rs.p99_latency_ms,
+        "claude_pct": rs.claude_pct,
+        "gemini_pct": rs.gemini_pct,
+        "cache_hit_rate": rs.cache_hit_rate,
+        "mcp_total": state.stats.mcp_total_calls.load(std::sync::atomic::Ordering::Relaxed),
+        "mcp_search": state.stats.mcp_search_calls.load(std::sync::atomic::Ordering::Relaxed),
+        "mcp_fetch": state.stats.mcp_fetch_calls.load(std::sync::atomic::Ordering::Relaxed),
+        "catalog_refreshes": state.stats.catalog_refreshes.load(std::sync::atomic::Ordering::Relaxed),
+    });
+
+    let mut settings_json = json!({
+        "language": cfg.language,
+        "base_url": cfg.base_url,
+        "request_type_mode": cfg.request_type_mode,
+        "routing_strategy_index": cfg.routing_strategy.to_index(),
+        "cache_affinity_mode_index": cfg.cache_affinity_mode.to_index(),
+        "failover_on_429": cfg.failover_on_429,
+        "quota_protection_threshold": cfg.quota_protection_threshold,
+        "request_timeout_secs": cfg.request_timeout_secs,
+        "heartbeat_interval_secs": cfg.heartbeat_interval_secs,
+        "model_routing_rules": cfg.model_routing_rules,
+        "show_experimental_models": cfg.show_experimental_models,
+        "hide_unavailable_models": cfg.hide_unavailable_models,
+        "log_enabled": cfg.log_enabled,
+        "mcp_enabled": cfg.mcp_enabled,
+        "standardized_error_handling": cfg.standardized_error_handling,
+        "enable_billing_emulation": cfg.enable_billing_emulation,
+    });
+    if let Some(m) = settings_json.as_object_mut() {
+        m.insert("lock_production_endpoints".into(), json!(cfg.lock_production_endpoints));
+        m.insert("cooldown_on_429".into(), json!(cfg.cooldown_on_429));
+        m.insert("cooldown_duration_secs".into(), json!(cfg.cooldown_duration_secs));
+        m.insert("cooldown_jitter_percent".into(), json!(cfg.cooldown_jitter_percent));
+        m.insert("spoof_platform".into(), json!(cfg.spoof_platform));
+        m.insert("spoof_ide_version".into(), json!(cfg.spoof_ide_version));
+        m.insert("spoof_arch".into(), json!(cfg.spoof_arch));
+        m.insert("spoof_tls_profile".into(), json!(cfg.spoof_tls_profile));
+        m.insert("auto_rotate_fp_on_limit".into(), json!(cfg.auto_rotate_fp_on_limit));
+        m.insert("max_concurrent_per_account".into(), json!(cfg.max_concurrent_per_account));
+        m.insert("request_pacing_ms".into(), json!(cfg.request_pacing_ms));
+        m.insert("spoof_sanitize_client_markers".into(), json!(cfg.spoof_sanitize_client_markers));
+        m.insert("waf_429_fold_retry".into(), json!(cfg.waf_429_fold_retry));
+        m.insert("spoof_anthropic_beta".into(), json!(cfg.spoof_anthropic_beta));
+        m.insert("spoof_claude_max_tokens".into(), json!(cfg.spoof_claude_max_tokens));
+        m.insert("spoof_session_id_fnv".into(), json!(cfg.spoof_session_id_fnv));
+        m.insert("spoof_thinking_signature".into(), json!(cfg.spoof_thinking_signature));
+        m.insert("thinking_off_to_low".into(), json!(cfg.thinking_off_to_low));
+        m.insert("quota_show_hundredths".into(), json!(cfg.quota_show_hundredths));
+        m.insert("quota_view_mode".into(), json!(cfg.quota_view_mode));
+        m.insert("hide_sidebar_brand".into(), json!(cfg.hide_sidebar_brand));
+        m.insert("show_logs_tab".into(), json!(cfg.show_logs_tab));
+        m.insert("show_stats_tab".into(), json!(cfg.show_stats_tab));
+        m.insert("dash_show_metrics".into(), json!(cfg.dash_show_metrics));
+        m.insert("dash_show_claude_quota".into(), json!(cfg.dash_show_claude_quota));
+        m.insert("dash_show_gemini_quota".into(), json!(cfg.dash_show_gemini_quota));
+        m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
+        m.insert("clear_logs_on_exit".into(), json!(cfg.clear_logs_on_exit));
+        m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
+    }
 
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "host": cfg.host,
         "port": cfg.port,
-        "stats": {
-            "total_requests": total_requests,
-            "total_tokens": total_tokens,
-            "avg_latency_ms": avg_latency_ms,
-        },
-        "settings": {
-            "request_type_mode": cfg.request_type_mode,
-            "routing_strategy_index": cfg.routing_strategy.to_index(),
-            "failover_on_429": cfg.failover_on_429,
-            "model_routing_rules": cfg.model_routing_rules,
-        },
+        "base_url": cfg.base_url,
+        "effective_base_url": effective_base_url,
+        "master_api_key": cfg.master_api_key,
+        "has_admin_password": !cfg.admin_password_hash.is_empty(),
+        "memory": mem_str,
+        "stats": stats_json,
+        "settings": settings_json,
         "accounts": accounts,
+        "models": models,
+        "logs": logs,
     }))
     .into_response()
 }
 
 #[derive(Debug, Deserialize)]
 pub(super) struct AdminSettingsUpdate {
+    pub language: Option<String>,
+    pub base_url: Option<String>,
+    pub new_admin_password: Option<String>,
+    pub regenerate_master_key: Option<bool>,
+    pub reset_spoofing_defaults: Option<bool>,
     pub request_type_mode: Option<String>,
     pub routing_strategy_index: Option<i32>,
+    pub cache_affinity_mode_index: Option<i32>,
     pub failover_on_429: Option<bool>,
+    pub quota_protection_threshold: Option<u8>,
+    pub request_timeout_secs: Option<u64>,
+    pub heartbeat_interval_secs: Option<u64>,
     pub model_routing_rules: Option<Vec<(String, String)>>,
+    pub show_experimental_models: Option<bool>,
+    pub hide_unavailable_models: Option<bool>,
+    pub log_enabled: Option<bool>,
+    pub mcp_enabled: Option<bool>,
+    pub standardized_error_handling: Option<bool>,
+    pub enable_billing_emulation: Option<bool>,
+    pub lock_production_endpoints: Option<bool>,
+    pub cooldown_on_429: Option<bool>,
+    pub cooldown_duration_secs: Option<u64>,
+    pub cooldown_jitter_percent: Option<u8>,
+    pub spoof_platform: Option<String>,
+    pub spoof_ide_version: Option<String>,
+    pub spoof_arch: Option<String>,
+    pub spoof_tls_profile: Option<String>,
+    pub auto_rotate_fp_on_limit: Option<bool>,
+    pub max_concurrent_per_account: Option<u32>,
+    pub request_pacing_ms: Option<u64>,
+    pub spoof_sanitize_client_markers: Option<bool>,
+    pub waf_429_fold_retry: Option<bool>,
+    pub spoof_anthropic_beta: Option<bool>,
+    pub spoof_claude_max_tokens: Option<u32>,
+    pub spoof_session_id_fnv: Option<bool>,
+    pub spoof_thinking_signature: Option<bool>,
+    pub thinking_off_to_low: Option<bool>,
+    pub quota_show_hundredths: Option<bool>,
+    pub quota_view_mode: Option<String>,
+    pub hide_sidebar_brand: Option<bool>,
+    pub show_logs_tab: Option<bool>,
+    pub show_stats_tab: Option<bool>,
+    pub dash_show_metrics: Option<bool>,
+    pub dash_show_claude_quota: Option<bool>,
+    pub dash_show_gemini_quota: Option<bool>,
+    pub dash_show_nearest_reset: Option<bool>,
+    pub clear_logs_on_exit: Option<bool>,
+    pub log_web_admin_requests: Option<bool>,
 }
 
 pub(super) async fn admin_update_settings(
@@ -274,7 +419,7 @@ pub(super) async fn admin_update_settings(
         if rules.len() > MAX_ROUTING_RULES {
             return (
                 StatusCode::BAD_REQUEST,
-                format!("Too many routing rules (max {})", MAX_ROUTING_RULES),
+                Json(json!({"error": format!("Too many routing rules (max {})", MAX_ROUTING_RULES)})),
             )
                 .into_response();
         }
@@ -282,24 +427,69 @@ pub(super) async fn admin_update_settings(
             if pat.len() > MAX_RULE_PATTERN_LEN || tgt.len() > MAX_RULE_PATTERN_LEN {
                 return (
                     StatusCode::BAD_REQUEST,
-                    format!("Rule pattern/target exceeds {} bytes", MAX_RULE_PATTERN_LEN),
+                    Json(json!({"error": format!("Rule pattern/target exceeds {} bytes", MAX_RULE_PATTERN_LEN)})),
                 )
                     .into_response();
             }
             if let Err(e) = crate::proxy::router::validate_routing_pattern(pat) {
                 return (
                     StatusCode::BAD_REQUEST,
-                    format!("Invalid routing pattern '{}': {}", pat, e),
+                    Json(json!({"error": format!("Invalid routing pattern '{}': {}", pat, e)})),
                 )
                     .into_response();
             }
         }
     }
 
+    let mut need_rebuild_models = false;
     {
         let mut cfg = state.config.write();
         if !cfg.web_admin_enabled {
             return StatusCode::NOT_FOUND.into_response();
+        }
+
+        if body.reset_spoofing_defaults == Some(true) {
+            let def = AppConfig::default();
+            cfg.lock_production_endpoints = def.lock_production_endpoints;
+            cfg.spoof_anthropic_beta = def.spoof_anthropic_beta;
+            cfg.spoof_session_id_fnv = def.spoof_session_id_fnv;
+            cfg.spoof_thinking_signature = def.spoof_thinking_signature;
+            cfg.spoof_claude_max_tokens = def.spoof_claude_max_tokens;
+            cfg.spoof_platform = def.spoof_platform;
+            cfg.spoof_ide_version = def.spoof_ide_version;
+            cfg.spoof_arch = def.spoof_arch;
+            cfg.spoof_tls_profile = def.spoof_tls_profile;
+            cfg.request_type_mode = def.request_type_mode;
+            cfg.waf_429_fold_retry = def.waf_429_fold_retry;
+            cfg.spoof_sanitize_client_markers = def.spoof_sanitize_client_markers;
+            cfg.cooldown_on_429 = def.cooldown_on_429;
+            cfg.cooldown_duration_secs = def.cooldown_duration_secs;
+            cfg.cooldown_jitter_percent = def.cooldown_jitter_percent;
+            cfg.auto_rotate_fp_on_limit = def.auto_rotate_fp_on_limit;
+            cfg.max_concurrent_per_account = def.max_concurrent_per_account;
+            cfg.request_pacing_ms = def.request_pacing_ms;
+            cfg.thinking_off_to_low = def.thinking_off_to_low;
+        }
+
+        if let Some(lang) = body.language {
+            cfg.language = crate::i18n::Language::from_str_code(&lang)
+                .to_str_code()
+                .to_string();
+        }
+        if let Some(base) = body.base_url {
+            cfg.base_url = base.trim().trim_end_matches('/').to_string();
+        }
+        if let Some(pw) = body.new_admin_password {
+            let trimmed = pw.trim();
+            if !trimmed.is_empty() {
+                cfg.admin_password_hash = AppConfig::hash_admin_password(trimmed);
+            }
+        }
+        if body.regenerate_master_key == Some(true) {
+            cfg.master_api_key = format!(
+                "sk-amr-{}",
+                &uuid::Uuid::new_v4().simple().to_string()[..16]
+            );
         }
         if let Some(rt) = body.request_type_mode {
             let norm = match rt.trim().to_ascii_lowercase().as_str() {
@@ -308,17 +498,162 @@ pub(super) async fn admin_update_settings(
                 _ => "agent",
             };
             cfg.request_type_mode = norm.to_string();
-            crate::proxy::antigravity::set_request_type_mode(norm);
         }
         if let Some(idx) = body.routing_strategy_index {
             cfg.routing_strategy = RoutingStrategy::from_index(idx);
         }
-        if let Some(f429) = body.failover_on_429 {
-            cfg.failover_on_429 = f429;
+        if let Some(idx) = body.cache_affinity_mode_index {
+            cfg.cache_affinity_mode = CacheAffinityMode::from_index(idx);
+        }
+        if let Some(v) = body.failover_on_429 {
+            cfg.failover_on_429 = v;
+        }
+        if let Some(v) = body.quota_protection_threshold {
+            cfg.quota_protection_threshold = v.min(99);
+        }
+        if let Some(v) = body.request_timeout_secs {
+            cfg.request_timeout_secs = v.clamp(10, 3600);
+        }
+        if let Some(v) = body.heartbeat_interval_secs {
+            cfg.heartbeat_interval_secs = v.clamp(1, 300);
         }
         if let Some(rules) = body.model_routing_rules {
             cfg.model_routing_rules = rules;
         }
+        if let Some(v) = body.show_experimental_models {
+            if cfg.show_experimental_models != v {
+                cfg.show_experimental_models = v;
+                need_rebuild_models = true;
+            }
+        }
+        if let Some(v) = body.hide_unavailable_models {
+            if cfg.hide_unavailable_models != v {
+                cfg.hide_unavailable_models = v;
+                need_rebuild_models = true;
+            }
+        }
+        if let Some(v) = body.log_enabled {
+            cfg.log_enabled = v;
+            state
+                .stats
+                .logging_enabled
+                .store(v, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(v) = body.mcp_enabled {
+            cfg.mcp_enabled = v;
+        }
+        if let Some(v) = body.standardized_error_handling {
+            cfg.standardized_error_handling = v;
+        }
+        if let Some(v) = body.enable_billing_emulation {
+            cfg.enable_billing_emulation = v;
+        }
+        if let Some(v) = body.lock_production_endpoints {
+            cfg.lock_production_endpoints = v;
+        }
+        if let Some(v) = body.cooldown_on_429 {
+            cfg.cooldown_on_429 = v;
+        }
+        if let Some(v) = body.cooldown_duration_secs {
+            cfg.cooldown_duration_secs = v.clamp(10, 86400);
+        }
+        if let Some(v) = body.cooldown_jitter_percent {
+            cfg.cooldown_jitter_percent = v.min(50);
+        }
+        if let Some(v) = body.spoof_platform {
+            cfg.spoof_platform = v;
+        }
+        if let Some(v) = body.spoof_ide_version {
+            cfg.spoof_ide_version = v;
+        }
+        if let Some(v) = body.spoof_arch {
+            cfg.spoof_arch = v;
+        }
+        if let Some(v) = body.spoof_tls_profile {
+            cfg.spoof_tls_profile = v;
+        }
+        if let Some(v) = body.auto_rotate_fp_on_limit {
+            cfg.auto_rotate_fp_on_limit = v;
+        }
+        if let Some(v) = body.max_concurrent_per_account {
+            cfg.max_concurrent_per_account = v.min(32);
+        }
+        if let Some(v) = body.request_pacing_ms {
+            cfg.request_pacing_ms = v.min(10000);
+        }
+        if let Some(v) = body.spoof_sanitize_client_markers {
+            cfg.spoof_sanitize_client_markers = v;
+        }
+        if let Some(v) = body.waf_429_fold_retry {
+            cfg.waf_429_fold_retry = v;
+        }
+        if let Some(v) = body.spoof_anthropic_beta {
+            cfg.spoof_anthropic_beta = v;
+        }
+        if let Some(v) = body.spoof_claude_max_tokens {
+            cfg.spoof_claude_max_tokens = v.clamp(1024, 200000);
+        }
+        if let Some(v) = body.spoof_session_id_fnv {
+            cfg.spoof_session_id_fnv = v;
+        }
+        if let Some(v) = body.spoof_thinking_signature {
+            cfg.spoof_thinking_signature = v;
+        }
+        if let Some(v) = body.thinking_off_to_low {
+            cfg.thinking_off_to_low = v;
+        }
+        if let Some(v) = body.quota_show_hundredths {
+            cfg.quota_show_hundredths = v;
+        }
+        if let Some(v) = body.quota_view_mode {
+            let norm = match v.trim().to_ascii_lowercase().as_str() {
+                "5hour" | "weekly" => v.trim().to_ascii_lowercase(),
+                _ => "both".to_string(),
+            };
+            cfg.quota_view_mode = norm;
+        }
+        if let Some(v) = body.hide_sidebar_brand {
+            cfg.hide_sidebar_brand = v;
+        }
+        if let Some(v) = body.show_logs_tab {
+            cfg.show_logs_tab = v;
+        }
+        if let Some(v) = body.show_stats_tab {
+            cfg.show_stats_tab = v;
+        }
+        if let Some(v) = body.dash_show_metrics {
+            cfg.dash_show_metrics = v;
+        }
+        if let Some(v) = body.dash_show_claude_quota {
+            cfg.dash_show_claude_quota = v;
+        }
+        if let Some(v) = body.dash_show_gemini_quota {
+            cfg.dash_show_gemini_quota = v;
+        }
+        if let Some(v) = body.dash_show_nearest_reset {
+            cfg.dash_show_nearest_reset = v;
+        }
+        if let Some(v) = body.clear_logs_on_exit {
+            cfg.clear_logs_on_exit = v;
+        }
+        if let Some(v) = body.log_web_admin_requests {
+            cfg.log_web_admin_requests = v;
+        }
+
+        if need_rebuild_models {
+            cfg.rebuild_models_from_accounts();
+        }
+
+        crate::proxy::antigravity::set_request_type_mode(&cfg.request_type_mode);
+        crate::proxy::antigravity::set_client_marker_sanitization_enabled(
+            cfg.spoof_sanitize_client_markers,
+        );
+        crate::proxy::antigravity::set_spoof_claude_max_tokens(cfg.spoof_claude_max_tokens);
+        crate::proxy::antigravity::set_spoof_session_id_fnv_enabled(cfg.spoof_session_id_fnv);
+        crate::proxy::antigravity::set_spoof_thinking_signature_enabled(
+            cfg.spoof_thinking_signature,
+        );
+        crate::proxy::server::headers::set_spoof_anthropic_beta_enabled(cfg.spoof_anthropic_beta);
     }
 
     AppConfig::save_async(&state.config).await;
@@ -366,4 +701,477 @@ pub(super) async fn admin_toggle_account(
     } else {
         StatusCode::NOT_FOUND.into_response()
     }
+}
+
+pub(super) async fn admin_refresh_account(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    if !state.config.read().web_admin_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let ok = sync_account_quota_and_models(&state, &id, true, true).await;
+    Json(json!({"ok": ok})).into_response()
+}
+
+pub(super) async fn admin_refresh_all_accounts(State(state): State<AppState>) -> Response {
+    let ids: Vec<String> = {
+        let cfg = state.config.read();
+        if !cfg.web_admin_enabled {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        cfg.accounts.iter().map(|a| a.id.clone()).collect()
+    };
+    let mut refreshed = 0usize;
+    for id in ids {
+        if sync_account_quota_and_models(&state, &id, true, false).await {
+            refreshed += 1;
+        }
+    }
+    Json(json!({"ok": true, "refreshed": refreshed})).into_response()
+}
+
+pub(super) async fn admin_delete_account(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    let removed = {
+        let mut cfg = state.config.write();
+        if !cfg.web_admin_enabled {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        let before = cfg.accounts.len();
+        cfg.accounts.retain(|a| a.id != id);
+        let did_remove = cfg.accounts.len() < before;
+        if did_remove {
+            if cfg.active_account_id.as_deref() == Some(id.as_str()) {
+                cfg.active_account_id = cfg.accounts.first().map(|a| a.id.clone());
+            }
+            cfg.rebuild_models_from_accounts();
+        }
+        did_remove
+    };
+    if removed {
+        state.balancer.clear_session_bindings(&id);
+        AppConfig::save_async(&state.config).await;
+        state
+            .cfg_version
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Json(json!({"ok": true})).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+pub(super) async fn admin_oauth_start(State(state): State<AppState>) -> Response {
+    let (port, base_url, web_enabled) = {
+        let cfg = state.config.read();
+        (
+            cfg.port,
+            cfg.base_url.trim().trim_end_matches('/').to_string(),
+            cfg.web_admin_enabled,
+        )
+    };
+    if !web_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let redirect_uri = if !base_url.is_empty() {
+        format!("{}/oauth/callback", base_url)
+    } else {
+        format!("http://127.0.0.1:{}/oauth/callback", port)
+    };
+    let auth_url = crate::proxy::antigravity::get_oauth_authorization_url_with_redirect(&redirect_uri);
+    Json(json!({
+        "auth_url": auth_url,
+        "redirect_uri": redirect_uri,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct OAuthCompleteRequest {
+    pub callback_url: String,
+}
+
+pub(super) async fn admin_oauth_complete(
+    State(state): State<AppState>,
+    Json(body): Json<OAuthCompleteRequest>,
+) -> Response {
+    let (port, base_url, web_enabled, tls_profile) = {
+        let cfg = state.config.read();
+        (
+            cfg.port,
+            cfg.base_url.trim().trim_end_matches('/').to_string(),
+            cfg.web_admin_enabled,
+            cfg.spoof_tls_profile.clone(),
+        )
+    };
+    if !web_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let raw = body.callback_url.trim();
+    let parsed_url = match url::Url::parse(raw) {
+        Ok(u) => u,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": "Invalid callback URL"})),
+            )
+                .into_response();
+        }
+    };
+    let mut code = None;
+    let mut oauth_state = None;
+    for (k, v) in parsed_url.query_pairs() {
+        if k == "code" {
+            code = Some(v.to_string());
+        } else if k == "state" {
+            oauth_state = Some(v.to_string());
+        }
+    }
+    let Some(code) = code.filter(|s| !s.is_empty()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Missing 'code' parameter in callback URL"})),
+        )
+            .into_response();
+    };
+    let Some(oauth_state) = oauth_state.filter(|s| !s.is_empty()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Missing 'state' parameter in callback URL"})),
+        )
+            .into_response();
+    };
+
+    if !crate::proxy::antigravity::consume_oauth_state(&oauth_state) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Invalid or expired OAuth state"})),
+        )
+            .into_response();
+    }
+
+    let redirect_uri = if !base_url.is_empty() {
+        format!("{}/oauth/callback", base_url)
+    } else {
+        format!("http://127.0.0.1:{}/oauth/callback", port)
+    };
+    let ua = configured_hub_user_agent(&state);
+    let client = super::build_gfe_wreq_client(super::resolve_tls_profile_idx(&tls_profile, "oauth"), None)
+        .unwrap_or_else(|_| state.http_client.clone());
+
+    let token_res = match crate::proxy::antigravity::exchange_code_with_ua(
+        &client,
+        &code,
+        &redirect_uri,
+        Some(&ua),
+    )
+    .await
+    {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({"error": format!("Token exchange failed: {}", e)})),
+            )
+                .into_response();
+        }
+    };
+
+    let email = crate::proxy::antigravity::fetch_user_info_with_ua(
+        &client,
+        &token_res.access_token,
+        Some(&ua),
+    )
+    .await
+    .map(|u| u.email)
+    .unwrap_or_else(|_| "Google User".to_string());
+
+    let (pid_opt, tier) = crate::proxy::antigravity::fetch_project_and_tier_with_ua(
+        &client,
+        &token_res.access_token,
+        Some(&ua),
+    )
+    .await;
+
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let acc_id = {
+        let mut cfg = state.config.write();
+        if let Some(existing) = cfg.accounts.iter_mut().find(|a| a.name == email) {
+            existing.api_key = token_res.access_token.clone();
+            if token_res.refresh_token.is_some() {
+                existing.refresh_token = token_res.refresh_token.clone();
+            }
+            if pid_opt.is_some() {
+                existing.project_id = pid_opt.clone();
+            }
+            existing.tier = tier;
+            existing.is_active = true;
+            existing.status = "ACTIVE".to_string();
+            existing.error_message = None;
+            existing.id.clone()
+        } else {
+            let new_id = uuid::Uuid::new_v4().to_string();
+            let acc = UpstreamAccount {
+                id: new_id.clone(),
+                name: email.clone(),
+                provider: "antigravity".to_string(),
+                base_url: "https://daily-cloudcode-pa.googleapis.com".to_string(),
+                api_key: token_res.access_token,
+                refresh_token: token_res.refresh_token,
+                project_id: pid_opt,
+                tier,
+                added_at: Some(now_ts),
+                device_profile: Some(DeviceProfile::generate()),
+                ..Default::default()
+            };
+            cfg.accounts.push(acc);
+            if cfg.active_account_id.is_none() {
+                cfg.active_account_id = Some(new_id.clone());
+            }
+            new_id
+        }
+    };
+
+    crate::proxy::antigravity::mark_oauth_state_completed(&oauth_state);
+    sync_account_quota_and_models(&state, &acc_id, true, false).await;
+    AppConfig::save_async(&state.config).await;
+    state
+        .cfg_version
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+    Json(json!({"ok": true, "email": email, "id": acc_id})).into_response()
+}
+
+pub(super) async fn admin_toggle_model(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    let found = {
+        let mut cfg = state.config.write();
+        if !cfg.web_admin_enabled {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        let mut target_state = None;
+        for m in &mut cfg.models {
+            if m.id == id {
+                m.is_enabled = !m.is_enabled;
+                target_state = Some(m.is_enabled);
+                break;
+            }
+        }
+        if let Some(enabled) = target_state {
+            for acc in &mut cfg.accounts {
+                for am in &mut acc.available_models {
+                    if am.id == id {
+                        am.disabled = !enabled;
+                    }
+                }
+            }
+            cfg.rebuild_models_from_accounts();
+            true
+        } else {
+            false
+        }
+    };
+    if found {
+        AppConfig::save_async(&state.config).await;
+        state
+            .cfg_version
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Json(json!({"ok": true})).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+pub(super) async fn admin_diagnose_model(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    if !state.config.read().web_admin_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let (status_code, latency_ms, message) =
+        crate::proxy::server::diagnostics::run_diagnostic_check(&state, &id).await;
+    Json(json!({
+        "status": status_code,
+        "latency_ms": latency_ms,
+        "message": message,
+    }))
+    .into_response()
+}
+
+pub(super) async fn admin_clear_logs(State(state): State<AppState>) -> Response {
+    if !state.config.read().web_admin_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    state.stats.clear_logs();
+    Json(json!({"ok": true})).into_response()
+}
+
+pub(super) async fn admin_reset_stats(State(state): State<AppState>) -> Response {
+    if !state.config.read().web_admin_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    state.stats.reset_stats();
+    Json(json!({"ok": true})).into_response()
+}
+
+pub(super) async fn asset_font_unbounded() -> Response {
+    const FONT: &[u8] = include_bytes!("../../../ui/fonts/Unbounded.ttf");
+    (
+        [
+            (header::CONTENT_TYPE, "font/ttf"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        FONT,
+    )
+        .into_response()
+}
+
+pub(super) async fn asset_logo() -> Response {
+    const LOGO: &[u8] = include_bytes!("../../../assets/logo.png");
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        LOGO,
+    )
+        .into_response()
+}
+
+pub(super) async fn admin_api_stats(
+    State(state): State<AppState>,
+    Query(q): Query<StatusQuery>,
+) -> Response {
+    let range_idx = q.range.unwrap_or(0).clamp(0, 3);
+    let (all_reqs, _, _) = state.stats.get_metrics();
+    let (_, _, _, balancer_hit_rate, _) = state.balancer.get_metrics();
+    let rs = state.stats.get_stats_for_range(range_idx, balancer_hit_rate);
+    Json(json!({
+        "range": range_idx,
+        "all_requests": all_reqs,
+        "total_requests": rs.total_requests,
+        "successful_requests": rs.successful_requests,
+        "error_requests": rs.error_requests,
+        "total_tokens": rs.total_tokens,
+        "prompt_tokens": rs.prompt_tokens,
+        "completion_tokens": rs.completion_tokens,
+        "thinking_tokens": rs.thinking_tokens,
+        "avg_latency_ms": rs.avg_latency_ms,
+        "max_latency_ms": rs.max_latency_ms,
+        "p50_latency_ms": rs.p50_latency_ms,
+        "p95_latency_ms": rs.p95_latency_ms,
+        "p99_latency_ms": rs.p99_latency_ms,
+        "claude_pct": rs.claude_pct,
+        "gemini_pct": rs.gemini_pct,
+        "cache_hit_rate": rs.cache_hit_rate,
+        "memory": crate::sys_metrics::get_process_memory_string(),
+        "mcp": {
+            "total": state.stats.mcp_total_calls.load(std::sync::atomic::Ordering::Relaxed),
+            "search": state.stats.mcp_search_calls.load(std::sync::atomic::Ordering::Relaxed),
+            "fetch": state.stats.mcp_fetch_calls.load(std::sync::atomic::Ordering::Relaxed),
+        },
+        "catalog_refreshes": state.stats.catalog_refreshes.load(std::sync::atomic::Ordering::Relaxed),
+    }))
+    .into_response()
+}
+
+pub(super) async fn admin_api_accounts(State(state): State<AppState>) -> Response {
+    let cfg = state.config.read().clone();
+    let accounts: Vec<Value> = cfg
+        .accounts
+        .iter()
+        .map(|a| {
+            json!({
+                "id": a.id,
+                "name": a.name,
+                "provider": a.provider,
+                "tier": a.tier,
+                "status": a.status,
+                "is_active": a.is_active,
+                "claude_percent": a.claude_percent,
+                "claude_reset": a.claude_reset,
+                "gemini_percent": a.gemini_percent,
+                "gemini_reset": a.gemini_reset,
+                "error_message": a.error_message,
+                "models_count": a.available_models.len(),
+            })
+        })
+        .collect();
+    Json(json!({ "accounts": accounts })).into_response()
+}
+
+pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response {
+    let cfg = state.config.read().clone();
+    let models: Vec<Value> = cfg
+        .models
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "display_name": m.display_name,
+                "provider": m.provider,
+                "tier": m.tier,
+                "is_enabled": m.is_enabled,
+                "supports_thinking": m.supports_thinking,
+                "availability_status": m.availability_status,
+                "quota_percent": m.quota_percent,
+                "available_accounts_count": m.available_accounts_count,
+            })
+        })
+        .collect();
+    Json(json!({ "models": models })).into_response()
+}
+
+pub(super) async fn admin_api_logs(State(state): State<AppState>) -> Response {
+    let logs: Vec<Value> = state
+        .stats
+        .get_recent_logs()
+        .into_iter()
+        .take(200)
+        .map(|l| {
+            json!({
+                "id": l.id,
+                "time": l.time,
+                "method": l.method,
+                "path": l.path,
+                "model": l.model,
+                "status": l.status,
+                "tokens": l.tokens,
+                "latency_ms": l.latency_ms,
+                "account": l.account,
+                "error_message": l.error_msg,
+            })
+        })
+        .collect();
+    Json(json!({ "logs": logs })).into_response()
+}
+
+pub(super) async fn admin_api_settings(State(state): State<AppState>) -> Response {
+    let cfg = state.config.read().clone();
+    Json(json!({
+        "host": cfg.host,
+        "port": cfg.port,
+        "base_url": cfg.base_url,
+        "language": cfg.language,
+        "request_type_mode": cfg.request_type_mode,
+        "routing_strategy_index": cfg.routing_strategy.to_index(),
+        "cache_affinity_mode_index": cfg.cache_affinity_mode.to_index(),
+        "failover_on_429": cfg.failover_on_429,
+        "quota_protection_threshold": cfg.quota_protection_threshold,
+        "model_routing_rules": cfg.model_routing_rules,
+        "log_enabled": cfg.log_enabled,
+        "log_web_admin_requests": cfg.log_web_admin_requests,
+        "mcp_enabled": cfg.mcp_enabled,
+    }))
+    .into_response()
 }
