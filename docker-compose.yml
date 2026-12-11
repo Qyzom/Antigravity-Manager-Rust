@@ -14,7 +14,7 @@ services:
     environment:
       AMR_HOST: 0.0.0.0
       AMR_PORT: 8045
-      AMR_CONFIG: /data/amr.json
+      AMR_CONFIG: /data/config.json
       AMR_BASE_URL: ${AMR_BASE_URL:-http://localhost:8045}
       AMR_ADMIN_PASSWORD: ${AMR_ADMIN_PASSWORD:-change-me-now}
       AMR_MASTER_API_KEY: ${AMR_MASTER_API_KEY:-}

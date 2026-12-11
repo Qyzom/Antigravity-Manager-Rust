@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/png" href="assets/logo.png" />
 <title>AMR — Antigravity Manager Rust</title>
 <style>
   @font-face {
@@ -736,29 +737,49 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Documentation &amp; REST API Reference</h1>
-          <div class="page-sub">AI inference gateways, MCP tools, and full Management / Stats REST API</div>
+          <div class="page-sub">Complete guide to AI protocol gateways, MCP tools, and /api/v1/* Management REST API</div>
         </div>
       </div>
 
       <div class="card">
-        <h3 class="card-title">AI Protocol Endpoints</h3>
+        <h3 class="card-title">Authentication &amp; Reverse Proxy</h3>
+        <div class="page-sub" style="margin-bottom:8px">Pass your Master API Key in <span class="mono">Authorization: Bearer &lt;key&gt;</span>, <span class="mono">x-api-key: &lt;key&gt;</span>, or <span class="mono">x-goog-api-key: &lt;key&gt;</span>.</div>
+        <div class="grid-2" style="margin-bottom:0">
+          <div class="inner-box"><div class="stat-lbl">Active Base URL</div><div id="docBaseUrl" class="mono" style="margin-top:4px;color:var(--text-soft)">-</div></div>
+          <div class="inner-box"><div class="stat-lbl">Storage Layout (Headless / Docker)</div><div class="mono" style="margin-top:4px;color:var(--muted)">/data/config.json · stats.json · thought_cache.json</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">1. OpenAI Chat, Codex Responses &amp; Image Generation</h3>
         <div class="doc-block">
-          <div class="between"><strong>OpenAI Chat, Codex Responses &amp; Images</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlOai').textContent)">Copy curl</button></div>
+          <div class="between"><strong>POST /v1/chat/completions · POST /v1/responses · GET /v1/models</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlOai').textContent)">Copy curl</button></div>
           <pre id="docCurlOai" class="mono"></pre>
         </div>
         <div class="doc-block">
-          <div class="between"><strong>Anthropic Claude Messages (/v1/messages)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlCl').textContent)">Copy curl</button></div>
+          <div class="between"><strong>POST /v1/images/generations (size, aspect_ratio, quality, b64_json/url)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlImg').textContent)">Copy curl</button></div>
+          <pre id="docCurlImg" class="mono"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">2. Anthropic Claude, Google Gemini, Audio STT &amp; MCP</h3>
+        <div class="doc-block">
+          <div class="between"><strong>POST /v1/messages (Anthropic Claude)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlCl').textContent)">Copy curl</button></div>
           <pre id="docCurlCl" class="mono"></pre>
         </div>
         <div class="doc-block">
-          <div class="between"><strong>Google Gemini Native (/v1beta/models) &amp; Audio STT (/v1/audio/transcriptions)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlGm').textContent)">Copy curl</button></div>
+          <div class="between"><strong>POST /v1beta/models/* · POST /v1/audio/transcriptions · POST /mcp</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlGm').textContent)">Copy curl</button></div>
           <pre id="docCurlGm" class="mono"></pre>
         </div>
       </div>
 
       <div class="card">
-        <h3 class="card-title">Management &amp; Stats REST API (/api/v1/*)</h3>
-        <div class="page-sub" style="margin-bottom:8px">Authenticate with <span class="mono">Authorization: Bearer &lt;master_api_key&gt;</span> (works even in pure headless mode <span class="mono">AMR_WEB_ADMIN=false</span>).</div>
+        <div class="between" style="margin-bottom:8px">
+          <h3 class="card-title" style="margin:0">3. Management &amp; Stats REST API (/api/v1/*)</h3>
+          <button class="btn sm primary" onclick="copyText(document.getElementById('docCurlMgmt').textContent)">Copy curl</button>
+        </div>
+        <div class="page-sub" style="margin-bottom:10px">Works in both Web UI mode and pure headless mode (<span class="mono">AMR_WEB_ADMIN=false</span>) using <span class="mono">Authorization: Bearer &lt;master_api_key&gt;</span>.</div>
         <div class="doc-block"><pre id="docCurlMgmt" class="mono"></pre></div>
       </div>
     </section>
@@ -1154,26 +1175,40 @@ function renderAll() {
   // Docs & API examples
   const b = DATA.effective_base_url;
   const k = DATA.master_api_key || 'sk-amr-...';
+  document.getElementById('docBaseUrl').textContent = b;
   document.getElementById('docCurlOai').textContent =
 `curl ${b}/v1/chat/completions \\
   -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\
-  -d '{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"Hello"}]}'
+  -d '{"model":"claude-sonnet-4-6","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
 
-# Codex Responses API: POST ${b}/v1/responses
-# Image Generation:    POST ${b}/v1/images/generations
-# Models List:         GET  ${b}/v1/models`;
+# Codex CLI Responses API:
+curl ${b}/v1/responses -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\
+  -d '{"model":"claude-sonnet-4-6","input":"Explain this diff"}'`;
+  document.getElementById('docCurlImg').textContent =
+`curl ${b}/v1/images/generations \\
+  -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\
+  -d '{"model":"gemini-3-pro-image","prompt":"minimalist dark server rack","size":"1024x1024","response_format":"b64_json"}'`;
   document.getElementById('docCurlCl').textContent =
 `curl ${b}/v1/messages \\
   -H "x-api-key: ${k}" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \\
   -d '{"model":"claude-sonnet-4-6","max_tokens":1024,"messages":[{"role":"user","content":"Hello"}]}'`;
   document.getElementById('docCurlGm').textContent =
-`# Gemini Native: POST ${b}/v1beta/models/gemini-2.5-pro:generateContent
-# Audio STT:     POST ${b}/v1/audio/transcriptions (multipart/form-data)
-# MCP Server:    POST ${b}/mcp (google_web_search, fetch_web_page)`;
+`# Gemini Native:
+curl "${b}/v1beta/models/gemini-2.5-pro:generateContent" -H "x-goog-api-key: ${k}" -H "Content-Type: application/json" \\
+  -d '{"contents":[{"parts":[{"text":"Hello"}]}]}'
+
+# Audio STT:
+curl ${b}/v1/audio/transcriptions -H "Authorization: Bearer ${k}" -F file=@audio.mp3 -F model=whisper-1
+
+# MCP Server (google_web_search, fetch_web_page):
+curl ${b}/mcp -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
   document.getElementById('docCurlMgmt').textContent =
-`GET    ${b}/api/v1/health                  # Public health probe
-GET    ${b}/api/v1/stats?range=0           # Stats (0=Today, 1=7D, 2=30D, 3=All)
-GET    ${b}/api/v1/accounts                # List accounts & quotas
+`curl ${b}/api/v1/stats?range=0 -H "Authorization: Bearer ${k}"
+
+GET    ${b}/api/v1/health                  # Public health probe
+GET    ${b}/api/v1/stats?range=0           # Range stats (0=Today, 1=7D, 2=30D, 3=All)
+GET    ${b}/api/v1/accounts                # List accounts, tiers & quotas
 POST   ${b}/api/v1/accounts/{id}/toggle    # Enable / disable account
 POST   ${b}/api/v1/accounts/{id}/refresh   # Sync quota & models
 DELETE ${b}/api/v1/accounts/{id}           # Delete account

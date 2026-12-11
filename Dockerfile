@@ -32,7 +32,7 @@ ARG AMR_BASE_URL=""
 
 ENV AMR_HOST=0.0.0.0 \
     AMR_PORT=8045 \
-    AMR_CONFIG=/data/amr.json \
+    AMR_CONFIG=/data/config.json \
     AMR_BASE_URL=${AMR_BASE_URL} \
     AMR_ADMIN_PASSWORD=${AMR_ADMIN_PASSWORD} \
     AMR_WEB_ADMIN=true \
