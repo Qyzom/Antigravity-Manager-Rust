@@ -286,6 +286,19 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
+          if ver == "1.4.0":
+              print("AMR 1.4.0 introduces a standalone headless server with a web control panel, Docker support, and a management API alongside the native desktop app.\n")
+              print("### Highlights\n")
+              print("- **Headless deployment:** Run `amr-server` with Docker or directly, with an optional web dashboard and authenticated management API.")
+              print("- **Account management:** More reliable quota refresh, preserved PRO trial tiers, per-account concurrency limits, and refresh interval controls in Settings.")
+              print("- **Security and persistence:** Configured account proxies fail closed, changed credentials revoke web sessions, and invalid configuration files are preserved on startup.")
+              print("- **Web dashboard:** Improved quota windows, status feedback, keyboard focus, and smaller-screen layout.")
+              print("- **Release reliability:** Locked dependency builds and release artifacts are checked before publication.\n")
+              print("### Upgrade notes\n")
+              print("- Docker Compose no longer supplies a default admin password. Set `AMR_ADMIN_PASSWORD` at runtime or use the generated master API key in `amr-data/config.json`.")
+              print("- Existing installations that used the old `change-me-now` password should change it; removing the default does not replace a password already stored in the config.")
+              print("- Changing the admin password or master key signs out existing web sessions.")
+              print("- Responses API requests must include the full conversation: stored response and item references are not supported.\n")
 
           base_dl = f"https://github.com/Qyzom/Antigravity-Manager-Rust/releases/download/{tag}"
 
