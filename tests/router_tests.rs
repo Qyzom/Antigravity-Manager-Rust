@@ -2591,6 +2591,19 @@ mod tests {
                 .header("content-type", "application/json").body(axum::body::Body::from(body.to_string())).unwrap();
             assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
         }
+        // Exercise both sides of the actual router body limit, not just its constant.
+        for (size, too_large) in [(100 * 1024 * 1024, false), (100 * 1024 * 1024 + 1, true)] {
+            let prefix = br#"{"input":""#;
+            let suffix = br#""}"#;
+            let mut body = Vec::with_capacity(size);
+            body.extend_from_slice(prefix);
+            body.resize(size - suffix.len(), b'a');
+            body.extend_from_slice(suffix);
+            let req = Request::post("/v1/responses").header("authorization", "Bearer test-master-key")
+                .header("content-type", "application/json").body(axum::body::Body::from(body)).unwrap();
+            let status = app.clone().oneshot(req).await.unwrap().status();
+            assert_eq!(status == StatusCode::PAYLOAD_TOO_LARGE, too_large, "body size: {size}");
+        }
         let req = Request::delete("/api/v1/logs").header("authorization", "Bearer test-master-key").body(axum::body::Body::empty()).unwrap();
         assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
         let req = Request::delete("/api/v1/logs").body(axum::body::Body::empty()).unwrap();
