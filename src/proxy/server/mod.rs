@@ -266,11 +266,7 @@ pub(crate) async fn refresh_account_token_and_save(
             acc.error_message = None;
         }
     }
-    let config_arc = state.config.clone();
-    tokio::task::spawn_blocking(move || {
-        let snapshot = config_arc.read().clone();
-        let _ = snapshot.save();
-    });
+    AppConfig::save_async(&state.config).await;
     state
         .cfg_version
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -409,7 +405,7 @@ async fn require_master_api_key(
             .into_response();
     }
 
-    if is_mgmt && admin_ui::has_valid_session(req.headers()) {
+    if is_mgmt && admin_ui::has_valid_session(req.headers(), &state.config.read()) {
         if !matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD)
             && !session_request_origin_matches(req.headers(), &state.config.read().base_url)
         {

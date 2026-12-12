@@ -152,6 +152,8 @@ cargo build --release --locked --no-default-features --bin amr-server
 
 ### Docker (Headless Server)
 
+Set a strong admin password at runtime, or sign in with the generated master API key stored in `amr-data/config.json`. Docker Compose does not set a default password.
+
 ```bash
 # With Web UI at / behind a reverse proxy or direct port
 AMR_BASE_URL=https://amr.example.com \

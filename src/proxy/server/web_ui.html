@@ -1071,8 +1071,8 @@ function renderAll() {
   const activeAccs = DATA.accounts.filter(a => a.is_active);
   const clAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.claude_percent, 0) / activeAccs.length) : 0;
   const gmAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.gemini_percent, 0) / activeAccs.length) : 0;
-  const clReset = activeAccs[0]?.claude_reset || '-';
-  const gmReset = activeAccs[0]?.gemini_reset || '-';
+  const clReset = DATA.nearest_resets.claude;
+  const gmReset = DATA.nearest_resets.gemini;
 
   document.getElementById('dCl5hReset').textContent = '5h Reset: ' + clReset;
   document.getElementById('dCl5hLbl').textContent = `5-Hour Rolling: ${quotaFormat(clAvg)}% Available`;
@@ -1096,7 +1096,7 @@ function renderAll() {
     const bar = document.getElementById('d' + prefix + 'WeekBar');
     bar.className = 'prog ' + pctClass(weekly);
     bar.firstElementChild.style.width = weekly + '%';
-    document.getElementById('d' + prefix + 'WeekReset').textContent = 'Resets ' + (activeAccs[0]?.[field + '_weekly_reset'] || '-');
+    document.getElementById('d' + prefix + 'WeekReset').textContent = 'Resets ' + DATA.nearest_resets[field + '_weekly'];
   }
 
   document.getElementById('dPoolBadge').textContent = `Account Pool: ${activeAccs.length} active`;

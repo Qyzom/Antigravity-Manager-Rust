@@ -612,11 +612,11 @@ platform_str,
             let in_tok = claude_resp
                 .pointer("/usage/input_tokens")
                 .and_then(|v| v.as_u64())
-                .unwrap_or(50);
+                .unwrap_or(0);
             let out_tok = claude_resp
                 .pointer("/usage/output_tokens")
                 .and_then(|v| v.as_u64())
-                .unwrap_or(150);
+                .unwrap_or(0);
             let cached_tok = claude_resp
                 .pointer("/usage/cache_read_input_tokens")
                 .and_then(|v| v.as_u64())
@@ -683,6 +683,14 @@ platform_str,
         }
 
         let upstream_url = format!("{}/v1/messages", account.base_url.trim_end_matches('/'));
+        let (max_concurrent, pacing_ms) = {
+            let cfg = state.config.read();
+            (cfg.max_concurrent_per_account, cfg.request_pacing_ms)
+        };
+        let slot_guard = state.balancer
+            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
+            .await;
+
         let client = match state.get_client_for_account(account) {
             Ok(client) => client,
             Err(_) => return (super::proxy_client_error(state), true),
@@ -730,7 +738,10 @@ platform_str,
                 .header(header::CACHE_CONTROL, "no-cache, no-transform")
                 .header(header::CONNECTION, "keep-alive")
                 .header("x-accel-buffering", "no")
-                .body(Body::from_stream(stream))
+                .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
+                    stream,
+                    slot_guard,
+                )))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             (r, false)
         } else {
@@ -755,13 +766,14 @@ platform_str,
                 let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
                 crate::proxy::server::mark_account_auth_error(state, account, status, &clean);
             }
-            state.stats.record_request(
-                "POST",
-                "/v1/messages",
-                requested_model,
-                status.as_u16(),
-                50,
-                lat,
+            let (total, input, output, cached) = if status.is_success() {
+                super::openai_handler::direct_usage(&text, true)
+            } else {
+                (0, 0, 0, 0)
+            };
+            state.stats.record_detailed_request_full(
+                "POST", "/v1/messages", requested_model, status.as_u16(),
+                total, input, output, cached, lat, &account.name, effort_str, "", "", "", None,
             );
             let mut resp = (status, text).into_response();
             resp.headers_mut().insert(
@@ -773,3 +785,38 @@ platform_str,
     }
 }
 
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+    use std::{sync::{atomic::AtomicU64, Arc}, time::Duration};
+
+    #[tokio::test]
+    async fn direct_claude_stream_holds_account_slot() {
+        let router = axum::Router::new()
+            .route("/v1/messages", axum::routing::post(|| async { "data: [DONE]\n\n" }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let cfg = crate::config::AppConfig { max_concurrent_per_account: 1, request_pacing_ms: 0, ..Default::default() };
+        let state = AppState {
+            config: Arc::new(parking_lot::RwLock::new(cfg)),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Arc::new(AtomicU64::new(0)),
+            proxy_clients: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        };
+        let payload = json!({"model": "test-model", "messages": [{"role": "user", "content": "Hi"}], "stream": true});
+        let account = crate::config::UpstreamAccount {
+            id: "anthropic".into(), provider: "anthropic".into(), api_key: "test-key".into(),
+            base_url: format!("http://{}", address), ..Default::default()
+        };
+        let (response, _) = execute_claude_request(&state, &payload, &account, "test-model", Instant::now()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(tokio::time::timeout(Duration::from_millis(20), state.balancer.acquire_account_slot(&account.id, 1, 0)).await.is_err());
+        drop(response);
+        assert!(tokio::time::timeout(Duration::from_secs(1), state.balancer.acquire_account_slot(&account.id, 1, 0)).await.is_ok());
+        server.abort();
+    }
+}

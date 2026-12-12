@@ -24,9 +24,14 @@ const MAX_LOGIN_SOURCES: usize = 4096;
 
 const ADMIN_HTML: &str = include_str!("web_ui.html");
 
-static ADMIN_SESSIONS: OnceLock<RwLock<HashMap<String, Instant>>> = OnceLock::new();
+struct AdminSession {
+    expires: Instant,
+    credentials: String,
+}
 
-fn sessions_map() -> &'static RwLock<HashMap<String, Instant>> {
+static ADMIN_SESSIONS: OnceLock<RwLock<HashMap<String, AdminSession>>> = OnceLock::new();
+
+fn sessions_map() -> &'static RwLock<HashMap<String, AdminSession>> {
     ADMIN_SESSIONS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
@@ -67,17 +72,17 @@ fn extract_session_token(headers: &HeaderMap) -> Option<String> {
     None
 }
 
-pub fn has_valid_session(headers: &HeaderMap) -> bool {
+pub fn has_valid_session(headers: &HeaderMap, cfg: &AppConfig) -> bool {
     let Some(token) = extract_session_token(headers) else {
         return false;
     };
     let now = Instant::now();
     let map = sessions_map().read();
     map.get(&token)
-        .is_some_and(|exp| *exp > now)
+        .is_some_and(|session| session.expires > now && session.credentials == cfg.admin_session_fingerprint())
 }
 
-fn create_session() -> String {
+fn create_session(cfg: &AppConfig) -> String {
     let token = format!(
         "{}{}",
         uuid::Uuid::new_v4().simple(),
@@ -85,17 +90,17 @@ fn create_session() -> String {
     );
     let now = Instant::now();
     let mut map = sessions_map().write();
-    map.retain(|_, exp| *exp > now);
+    map.retain(|_, session| session.expires > now);
     if map.len() >= MAX_SESSIONS {
         if let Some(oldest_key) = map
             .iter()
-            .min_by_key(|(_, exp)| *exp)
+            .min_by_key(|(_, session)| session.expires)
             .map(|(k, _)| k.clone())
         {
             map.remove(&oldest_key);
         }
     }
-    map.insert(token.clone(), now + SESSION_TTL);
+    map.insert(token.clone(), AdminSession { expires: now + SESSION_TTL, credentials: cfg.admin_session_fingerprint() });
     token
 }
 
@@ -144,7 +149,7 @@ pub(super) async fn admin_login(
     if !allow_login_attempt(ip) {
         return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": "Too many login attempts. Try again later."}))).into_response();
     }
-    let ok = {
+    let token = {
         let cfg = state.config.read();
         if !cfg.web_admin_enabled {
             return StatusCode::NOT_FOUND.into_response();
@@ -155,16 +160,14 @@ pub(super) async fn admin_login(
                 Json(json!({"error": "Configure a non-empty Master API Key before using Web Admin"})),
             ).into_response();
         }
-        cfg.verify_admin_password(&body.password)
+        if !cfg.verify_admin_password(&body.password) {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Invalid admin password or Master API Key"})),
+            ).into_response();
+        }
+        create_session(&cfg)
     };
-    if !ok {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({"error": "Invalid admin password or Master API Key"})),
-        )
-            .into_response();
-    }
-    let token = create_session();
     let is_https = {
         let cfg = state.config.read();
         cfg.base_url.trim().to_ascii_lowercase().starts_with("https://")
@@ -385,6 +388,12 @@ pub(super) async fn admin_status(
         "port": cfg.port,
         "base_url": cfg.base_url,
         "effective_base_url": effective_base_url,
+        "nearest_resets": {
+            "claude": cfg.nearest_claude_reset(),
+            "claude_weekly": cfg.nearest_claude_weekly_reset(),
+            "gemini": cfg.nearest_gemini_reset(),
+            "gemini_weekly": cfg.nearest_gemini_weekly_reset(),
+        },
         "master_api_key": cfg.master_api_key,
         "has_admin_password": !cfg.admin_password_hash.is_empty(),
         "memory": mem_str,
@@ -482,9 +491,6 @@ pub(super) async fn admin_update_settings(
     let mut need_rebuild_models = false;
     {
         let mut cfg = state.config.write();
-        if !cfg.web_admin_enabled {
-            return StatusCode::NOT_FOUND.into_response();
-        }
 
         if body.reset_spoofing_defaults == Some(true) {
             let def = AppConfig::default();
@@ -709,9 +715,6 @@ pub(super) async fn admin_toggle_account(
     let mut now_active = false;
     {
         let mut cfg = state.config.write();
-        if !cfg.web_admin_enabled {
-            return StatusCode::NOT_FOUND.into_response();
-        }
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id) {
             acc.is_active = !acc.is_active;
             now_active = acc.is_active;
@@ -745,9 +748,6 @@ pub(super) async fn admin_refresh_account(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Response {
-    if !state.config.read().web_admin_enabled {
-        return StatusCode::NOT_FOUND.into_response();
-    }
     let ok = sync_account_quota_and_models(&state, &id, true, true).await;
     Json(json!({"ok": ok})).into_response()
 }
@@ -775,9 +775,6 @@ pub(super) async fn admin_delete_account(
 ) -> Response {
     let removed = {
         let mut cfg = state.config.write();
-        if !cfg.web_admin_enabled {
-            return StatusCode::NOT_FOUND.into_response();
-        }
         let before = cfg.accounts.len();
         cfg.accounts.retain(|a| a.id != id);
         let did_remove = cfg.accounts.len() < before;
@@ -993,9 +990,6 @@ pub(super) async fn admin_toggle_model(
 ) -> Response {
     let found = {
         let mut cfg = state.config.write();
-        if !cfg.web_admin_enabled {
-            return StatusCode::NOT_FOUND.into_response();
-        }
         let mut target_state = None;
         for m in &mut cfg.models {
             if m.id == id {
@@ -1033,9 +1027,6 @@ pub(super) async fn admin_diagnose_model(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Response {
-    if !state.config.read().web_admin_enabled {
-        return StatusCode::NOT_FOUND.into_response();
-    }
     let (status_code, latency_ms, message) =
         crate::proxy::server::diagnostics::run_diagnostic_check(&state, &id).await;
     Json(json!({
@@ -1047,9 +1038,6 @@ pub(super) async fn admin_diagnose_model(
 }
 
 pub(super) async fn admin_clear_logs(State(state): State<AppState>) -> Response {
-    if !state.config.read().web_admin_enabled {
-        return StatusCode::NOT_FOUND.into_response();
-    }
     state.stats.clear_logs();
     Json(json!({"ok": true})).into_response()
 }

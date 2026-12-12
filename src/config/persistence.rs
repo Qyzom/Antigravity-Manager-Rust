@@ -19,16 +19,20 @@ impl AppConfig {
     pub fn save_in_background(config: &std::sync::Arc<parking_lot::RwLock<AppConfig>>) {
         let cfg_arc = std::sync::Arc::clone(config);
         std::thread::spawn(move || {
-            let snapshot = cfg_arc.read().clone();
-            let _ = snapshot.save();
+            // Keep the read guard until persistence completes: a newer writer
+            // cannot commit and then be overwritten by this older snapshot.
+            let cfg = cfg_arc.read();
+            let _ = cfg.save();
         });
     }
 
     pub async fn save_async(config: &std::sync::Arc<parking_lot::RwLock<AppConfig>>) {
         let cfg_arc = std::sync::Arc::clone(config);
         let _ = tokio::task::spawn_blocking(move || {
-            let snapshot = cfg_arc.read().clone();
-            let _ = snapshot.save();
+            // Keep the read guard until persistence completes: a newer writer
+            // cannot commit and then be overwritten by this older snapshot.
+            let cfg = cfg_arc.read();
+            let _ = cfg.save();
         })
         .await;
     }
@@ -122,7 +126,7 @@ impl AppConfig {
         changed
     }
 
-    pub fn load() -> Self {
+    pub fn load() -> std::io::Result<Self> {
         let path = Self::config_path();
         if path.exists() {
             if let Ok(content) = fs::read_to_string(&path) {
@@ -199,30 +203,35 @@ impl AppConfig {
                         }
                     }
 
-                    if migrated || cfg.apply_env_overrides() {
+                    let env_changed = cfg.apply_env_overrides();
+                    if migrated || env_changed {
                         let _ = cfg.save();
                     }
 
-                    return cfg;
+                    return Ok(cfg);
                 } else {
                     log::error!(
                         "Failed to parse config at {:?}; preserving existing file on disk",
                         path
                     );
-                    return Self::default();
+                    return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid configuration at {}", path.display())));
                 }
             } else {
                 log::error!(
                     "Failed to read config at {:?}; preserving existing file on disk",
                     path
                 );
-                return Self::default();
+                return Err(std::io::Error::other(format!("Cannot read configuration at {}", path.display())));
             }
         }
         let mut default_cfg = Self::default();
         default_cfg.apply_env_overrides();
         let _ = default_cfg.save();
-        default_cfg
+        Ok(default_cfg)
+    }
+
+    pub(crate) fn admin_session_fingerprint(&self) -> String {
+        sha256_hex(format!("{}:{}{}", self.master_api_key.len(), self.master_api_key, self.admin_password_hash).as_bytes())
     }
 
     pub fn hash_admin_password(plain: &str) -> String {

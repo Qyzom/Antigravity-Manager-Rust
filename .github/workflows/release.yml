@@ -31,7 +31,7 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev cmake clang libclang-dev perl nasm
 
       - name: Build AMR Release
-        run: cargo build --release --bin amr
+        run: cargo build --release --locked --bin amr
 
       - name: Package AppImage, DEB and RPM
         shell: bash
@@ -75,7 +75,7 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev cmake clang libclang-dev perl nasm
 
       - name: Build AMR ARM64 Release
-        run: cargo build --release --bin amr
+        run: cargo build --release --locked --bin amr
 
       - name: Package Linux ARM64 (AppImage, DEB, RPM)
         shell: bash
@@ -138,7 +138,7 @@ jobs:
 
       - name: Build AMR x86_64
         shell: pwsh
-        run: cargo build --release --target x86_64-pc-windows-msvc --bin amr
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc --bin amr
 
       - name: Setup MSVC ARM64 environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -147,7 +147,7 @@ jobs:
 
       - name: Build AMR ARM64
         continue-on-error: true
-        run: cargo build --release --target aarch64-pc-windows-msvc --bin amr
+        run: cargo build --release --locked --target aarch64-pc-windows-msvc --bin amr
 
       - name: Rename to standard release format
         shell: bash
@@ -228,7 +228,7 @@ jobs:
   create-release:
     name: Publish GitHub Release (AppImage, DEB, RPM, EXE, DMG)
     needs: [build-linux, build-linux-arm64, build-windows, build-macos]
-    if: always() && startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && needs.build-macos.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -252,8 +252,23 @@ jobs:
           python3 - "$TAG" "$VER" << 'PYEOF' > release_body.md
           import subprocess
           import sys
+          from pathlib import Path
+          import tomllib
 
           tag, ver = sys.argv[1], sys.argv[2]
+          with open("Cargo.toml", "rb") as manifest:
+              manifest_ver = tomllib.load(manifest)["package"]["version"]
+          if ver != manifest_ver:
+              sys.exit(f"Tag {tag} does not match Cargo.toml version {manifest_ver}")
+
+          required = [
+              f"AMR_{ver}_amd64.deb", f"AMR-{ver}-1.x86_64.rpm",
+              f"AMR-{ver}-x86_64.AppImage", f"AMR-{ver}-x86_64.exe",
+              f"AMR-{ver}-arm64.dmg", f"AMR-{ver}-x86_64.dmg",
+          ]
+          missing = [name for name in required if not (Path("dist") / name).is_file()]
+          if missing:
+              sys.exit("Missing required release artifacts: " + ", ".join(missing))
           prev_tag = None
           try:
               out = subprocess.check_output(
@@ -275,25 +290,20 @@ jobs:
           base_dl = f"https://github.com/Qyzom/Antigravity-Manager-Rust/releases/download/{tag}"
 
           print("### 📦 Downloads\n")
-          print("#### 🐧 DEB (Ubuntu / Debian / Mint)")
-          print(f"- **x86_64:** [`AMR_{ver}_amd64.deb`]({base_dl}/AMR_{ver}_amd64.deb)")
-          print(f"- **ARM64:** [`AMR_{ver}_arm64.deb`]({base_dl}/AMR_{ver}_arm64.deb)\n")
-
-          print("#### 🐧 RPM (Fedora / RHEL / openSUSE)")
-          print(f"- **x86_64:** [`AMR-{ver}-1.x86_64.rpm`]({base_dl}/AMR-{ver}-1.x86_64.rpm)")
-          print(f"- **ARM64:** [`AMR-{ver}-1.aarch64.rpm`]({base_dl}/AMR-{ver}-1.aarch64.rpm)\n")
-
-          print("#### 🐧 AppImage (Universal Portable Linux)")
-          print(f"- **x86_64:** [`AMR-{ver}-x86_64.AppImage`]({base_dl}/AMR-{ver}-x86_64.AppImage)")
-          print(f"- **ARM64:** [`AMR-{ver}-aarch64.AppImage`]({base_dl}/AMR-{ver}-aarch64.AppImage)\n")
-
-          print("#### 🪟 Windows Portable EXE")
-          print(f"- **x86_64:** [`AMR-{ver}-x86_64.exe`]({base_dl}/AMR-{ver}-x86_64.exe)")
-          print(f"- **ARM64:** [`AMR-{ver}-arm64.exe`]({base_dl}/AMR-{ver}-arm64.exe)\n")
-
-          print("#### 🍎 macOS DMG")
-          print(f"- **Apple Silicon (ARM64):** [`AMR-{ver}-arm64.dmg`]({base_dl}/AMR-{ver}-arm64.dmg)")
-          print(f"- **Intel (x86_64):** [`AMR-{ver}-x86_64.dmg`]({base_dl}/AMR-{ver}-x86_64.dmg)\n")
+          groups = [
+              ("🐧 DEB (Ubuntu / Debian / Mint)", [("x86_64", f"AMR_{ver}_amd64.deb"), ("ARM64", f"AMR_{ver}_arm64.deb")]),
+              ("🐧 RPM (Fedora / RHEL / openSUSE)", [("x86_64", f"AMR-{ver}-1.x86_64.rpm"), ("ARM64", f"AMR-{ver}-1.aarch64.rpm")]),
+              ("🐧 AppImage (Universal Portable Linux)", [("x86_64", f"AMR-{ver}-x86_64.AppImage"), ("ARM64", f"AMR-{ver}-aarch64.AppImage")]),
+              ("🪟 Windows Portable EXE", [("x86_64", f"AMR-{ver}-x86_64.exe"), ("ARM64", f"AMR-{ver}-arm64.exe")]),
+              ("🍎 macOS DMG", [("Apple Silicon (ARM64)", f"AMR-{ver}-arm64.dmg"), ("Intel (x86_64)", f"AMR-{ver}-x86_64.dmg")]),
+          ]
+          for title, files in groups:
+              available = [(label, name) for label, name in files if (Path("dist") / name).is_file()]
+              if available:
+                  print(f"#### {title}")
+                  for label, name in available:
+                      print(f"- **{label}:** [`{name}`]({base_dl}/{name})")
+                  print()
 
           if prev_tag:
               print(f"**Full Changelog**: https://github.com/Qyzom/Antigravity-Manager-Rust/compare/{prev_tag}...{tag}")
