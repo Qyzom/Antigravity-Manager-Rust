@@ -63,10 +63,18 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 | **API Endpoints** | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`) | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/*`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`), Admin API |
 | **MCP Server** | Built-in `/mcp` & `/v1/mcp` (`google_web_search`, SSRF-hardened `fetch_web_page`) | No built-in MCP server |
 | **Routing & Caching** | `Failover` / `QuotaAware` / `RoundRobin`, tiered routing (`PRO`/`PLUS`/`PRO PROMO`/`FREE`), regex/series routing, per-account HTTP/SOCKS5 `proxy_url`, 403/ToS detector, single-probe guard, KV-cache affinity, configurable `requestType` | Series/regex model router, tiered routing (Ultra/Pro/Plus/Free), sticky sessions, configurable `requestType`, silent Flash downgrade |
-| **Anti-WAF & Resilience** | `align_official_envelope` (`preserve_order`), markdown-safe sanitizer, `thoughtSignature` cache, `retry-after`-aware WAF-429 fold | `signature_cache`, `qos_guardian`, automatic `429`/`401` retry & rotation, 100 MB payload limit |
+| **Anti-WAF & Resilience** | `align_official_envelope` (`preserve_order`), markdown-safe sanitizer, `thoughtSignature` cache, `retry-after`-aware WAF-429 fold, 100 MiB request body limit | `signature_cache`, `qos_guardian`, automatic `429`/`401` retry & rotation, 100 MB payload limit |
 | **Client Connectors** | 12 built-in auto-updated connectors (BOM/JSONC-safe split API & MCP config) | Built-in sync for CLI/OpenCode/Droid/Hermes/OpenClaw + manual guides |
 | **UI Languages** | 14 (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`, `JA`, `KO`, `IT`, `PL`, `TR`, `VI`) | 12 (`AR`, `EN`, `ES`, `JA`, `KO`, `MY`, `PT`, `RU`, `TR`, `VI`, `ZH`, `ZH-TW`) |
 | **Platforms & Packaging** | Linux (`x86_64`, `ARM64`: AppImage, `.deb`, `.rpm`), Windows (`x86_64`, `ARM64`: portable `.exe`), macOS (`Apple Silicon`, `Intel`: `.dmg`), Docker (`amr-server`) | Windows (`.exe`), macOS (`.dmg`, Homebrew), Linux (`.deb`, `.rpm`, AppImage), Docker / headless `antigravity-server` |
+
+
+## System Requirements
+
+| Mode | OS / Environment | CPU | RAM | Disk Space |
+| :--- | :--- | :--- | :--- | :--- |
+| **Headless / Docker (`amr-server`)** | Linux (`x86_64`, `ARM64`), macOS, Windows, Docker | 1 vCPU+ | ~5–15 MB RSS (64 MB container min) | ~25 MB binary + config/logs |
+| **Desktop GUI (`amr`)** | Linux (X11 / Wayland), Windows 10/11, macOS 11+ | 2 cores+ | ~20–45 MB RSS | ~30 MB binary + config/logs |
 
 ---
 
@@ -185,12 +193,3 @@ AMR_HOST=0.0.0.0 AMR_PORT=8045 AMR_BASE_URL=https://amr.example.com/amr AMR_ADMI
 ## License
 
 MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-## System Requirements
-
-| Mode | OS / Environment | CPU | RAM | Disk Space |
-| :--- | :--- | :--- | :--- | :--- |
-| **Headless / Docker (`amr-server`)** | Linux (`x86_64`, `ARM64`), macOS, Windows, Docker | 1 vCPU+ | ~5–15 MB RSS (64 MB container min) | ~25 MB binary + config/logs |
-| **Desktop GUI (`amr`)** | Linux (X11 / Wayland), Windows 10/11, macOS 11+ | 2 cores+ | ~20–45 MB RSS | ~30 MB binary + config/logs |

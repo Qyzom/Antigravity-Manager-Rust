@@ -159,11 +159,11 @@ Use this table to jump straight to the right file for any issue:
 All updates to `README.md` must preserve the unified section order:
 1. Title, badges (`Version`, `License`, `Rust`, `Slint`, `Tokio`, `Axum`, `BoringSSL`, `Platforms`), one-line summary, and screenshots
 2. `## Comparison vs. Antigravity-Manager (\`lbjlaq/Antigravity-Manager\`)`
-3. `## Features` (collapsible `<details>` sections)
-4. `## Installation` (Prebuilt Releases, Building from Source, Docker)
-5. `## Usage`
-6. `## License`
-7. `## System Requirements`
+3. `## System Requirements`
+4. `## Features` (collapsible `<details>` sections)
+5. `## Installation` (Prebuilt Releases, Building from Source, Docker)
+6. `## Usage`
+7. `## License`
 
 *(Do not include `## Project Structure` in `README.md`; repository layout belongs exclusively in `AGENTS.md`.)*
 
