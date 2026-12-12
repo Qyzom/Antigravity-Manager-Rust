@@ -1,7 +1,8 @@
 use super::{configured_hub_user_agent, sync_account_quota_and_models, AppState};
 use crate::config::{AppConfig, CacheAffinityMode, DeviceProfile, RoutingStrategy, UpstreamAccount};
 use axum::{
-    extract::{Path, Query, State},
+    extract::{ConnectInfo, Path, Query, State},
+    Extension,
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
     Json,
@@ -17,6 +18,9 @@ const MAX_ROUTING_RULES: usize = 64;
 const MAX_RULE_PATTERN_LEN: usize = 256;
 const SESSION_TTL: Duration = Duration::from_secs(24 * 3600);
 const MAX_SESSIONS: usize = 128;
+const LOGIN_WINDOW: Duration = Duration::from_secs(60);
+const MAX_LOGIN_ATTEMPTS: u32 = 10;
+const MAX_LOGIN_SOURCES: usize = 4096;
 
 const ADMIN_HTML: &str = include_str!("web_ui.html");
 
@@ -24,6 +28,22 @@ static ADMIN_SESSIONS: OnceLock<RwLock<HashMap<String, Instant>>> = OnceLock::ne
 
 fn sessions_map() -> &'static RwLock<HashMap<String, Instant>> {
     ADMIN_SESSIONS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn allow_login_attempt(ip: std::net::IpAddr) -> bool {
+    static ATTEMPTS: OnceLock<RwLock<HashMap<std::net::IpAddr, (Instant, u32)>>> = OnceLock::new();
+    let mut attempts = ATTEMPTS.get_or_init(|| RwLock::new(HashMap::new())).write();
+    let now = Instant::now();
+    attempts.retain(|_, (started, _)| now.duration_since(*started) < LOGIN_WINDOW);
+    if attempts.len() >= MAX_LOGIN_SOURCES && !attempts.contains_key(&ip) {
+        return false;
+    }
+    let entry = attempts.entry(ip).or_insert((now, 0));
+    if entry.1 >= MAX_LOGIN_ATTEMPTS {
+        return false;
+    }
+    entry.1 += 1;
+    true
 }
 
 fn extract_session_token(headers: &HeaderMap) -> Option<String> {
@@ -114,12 +134,26 @@ pub(super) struct LoginRequest {
 pub(super) async fn admin_login(
     State(state): State<AppState>,
     headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<std::net::SocketAddr>>>,
     Json(body): Json<LoginRequest>,
 ) -> Response {
+    // Do not trust forwarding headers: a reverse proxy is responsible for
+    // per-client rate limiting when multiple clients share its address.
+    let ip = peer.map(|Extension(ConnectInfo(addr))| addr.ip())
+        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+    if !allow_login_attempt(ip) {
+        return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": "Too many login attempts. Try again later."}))).into_response();
+    }
     let ok = {
         let cfg = state.config.read();
         if !cfg.web_admin_enabled {
             return StatusCode::NOT_FOUND.into_response();
+        }
+        if cfg.master_api_key.trim().is_empty() {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error": "Configure a non-empty Master API Key before using Web Admin"})),
+            ).into_response();
         }
         cfg.verify_admin_password(&body.password)
     };
@@ -211,8 +245,12 @@ pub(super) async fn admin_status(
                 "is_selected": is_active_sel,
                 "claude_percent": a.claude_percent,
                 "claude_reset": a.claude_reset,
+                "claude_weekly_percent": a.claude_weekly_percent,
+                "claude_weekly_reset": a.claude_weekly_reset,
                 "gemini_percent": a.gemini_percent,
                 "gemini_reset": a.gemini_reset,
+                "gemini_weekly_percent": a.gemini_weekly_percent,
+                "gemini_weekly_reset": a.gemini_weekly_reset,
                 "error_message": a.error_message,
                 "models_count": a.available_models.len(),
             })
@@ -488,7 +526,7 @@ pub(super) async fn admin_update_settings(
         if body.regenerate_master_key == Some(true) {
             cfg.master_api_key = format!(
                 "sk-amr-{}",
-                &uuid::Uuid::new_v4().simple().to_string()[..16]
+                uuid::Uuid::new_v4().simple()
             );
         }
         if let Some(rt) = body.request_type_mode {
@@ -1174,4 +1212,20 @@ pub(super) async fn admin_api_settings(State(state): State<AppState>) -> Respons
         "mcp_enabled": cfg.mcp_enabled,
     }))
     .into_response()
+}
+
+#[cfg(test)]
+mod login_rate_limit_tests {
+    use super::*;
+
+    #[test]
+    fn login_attempts_are_limited_per_peer() {
+        let first = "192.0.2.201".parse().unwrap();
+        let second = "192.0.2.202".parse().unwrap();
+        for _ in 0..MAX_LOGIN_ATTEMPTS {
+            assert!(allow_login_attempt(first));
+        }
+        assert!(!allow_login_attempt(first));
+        assert!(allow_login_attempt(second));
+    }
 }

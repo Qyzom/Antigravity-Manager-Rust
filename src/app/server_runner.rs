@@ -105,7 +105,7 @@ pub fn spawn_background_tasks(
             };
 
             let app = create_proxy_router(state.clone());
-            let server = axum::serve(listener, app);
+            let server = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>());
 
             tokio::select! {
                 res = server => {
@@ -140,7 +140,7 @@ pub fn spawn_background_tasks(
         let (init_active_mins, init_pool_mins, init_jitter) = {
             let cfg = bg_cfg.read();
             (
-                cfg.active_account_refresh_mins.clamp(1, 10),
+                cfg.active_account_refresh_mins.clamp(1, 30),
                 cfg.pool_account_refresh_mins.clamp(1, 60),
                 cfg.cadence_jitter_percent.clamp(0, 50),
             )
@@ -169,7 +169,7 @@ pub fn spawn_background_tasks(
                 let cfg = bg_cfg.read();
                 (
                     cfg.active_account_id.clone(),
-                    cfg.active_account_refresh_mins.clamp(1, 10),
+                    cfg.active_account_refresh_mins.clamp(1, 30),
                     cfg.pool_account_refresh_mins.clamp(1, 60),
                     cfg.cadence_jitter_percent.clamp(0, 50),
                 )

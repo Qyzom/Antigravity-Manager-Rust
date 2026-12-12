@@ -4,7 +4,7 @@
 
 # Antigravity-Manager-Rust (AMR)
 
-[![Version](https://img.shields.io/badge/Version-v1.3.2-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.4.0-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
@@ -53,6 +53,7 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 | Parameter | Antigravity-Manager-Rust (AMR) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) (Antigravity Tools v5.0.6) |
 | :--- | :--- | :--- |
 | **Scope** | Standalone AI API proxy, multi-account quota balancer, desktop GUI & dedicated headless Docker server | IDE account switcher + local API relay + admin server |
+| **Antigravity integration** | Independent gateway: leaves the original app’s files, credentials, and processes untouched; no IDE installation required | Offers IDE account switching and integration with its local account state ([example](https://github.com/lbjlaq/Antigravity-Manager/issues/3221)) |
 | **License** | `MIT` (permissive, commercial use allowed) | `CC-BY-NC-SA-4.0` (non-commercial, ShareAlike) |
 | **UI & Runtime** | Native `Slint 1.9` desktop UI + dedicated headless `amr-server` with Vanilla HTML/JS Web UI | `Tauri v2` + `React` WebView + Rust backend |
 | **HTTP Server & TLS** | `Axum 0.8` + unified `wreq 6` (BoringSSL) | `Axum 0.7` + mixed `reqwest` (`rustls`) & `rquest 5.1` (BoringSSL) |
@@ -68,6 +69,12 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 | **Platforms & Packaging** | Linux (`x86_64`, `ARM64`: AppImage, `.deb`, `.rpm`), Windows (`x86_64`, `ARM64`: portable `.exe`), macOS (`Apple Silicon`, `Intel`: `.dmg`), Docker (`amr-server`) | Windows (`.exe`), macOS (`.dmg`, Homebrew), Linux (`.deb`, `.rpm`, AppImage), Docker / headless `antigravity-server` |
 
 ---
+
+### Independence and responsible use
+
+AMR runs independently of the original Antigravity application: it does not inspect or modify its files, credentials, or processes. Optional connectors can update configuration files for other supported clients. AMR communicates with upstream services using protocol signatures that the project aims to review and update as Antigravity evolves, approximately every two or three releases; updates are not guaranteed on that schedule.
+
+For multiple accounts, AMR offers separate per-account proxy settings; using a trusted proxy is recommended when appropriate. There is no evidence that AMR or proxy use is safer than switching accounts in the official application, and neither guarantees privacy or prevents account restrictions. Use is at your own discretion and risk. This project is provided for informational and research purposes.
 
 ## Features
 

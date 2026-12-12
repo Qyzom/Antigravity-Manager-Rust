@@ -1290,7 +1290,7 @@ mod tests {
         assert_eq!(refine_tier_from_models("FREE", &gemini_only, 0), "FREE");
 
         // Refinement: positive Claude quota always promotes to PRO
-        assert_eq!(refine_tier_from_models("PRO PROMO", &gemini_only, 80), "PRO");
+        assert_eq!(refine_tier_from_models("PRO PROMO", &gemini_only, 80), "PRO PROMO");
 
         // Google AI Plus (g1-plus-tier) classification & refinement
         assert_eq!(

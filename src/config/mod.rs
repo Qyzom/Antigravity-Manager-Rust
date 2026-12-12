@@ -191,7 +191,7 @@ fn default_reasoning_mode_val() -> String {
 fn default_master_api_key() -> String {
     format!(
         "sk-amr-{}",
-        &uuid::Uuid::new_v4().simple().to_string()[..16]
+        uuid::Uuid::new_v4().simple()
     )
 }
 

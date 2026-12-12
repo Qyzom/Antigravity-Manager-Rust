@@ -2493,4 +2493,67 @@ mod tests {
         assert!(!amr::proxy::antigravity::fold_system_instruction_into_contents(&mut payload));
     }
 
+    #[tokio::test]
+    async fn web_admin_requires_master_key_even_with_password_session() {
+        use amr::config::AppConfig;
+        use amr::proxy::server::{create_proxy_router, AppState};
+        use axum::http::{Request, StatusCode};
+        use std::sync::{Arc, atomic::AtomicU64};
+        use tower::ServiceExt;
+
+        let mut cfg = AppConfig::default();
+        cfg.web_admin_enabled = true;
+        cfg.master_api_key.clear();
+        cfg.admin_password_hash = AppConfig::hash_admin_password("password");
+        let config = Arc::new(parking_lot::RwLock::new(cfg));
+        let state = AppState {
+            config: config.clone(),
+            stats: Arc::new(amr::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(amr::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Arc::new(AtomicU64::new(1)),
+            proxy_clients: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        };
+        let app = create_proxy_router(state);
+        let login = || Request::post("/admin/api/login")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(r#"{"password":"password"}"#)).unwrap();
+        assert_eq!(app.clone().oneshot(login()).await.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+        config.write().master_api_key = "configured-key".into();
+        let response = app.clone().oneshot(login()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let cookie = response.headers().get("set-cookie").unwrap().to_str().unwrap().to_string();
+        let request = Request::post("/admin/api/logs/clear")
+            .header("host", "amr.example.com")
+            .header("origin", "https://evil.example.com")
+            .header("cookie", &cookie).body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(request).await.unwrap().status(), StatusCode::FORBIDDEN);
+        config.write().master_api_key.clear();
+        let request = Request::get("/admin/api/status").header("cookie", cookie).body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(request).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        let request = Request::get("/admin/").body(axum::body::Body::empty()).unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(response.headers().get("location").unwrap(), "../admin");
+    }
+
+    #[test]
+    fn invalid_account_proxy_never_falls_back_to_direct_connection() {
+        use amr::config::{AppConfig, UpstreamAccount};
+        use amr::proxy::server::{build_gfe_wreq_client, AppState};
+        use std::sync::{Arc, atomic::AtomicU64};
+        assert!(build_gfe_wreq_client(usize::MAX, Some("://")).is_err());
+        let state = AppState {
+            config: Arc::new(parking_lot::RwLock::new(AppConfig::default())),
+            stats: Arc::new(amr::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(amr::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Arc::new(AtomicU64::new(1)),
+            proxy_clients: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        };
+        let mut account = UpstreamAccount::default();
+        account.proxy_url = Some("://".into());
+        assert!(state.get_client_for_account(&account).is_err());
+    }
+
 }

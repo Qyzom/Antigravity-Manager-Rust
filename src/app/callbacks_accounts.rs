@@ -56,11 +56,17 @@ pub fn register_account_callbacks(
                     (configured_ua_for_config(&cfg), cfg.spoof_tls_profile.clone())
                 };
                 let profile_idx = amr::proxy::server::resolve_tls_profile_idx(&tls_prof, &new_id);
-                let http_client = amr::proxy::server::build_gfe_wreq_client(
+                let http_client = match amr::proxy::server::build_gfe_wreq_client(
                     profile_idx,
                     proxy_opt.as_deref(),
                 )
-                .unwrap_or_default();
+                {
+                    Ok(client) => client,
+                    Err(_) => {
+                        log::warn!("Invalid account proxy configuration");
+                        return;
+                    }
+                };
                 let mut access_token = token.clone();
                 let mut refresh_token_opt = None;
 

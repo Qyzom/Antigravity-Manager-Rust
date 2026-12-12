@@ -12,6 +12,8 @@ use claude_handler::claude_messages;
 pub mod diagnostics;
 pub use diagnostics::*;
 pub mod admin_ui;
+mod account_sync;
+pub use account_sync::sync_account_quota_and_models;
 pub mod images_handler;
 use images_handler::images_generations;
 pub mod responses_handler;
@@ -50,28 +52,32 @@ impl AppState {
     pub fn get_client_for_account(
         &self,
         account: &crate::config::UpstreamAccount,
-    ) -> wreq::Client {
+    ) -> Result<wreq::Client, wreq::Error> {
         let p_trim = account.proxy_url.as_deref().unwrap_or("").trim();
         let tls_profile = self.config.read().spoof_tls_profile.trim().to_string();
         let cache_key = format!("{}|{}|{}", account.id, p_trim, tls_profile);
         {
             let r = self.proxy_clients.read();
             if let Some(c) = r.get(&cache_key) {
-                return c.clone();
+                return Ok(c.clone());
             }
         }
         let profile_idx = resolve_tls_profile_idx(&tls_profile, &account.id);
 
-        if let Ok(c) = build_gfe_wreq_client(profile_idx, account.proxy_url.as_deref()) {
-            let mut w = self.proxy_clients.write();
-            if w.len() >= 64 {
-                w.clear();
-            }
-            w.insert(cache_key, c.clone());
-            return c;
+        let client = build_gfe_wreq_client(profile_idx, account.proxy_url.as_deref())?;
+        let mut cache = self.proxy_clients.write();
+        if cache.len() >= 64 {
+            cache.clear();
         }
-        self.http_client.clone()
+        cache.insert(cache_key, client.clone());
+        Ok(client)
     }
+}
+
+pub(crate) fn proxy_client_error(state: &AppState) -> Response {
+    let cfg = state.config.read();
+    let message = format_amr_error_message("Invalid account proxy configuration", StatusCode::BAD_GATEWAY, &cfg.language, cfg.standardized_error_handling);
+    (StatusCode::BAD_GATEWAY, Json(json!({"error": {"message": message, "type": "proxy_error", "code": 502}}))).into_response()
 }
 
 pub fn build_gfe_wreq_client(
@@ -96,9 +102,7 @@ pub fn build_gfe_wreq_client(
     }
 
     if let Some(p) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
-        if let Ok(proxy) = wreq::Proxy::all(p) {
-            builder = builder.proxy(proxy);
-        }
+        builder = builder.proxy(wreq::Proxy::all(p)?);
     }
     builder.build()
 }
@@ -245,7 +249,7 @@ pub(crate) async fn refresh_account_token_and_save(
     }
 
     let rt = account.refresh_token.as_deref()?;
-    let client = state.get_client_for_account(account);
+    let client = state.get_client_for_account(account).ok()?;
     let ua = configured_hub_user_agent(state);
     let tok_res = crate::proxy::antigravity::refresh_token_with_ua(&client, rt, Some(&ua))
         .await
@@ -379,12 +383,6 @@ async fn require_master_api_key(
         return next.run(req).await;
     }
 
-    if (path.starts_with("/admin/api/") || path.starts_with("/api/v1/"))
-        && admin_ui::has_valid_session(req.headers())
-    {
-        return run_with_optional_admin_log(&state, req, next).await;
-    }
-
     let (expected_key, bound_host) = {
         let cfg = state.config.read();
         (
@@ -409,6 +407,15 @@ async fn require_master_api_key(
             })),
         )
             .into_response();
+    }
+
+    if is_mgmt && admin_ui::has_valid_session(req.headers()) {
+        if !matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+            && !session_request_origin_matches(req.headers(), &state.config.read().base_url)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return run_with_optional_admin_log(&state, req, next).await;
     }
 
     let headers = req.headers();
@@ -448,6 +455,27 @@ async fn require_master_api_key(
         })),
     )
         .into_response()
+}
+
+// Browser session cookies are also sent to same-site subdomains. Require an exact
+// origin match for mutations when a browser supplies Origin.
+fn session_request_origin_matches(headers: &axum::http::HeaderMap, base_url: &str) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let Some(origin) = origin.to_str().ok().and_then(|value| url::Url::parse(value).ok()) else {
+        return false;
+    };
+    if !matches!(origin.scheme(), "http" | "https") || !origin.username().is_empty() || origin.password().is_some() {
+        return false;
+    }
+    let expected = if base_url.trim().is_empty() {
+        headers.get(header::HOST).and_then(|value| value.to_str().ok())
+            .and_then(|host| url::Url::parse(&format!("{}://{}", origin.scheme(), host)).ok())
+    } else {
+        url::Url::parse(base_url.trim()).ok()
+    };
+    expected.is_some_and(|expected| origin.origin() == expected.origin())
 }
 
 fn is_allowed_local_origin(origin: &str) -> bool {
@@ -554,7 +582,7 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/assets/Unbounded.ttf", get(admin_ui::asset_font_unbounded))
         .route("/assets/logo.png", get(admin_ui::asset_logo))
         .route("/admin", get(admin_ui::admin_page))
-        .route("/admin/", get(admin_ui::admin_page))
+        .route("/admin/", get(|| async { axum::response::Redirect::temporary("../admin") }))
         .route("/admin/api/login", post(admin_ui::admin_login))
         .route("/admin/api/logout", post(admin_ui::admin_logout))
         .route("/admin/api/status", get(admin_ui::admin_status))
@@ -1186,7 +1214,10 @@ async fn gemini_content(
             account.project_id.as_deref(),
         );
 
-        let client = state.get_client_for_account(&account);
+        let client = match state.get_client_for_account(&account) {
+            Ok(client) => client,
+            Err(_) => return proxy_client_error(&state),
+        };
 
         let (client_id, machine_id) = if let Some(ref dp) = account.device_profile {
             (dp.dev_device_id.clone(), dp.machine_id.clone())
@@ -1544,170 +1575,5 @@ pub fn configured_ua_for_config(cfg: &AppConfig) -> String {
         Some(&cfg.spoof_ide_version),
         Some(&cfg.spoof_arch),
     )
-}
-
-/// Shared account quota & model catalog sync helper with proxy isolation, configured UA, and OAuth refresh.
-pub async fn sync_account_quota_and_models(
-    app_state: &AppState,
-    acc_id: &str,
-    ensure_project_id: bool,
-    mark_error_on_any_failure: bool,
-) -> bool {
-    let acc_snapshot = {
-        let cfg = app_state.config.read();
-        cfg.accounts.iter().find(|a| a.id == acc_id).cloned()
-    };
-    let Some(acc_snapshot) = acc_snapshot else {
-        return false;
-    };
-
-    let mut token = acc_snapshot.api_key.clone();
-    let refresh_tok = acc_snapshot.refresh_token.clone();
-    let mut pid = acc_snapshot.project_id.clone();
-    let client = app_state.get_client_for_account(&acc_snapshot);
-    let ua = {
-        let cfg = app_state.config.read();
-        configured_ua_for_config(&cfg)
-    };
-
-    if ensure_project_id {
-        let (pid_opt, tier) =
-            crate::proxy::antigravity::fetch_project_and_tier_with_ua(&client, &token, Some(&ua)).await;
-        if pid_opt.is_some()
-            && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
-        {
-            pid = pid_opt.clone();
-        }
-        let mut cfg = app_state.config.write();
-        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-            if let Some(new_pid) = pid_opt {
-                if acc.project_id.is_none()
-                    || acc.project_id.as_deref() == Some("aicode-consumers")
-                {
-                    acc.project_id = Some(new_pid);
-                }
-            }
-            acc.tier = tier;
-        }
-        let _ = cfg.save();
-    }
-
-    let mut quota_res = crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
-        &client,
-        &token,
-        pid.as_deref(),
-        Some(&ua),
-    )
-    .await;
-
-    if quota_res.is_err() {
-        if let Some(ref rtok) = refresh_tok {
-            if let Ok(ref_res) =
-                crate::proxy::antigravity::refresh_token_with_ua(&client, rtok, Some(&ua)).await
-            {
-                token = ref_res.access_token.clone();
-                {
-                    let mut cfg = app_state.config.write();
-                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-                        acc.api_key = token.clone();
-                        if ref_res.refresh_token.is_some() {
-                            acc.refresh_token = ref_res.refresh_token;
-                        }
-                    }
-                    let _ = cfg.save();
-                }
-                if ensure_project_id {
-                    let (pid_opt, tier) =
-                        crate::proxy::antigravity::fetch_project_and_tier_with_ua(&client, &token, Some(&ua))
-                            .await;
-                    if pid_opt.is_some()
-                        && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
-                    {
-                        pid = pid_opt.clone();
-                    }
-                    let mut cfg = app_state.config.write();
-                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-                        if let Some(new_pid) = pid_opt {
-                            if acc.project_id.is_none()
-                                || acc.project_id.as_deref() == Some("aicode-consumers")
-                            {
-                                acc.project_id = Some(new_pid);
-                            }
-                        }
-                        acc.tier = tier;
-                    }
-                    let _ = cfg.save();
-                }
-                quota_res = crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
-                    &client,
-                    &token,
-                    pid.as_deref(),
-                    Some(&ua),
-                )
-                .await;
-            }
-        }
-    }
-
-    match quota_res {
-        Ok((acc_models, _models, used, limit, reset, detailed_quota)) => {
-            {
-                let mut cfg = app_state.config.write();
-                if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-                    acc.available_models = acc_models;
-                    acc.quota_used = used;
-                    acc.quota_limit = limit;
-                    acc.quota_reset = reset;
-                    acc.claude_percent = detailed_quota.claude_percent;
-                    acc.claude_reset = detailed_quota.claude_reset;
-                    acc.claude_weekly_percent = detailed_quota.claude_weekly_percent;
-                    acc.claude_weekly_reset = detailed_quota.claude_weekly_reset;
-                    acc.gemini_percent = detailed_quota.gemini_percent;
-                    acc.gemini_reset = detailed_quota.gemini_reset;
-                    acc.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
-                    acc.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
-                    if acc.status != "ERROR" {
-                        acc.error_message = None;
-                        acc.status = if acc.is_active {
-                            "ACTIVE".to_string()
-                        } else {
-                            "DISABLED".to_string()
-                        };
-                    }
-                    acc.tier = crate::proxy::antigravity::refine_tier_from_models(
-                        &acc.tier,
-                        &acc.available_models,
-                        detailed_quota.claude_percent,
-                    );
-                }
-                cfg.rebuild_models_from_accounts();
-                let _ = cfg.save();
-            }
-            app_state.cfg_version.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            true
-        }
-        Err(e) => {
-            let err_str = e.to_string();
-            let is_auth = err_str.contains("401")
-                || err_str.contains("403")
-                || err_str.contains("invalid_grant");
-            if is_auth || mark_error_on_any_failure {
-                {
-                    let mut cfg = app_state.config.write();
-                    if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
-                        acc.status = "ERROR".to_string();
-                        if acc.refresh_token.is_none() {
-                            acc.error_message = Some("Google OAuth access token (ya29...) has expired. Please Login via Browser to obtain a persistent session.".to_string());
-                        } else if is_auth {
-                            acc.error_message = Some(format!("Authentication failed: {}", err_str));
-                        }
-                    }
-                    let _ = cfg.save();
-                }
-                app_state.cfg_version.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            }
-            false
-        }
-    }
 }
 

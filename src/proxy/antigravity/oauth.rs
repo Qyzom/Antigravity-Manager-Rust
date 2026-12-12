@@ -334,6 +334,9 @@ pub fn refine_tier_from_models(
     if tier.eq_ignore_ascii_case("PLUS") {
         return "PLUS".to_string();
     }
+    if tier.eq_ignore_ascii_case("PRO PROMO") {
+        return "PRO PROMO".to_string();
+    }
     if claude_percent > 0 {
         return "PRO".to_string();
     }
@@ -360,6 +363,16 @@ pub async fn fetch_project_and_tier_with_ua(
     access_token: &str,
     user_agent_override: Option<&str>,
 ) -> (Option<String>, String) {
+    let (project_id, tier) = fetch_project_and_optional_tier_with_ua(client, access_token, user_agent_override).await;
+    (project_id, tier.unwrap_or_else(|| "FREE".to_string()))
+}
+
+/// Returns no tier when upstream did not supply enough information to determine it.
+pub async fn fetch_project_and_optional_tier_with_ua(
+    client: &wreq::Client,
+    access_token: &str,
+    user_agent_override: Option<&str>,
+) -> (Option<String>, Option<String>) {
     // Official 2.38.0 `loadCodeAssist` body: only `ideType` is set.
     let meta = serde_json::json!({
         "metadata": { "ideType": "ANTIGRAVITY" }
@@ -368,6 +381,7 @@ pub async fn fetch_project_and_tier_with_ua(
     let mut project_id: Option<String> = None;
     let mut tier = "FREE".to_string();
     let mut loaded = false;
+    let mut tier_metadata_present = false;
     let ua = user_agent_override
         .map(|s| s.to_string())
         .unwrap_or_else(get_official_hub_user_agent);
@@ -386,6 +400,12 @@ pub async fn fetch_project_and_tier_with_ua(
                     if let Some(pid) = data.project_id.filter(|s| !s.trim().is_empty()) {
                         project_id = Some(pid);
                     }
+                    tier_metadata_present = [
+                        data.paid_tier.as_ref().and_then(|t| t.id.as_deref()),
+                        data.paid_tier.as_ref().and_then(|t| t.name.as_deref()),
+                        data.current_tier.as_ref().and_then(|t| t.id.as_deref()),
+                        data.current_tier.as_ref().and_then(|t| t.name.as_deref()),
+                    ].into_iter().flatten().any(|value| !value.trim().is_empty());
                     tier = classify_tier_from_info(
                         data.paid_tier.as_ref().and_then(|t| t.id.as_deref()),
                         data.paid_tier.as_ref().and_then(|t| t.name.as_deref()),
@@ -403,12 +423,13 @@ pub async fn fetch_project_and_tier_with_ua(
         log::warn!("loadCodeAssist did not return cloudaicompanionProject");
     }
 
-    // Double check via quota summary: upgrade FREE/PRO PROMO with Claude quota to PRO (preserve PLUS)
+    // Claude quota can identify PRO when metadata says FREE, but must not overwrite an explicit trial or PLUS tier.
     let quota_summary = fetch_user_quota_summary_with_ua(client, access_token, Some(&ua)).await;
-    if quota_summary.claude_percent > 0 && !tier.eq_ignore_ascii_case("PLUS") {
+    if quota_summary.claude_percent > 0 && !tier.eq_ignore_ascii_case("PLUS") && !tier.eq_ignore_ascii_case("PRO PROMO") {
         tier = "PRO".to_string();
     }
 
-    (project_id, tier)
+    let tier_known = tier_metadata_present || quota_summary.claude_percent > 0;
+    (project_id, tier_known.then_some(tier))
 }
 

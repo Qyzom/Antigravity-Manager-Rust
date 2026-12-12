@@ -182,7 +182,7 @@ pub(crate) async fn execute_generate_content(
             .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
             .await;
 
-        let client = state.get_client_for_account(&account);
+        let client = state.get_client_for_account(&account).map_err(|_| (StatusCode::BAD_GATEWAY, "Invalid account proxy configuration".to_string()))?;
 
         let endpoints: &[&str] = if lock_prod {
             &GENERATE_ENDPOINTS[..1]
