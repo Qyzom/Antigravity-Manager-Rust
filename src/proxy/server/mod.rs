@@ -646,15 +646,37 @@ fn escape_html(input: &str) -> String {
     out
 }
 
+/// Local-only router used for desktop OAuth while the proxy is stopped.
+pub fn create_oauth_callback_router(state: AppState) -> Router {
+    Router::new()
+        .route("/oauth/callback", get(local_oauth_callback))
+        .with_state(state)
+}
+
+async fn local_oauth_callback(
+    State(state): State<AppState>,
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    complete_oauth_callback(state, params, true).await
+}
+
 async fn oauth_callback(
     State(state): State<AppState>,
     axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    complete_oauth_callback(state, params, false).await
+}
+
+async fn complete_oauth_callback(
+    state: AppState,
+    params: std::collections::HashMap<String, String>,
+    local: bool,
 ) -> Response {
     let (port, base_url) = {
         let cfg = state.config.read();
         (cfg.port, cfg.base_url.trim().trim_end_matches('/').to_string())
     };
-    let redirect_uri = if !base_url.is_empty() {
+    let redirect_uri = if !local && !base_url.is_empty() {
         format!("{}/oauth/callback", base_url)
     } else {
         format!("http://127.0.0.1:{}/oauth/callback", port)
@@ -743,7 +765,7 @@ async fn oauth_callback(
                 .map(|i| i.email)
                 .unwrap_or_else(|_| "antigravity.user@gmail.com".to_string()),
             };
-            let (project_id, tier) = crate::proxy::antigravity::fetch_project_and_tier_with_ua(
+            let (project_id, tier) = crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
                 &oauth_client,
                 &acc_token,
                 Some(&ua),
@@ -770,7 +792,7 @@ async fn oauth_callback(
                     }
                 };
             let tier = crate::proxy::antigravity::refine_tier_from_models(
-                &tier,
+                tier.as_deref().unwrap_or("UNKNOWN"),
                 &acc_models,
                 det.claude_percent,
             );
@@ -802,7 +824,9 @@ async fn oauth_callback(
             if project_id_opt.is_some() {
                 existing.project_id = project_id_opt;
             }
-            existing.tier = tier.clone();
+            if tier != "UNKNOWN" {
+                existing.tier = tier.clone();
+            }
             existing.available_models = acc_models;
             existing.quota_used = quota_used;
             existing.quota_limit = quota_limit;
@@ -903,15 +927,14 @@ async fn oauth_callback(
         <body>
             <div class="card">
                 <h2>Account Connected</h2>
-                <p>Authorized as <strong>{}</strong> (Tier: {})</p>
-                <p>Antigravity quota and active models have been synchronized with AMR.<br>You can close this tab and return to the application.</p>
+                <p>Authorized as <strong>{}</strong></p>
+                <p>You can close this tab and return to the application.</p>
                 <div class="badge">AMR v{}</div>
             </div>
         </body>
         </html>
     "#,
         escape_html(&email),
-        escape_html(&tier),
         env!("CARGO_PKG_VERSION")
     ))
     .into_response()

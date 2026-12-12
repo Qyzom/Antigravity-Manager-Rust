@@ -1,6 +1,6 @@
 use amr::config::AppConfig;
 use amr::proxy::balancer::LoadBalancer;
-use amr::proxy::server::{create_proxy_router, AppState};
+use amr::proxy::server::{create_oauth_callback_router, create_proxy_router, AppState};
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -32,21 +32,11 @@ pub fn spawn_background_tasks(
                 break;
             }
 
-            if !*proxy_enable_rx.borrow_and_update() {
-                p_running_srv.store(false, Ordering::SeqCst);
-                tokio::select! {
-                    _ = proxy_enable_rx.changed() => {
-                        continue;
-                    }
-                    _ = s_stop_rx.changed() => {
-                        break;
-                    }
-                }
-            }
+            let proxy_enabled = *proxy_enable_rx.borrow_and_update();
 
             let (host, port) = {
                 let cfg = s_cfg.read();
-                (cfg.host.clone(), cfg.port)
+                (if proxy_enabled { cfg.host.clone() } else { "127.0.0.1".to_string() }, cfg.port)
             };
             let addr = format!("{}:{}", host, port);
             log::info!("Starting AMR core server on http://{}", addr);
@@ -76,7 +66,7 @@ pub fn spawn_background_tasks(
                         "AMR core server successfully bound and listening on http://{}",
                         addr
                     );
-                    p_running_srv.store(true, Ordering::SeqCst);
+                    p_running_srv.store(proxy_enabled, Ordering::SeqCst);
                     l
                 }
                 None => {
@@ -99,12 +89,17 @@ pub fn spawn_background_tasks(
                     p_running_srv.store(false, Ordering::SeqCst);
                     tokio::select! {
                         _ = proxy_enable_rx.changed() => continue,
+                        _ = proxy_reload_rx.changed() => continue,
                         _ = s_stop_rx.changed() => break,
                     }
                 }
             };
 
-            let app = create_proxy_router(state.clone());
+            let app = if proxy_enabled {
+                create_proxy_router(state.clone())
+            } else {
+                create_oauth_callback_router(state.clone())
+            };
             let server = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>());
 
             tokio::select! {

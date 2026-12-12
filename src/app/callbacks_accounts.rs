@@ -104,7 +104,7 @@ pub fn register_account_callbacks(
                     }
                 };
 
-                let (project_id, tier) = antigravity::fetch_project_and_tier_with_ua(
+                let (project_id, tier) = antigravity::fetch_project_and_optional_tier_with_ua(
                     &http_client,
                     &access_token,
                     Some(&ua),
@@ -133,7 +133,7 @@ pub fn register_account_callbacks(
                     };
 
                 let tier = antigravity::refine_tier_from_models(
-                    &tier,
+                    tier.as_deref().unwrap_or("UNKNOWN"),
                     &acc_models,
                     detailed_quota.claude_percent,
                 );

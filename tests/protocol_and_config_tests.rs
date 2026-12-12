@@ -1257,6 +1257,10 @@ mod tests {
         );
         // Standard Paid Pro
         assert_eq!(
+            classify_tier_from_info(Some("g1-pro-tier"), Some("Google AI Pro"), Some("standard-trial"), None),
+            "PRO PROMO"
+        );
+        assert_eq!(
             classify_tier_from_info(Some("g1-pro-tier"), Some("Google AI Pro"), None, None),
             "PRO"
         );

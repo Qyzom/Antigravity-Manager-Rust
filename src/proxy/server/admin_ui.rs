@@ -924,7 +924,7 @@ pub(super) async fn admin_oauth_complete(
     .map(|u| u.email)
     .unwrap_or_else(|_| "Google User".to_string());
 
-    let (pid_opt, tier) = crate::proxy::antigravity::fetch_project_and_tier_with_ua(
+    let (pid_opt, tier) = crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
         &client,
         &token_res.access_token,
         Some(&ua),
@@ -946,7 +946,9 @@ pub(super) async fn admin_oauth_complete(
             if pid_opt.is_some() {
                 existing.project_id = pid_opt.clone();
             }
-            existing.tier = tier;
+            if let Some(tier) = tier {
+                existing.tier = tier;
+            }
             existing.is_active = true;
             existing.status = "ACTIVE".to_string();
             existing.error_message = None;
@@ -961,7 +963,7 @@ pub(super) async fn admin_oauth_complete(
                 api_key: token_res.access_token,
                 refresh_token: token_res.refresh_token,
                 project_id: pid_opt,
-                tier,
+                tier: tier.unwrap_or_else(|| "UNKNOWN".to_string()),
                 added_at: Some(now_ts),
                 device_profile: Some(DeviceProfile::generate()),
                 ..Default::default()

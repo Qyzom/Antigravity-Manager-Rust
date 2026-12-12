@@ -98,7 +98,7 @@ export component AccountsPage inherits VerticalLayout {
                                             alignment: center;
                                             Text { text: acc.name; font-size: 13px; font-weight: 700; color: #ffffff; }
                                         }
-                                        VerticalLayout {
+                                        if acc.status != "ERROR" && acc.tier != "UNKNOWN": VerticalLayout {
                                             alignment: center;
                                             Badge {
                                                 text: acc.tier;

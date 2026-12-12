@@ -319,8 +319,13 @@ pub fn classify_tier_from_info(
         Some("PRO".to_string())
     }
 
-    classify_pair(paid_id, paid_name)
-        .or_else(|| classify_pair(current_id, current_name))
+    let paid = classify_pair(paid_id, paid_name);
+    let current = classify_pair(current_id, current_name);
+    if paid.as_deref() != Some("PLUS") && current.as_deref() == Some("PRO PROMO") {
+        return "PRO PROMO".to_string();
+    }
+    paid
+        .or(current)
         .unwrap_or_else(|| "FREE".to_string())
 }
 
