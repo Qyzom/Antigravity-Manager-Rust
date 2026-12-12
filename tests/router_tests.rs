@@ -2528,6 +2528,14 @@ mod tests {
             .header("origin", "https://evil.example.com")
             .header("cookie", &cookie).body(axum::body::Body::empty()).unwrap();
         assert_eq!(app.clone().oneshot(request).await.unwrap().status(), StatusCode::FORBIDDEN);
+        config.write().master_api_key = "rotated-key".into();
+        let request = Request::get("/admin/api/status").header("cookie", &cookie).body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(request).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        let response = app.clone().oneshot(login()).await.unwrap();
+        let new_cookie = response.headers().get("set-cookie").unwrap().to_str().unwrap().to_string();
+        config.write().admin_password_hash = AppConfig::hash_admin_password("new-password");
+        let request = Request::get("/admin/api/status").header("cookie", new_cookie).body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(request).await.unwrap().status(), StatusCode::UNAUTHORIZED);
         config.write().master_api_key.clear();
         let request = Request::get("/admin/api/status").header("cookie", cookie).body(axum::body::Body::empty()).unwrap();
         assert_eq!(app.clone().oneshot(request).await.unwrap().status(), StatusCode::UNAUTHORIZED);
@@ -2554,6 +2562,70 @@ mod tests {
         let mut account = UpstreamAccount::default();
         account.proxy_url = Some("://".into());
         assert!(state.get_client_for_account(&account).is_err());
+    }
+
+    #[tokio::test]
+    async fn management_api_remains_available_when_web_ui_is_disabled() {
+        use amr::config::AppConfig;
+        use amr::proxy::server::{create_proxy_router, AppState};
+        use axum::http::{Request, StatusCode};
+        use std::sync::{Arc, atomic::AtomicU64};
+        use tower::ServiceExt;
+        let mut cfg = AppConfig::default();
+        cfg.web_admin_enabled = false;
+        cfg.master_api_key = "test-master-key".into();
+        let state = AppState {
+            config: Arc::new(parking_lot::RwLock::new(cfg)),
+            stats: Arc::new(amr::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(amr::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Arc::new(AtomicU64::new(1)),
+            proxy_clients: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        };
+        let app = create_proxy_router(state);
+        for body in [
+            serde_json::json!({"model": "test", "input": "hello", "previous_response_id": "resp_old"}),
+            serde_json::json!({"model": "test", "input": [{"type": "item_reference", "id": "item_old"}]}),
+        ] {
+            let req = Request::post("/v1/responses").header("authorization", "Bearer test-master-key")
+                .header("content-type", "application/json").body(axum::body::Body::from(body.to_string())).unwrap();
+            assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+        }
+        let req = Request::delete("/api/v1/logs").header("authorization", "Bearer test-master-key").body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
+        let req = Request::delete("/api/v1/logs").body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        let req = Request::post("/admin/api/logs/clear").header("authorization", "Bearer test-master-key").body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn headless_server_preserves_invalid_configuration() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let invalid = "{ corrupted account configuration";
+        std::fs::write(&path, invalid).unwrap();
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_amr-server"))
+            .arg("--config").arg(&path).output().unwrap();
+        assert!(!result.status.success());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), invalid);
+    }
+
+    #[test]
+    fn migrated_config_still_applies_environment_overrides() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut cfg = amr::config::AppConfig::default();
+        cfg.config_version = "1.3.2".into();
+        cfg.master_api_key = "old-key".into();
+        std::fs::write(&path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_amr-server"))
+            .arg("--config").arg(&path).arg("--host").arg("[")
+            .env("AMR_MASTER_API_KEY", "new-environment-key").output().unwrap();
+        assert!(!result.status.success());
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["master_api_key"], "new-environment-key");
+        assert_eq!(saved["config_version"], env!("CARGO_PKG_VERSION"));
     }
 
 }

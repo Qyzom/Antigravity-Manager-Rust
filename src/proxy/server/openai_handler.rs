@@ -23,6 +23,20 @@ use axum::{
 use serde_json::json;
 use std::time::Instant;
 
+/// Extract provider-reported usage without inventing token counts when it is absent.
+pub(super) fn direct_usage(text: &str, anthropic: bool) -> (u64, u64, u64, u64) {
+    let value: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let usage = &value["usage"];
+    let number = |name| usage.get(name).and_then(|v| v.as_u64()).unwrap_or(0);
+    let (input, output, cached) = if anthropic {
+        (number("input_tokens"), number("output_tokens"), number("cache_read_input_tokens"))
+    } else {
+        (number("prompt_tokens"), number("completion_tokens"), usage.pointer("/prompt_tokens_details/cached_tokens").and_then(|v| v.as_u64()).unwrap_or(0))
+    };
+    let total = if anthropic { input.saturating_add(output) } else { usage.get("total_tokens").and_then(|v| v.as_u64()).unwrap_or_else(|| input.saturating_add(output)) };
+    (total, input, output, cached)
+}
+
 pub(super) async fn chat_completions(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -656,8 +670,8 @@ platform_str,
             }
             let oai_resp =
                 crate::proxy::antigravity::convert_antigravity_response_to_openai(&merged, &target_model);
-            let in_tok = oai_resp.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(50);
-            let out_tok = oai_resp.usage.as_ref().map(|u| u.completion_tokens).unwrap_or(150);
+            let in_tok = oai_resp.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+            let out_tok = oai_resp.usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
             let cached_tok = oai_resp
                 .usage
                 .as_ref()
@@ -722,6 +736,14 @@ platform_str,
         }
 
         let upstream_url = format!("{}/v1/messages", account.base_url.trim_end_matches('/'));
+        let (max_concurrent, pacing_ms) = {
+            let cfg = state.config.read();
+            (cfg.max_concurrent_per_account, cfg.request_pacing_ms)
+        };
+        let slot_guard = state.balancer
+            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
+            .await;
+
         let client = match state.get_client_for_account(account) {
             Ok(client) => client,
             Err(_) => return (super::proxy_client_error(state), true),
@@ -893,7 +915,10 @@ platform_str,
                 .header("x-request-id", req_id)
                 .header("openai-organization", "user-personal")
                 .header("openai-version", "2020-10-01")
-                .body(Body::from_stream(mapped_stream))
+                .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
+                    mapped_stream,
+                    slot_guard,
+                )))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             (r, false)
         } else {
@@ -912,15 +937,14 @@ platform_str,
             };
             let oai_resp = convert_claude_response_to_openai(&claude_resp);
             state.balancer.record_success(&account.id);
-            let tokens = oai_resp.usage.as_ref().map(|u| u.total_tokens).unwrap_or(0);
+            let (total, input, output, cached) = oai_resp.usage.as_ref().map(|u| (
+                u.total_tokens, u.prompt_tokens, u.completion_tokens,
+                u.prompt_tokens_details.as_ref().map(|d| d.cached_tokens).unwrap_or(0),
+            )).unwrap_or((0, 0, 0, 0));
             let lat = start_time.elapsed().as_millis() as u64;
-            state.stats.record_request(
-                "POST",
-                "/v1/chat/completions",
-                requested_model,
-                200,
-                tokens,
-                lat,
+            state.stats.record_detailed_request_full(
+                "POST", "/v1/chat/completions", requested_model, 200,
+                total, input, output, cached, lat, &account.name, effort_str, "", "", "", None,
             );
 
             let req_id = format!("req_{}", uuid::Uuid::new_v4().simple());
@@ -967,6 +991,14 @@ platform_str,
             "{}/v1/chat/completions",
             account.base_url.trim_end_matches('/')
         );
+        let (max_concurrent, pacing_ms) = {
+            let cfg = state.config.read();
+            (cfg.max_concurrent_per_account, cfg.request_pacing_ms)
+        };
+        let slot_guard = state.balancer
+            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
+            .await;
+
         let client = match state.get_client_for_account(account) {
             Ok(client) => client,
             Err(_) => return (super::proxy_client_error(state), true),
@@ -1026,7 +1058,10 @@ platform_str,
                 .header(header::CACHE_CONTROL, "no-cache, no-transform")
                 .header(header::CONNECTION, "keep-alive")
                 .header("x-accel-buffering", "no")
-                .body(Body::from_stream(stream))
+                .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
+                    stream,
+                    slot_guard,
+                )))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             (r, false)
         } else {
@@ -1051,13 +1086,14 @@ platform_str,
                 let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
                 crate::proxy::server::mark_account_auth_error(state, account, status, &clean);
             }
-            state.stats.record_request(
-                "POST",
-                "/v1/chat/completions",
-                requested_model,
-                status.as_u16(),
-                50,
-                lat,
+            let (total, input, output, cached) = if status.is_success() {
+                direct_usage(&text, false)
+            } else {
+                (0, 0, 0, 0)
+            };
+            state.stats.record_detailed_request_full(
+                "POST", "/v1/chat/completions", requested_model, status.as_u16(),
+                total, input, output, cached, lat, &account.name, effort_str, "", "", "", None,
             );
             let mut resp = (status, text).into_response();
             resp.headers_mut().insert(
@@ -1069,3 +1105,51 @@ platform_str,
     }
 }
 
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+    use std::{sync::{atomic::AtomicU64, Arc}, time::Duration};
+
+    #[test]
+    fn direct_usage_uses_reported_counts_or_zero() {
+        assert_eq!(direct_usage(r#"{"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20,"prompt_tokens_details":{"cached_tokens":3}}}"#, false), (20, 12, 8, 3));
+        assert_eq!(direct_usage(r#"{"usage":{"input_tokens":12,"output_tokens":8,"cache_read_input_tokens":3}}"#, true), (20, 12, 8, 3));
+        assert_eq!(direct_usage("{}", false), (0, 0, 0, 0));
+        assert_eq!(direct_usage("invalid", true), (0, 0, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn direct_openai_and_anthropic_streams_hold_account_slot() {
+        let router = axum::Router::new()
+            .route("/v1/chat/completions", axum::routing::post(|| async { "data: [DONE]\n\n" }))
+            .route("/v1/messages", axum::routing::post(|| async { "data: [DONE]\n\n" }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let cfg = crate::config::AppConfig { max_concurrent_per_account: 1, request_pacing_ms: 0, ..Default::default() };
+        let state = AppState {
+            config: Arc::new(parking_lot::RwLock::new(cfg)),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Arc::new(AtomicU64::new(0)),
+            proxy_clients: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        };
+        let payload: OpenAIChatRequest = serde_json::from_value(json!({
+            "model": "test-model", "messages": [{"role": "user", "content": "Hi"}], "stream": true
+        })).unwrap();
+        for provider in ["openai", "anthropic"] {
+            let account = crate::config::UpstreamAccount {
+                id: provider.into(), provider: provider.into(), api_key: "test-key".into(),
+                base_url: format!("http://{}", address), ..Default::default()
+            };
+            let (response, _) = execute_chat_request(&state, &payload, &account, "test-model", Instant::now()).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert!(tokio::time::timeout(Duration::from_millis(20), state.balancer.acquire_account_slot(&account.id, 1, 0)).await.is_err());
+            drop(response);
+            assert!(tokio::time::timeout(Duration::from_secs(1), state.balancer.acquire_account_slot(&account.id, 1, 0)).await.is_ok());
+        }
+        server.abort();
+    }
+}

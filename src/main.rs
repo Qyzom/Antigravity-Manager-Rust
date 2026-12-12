@@ -57,7 +57,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         AppConfig::set_custom_config_path(std::path::PathBuf::from(cfg_path));
     }
 
-    let mut config = AppConfig::load();
+    let mut config = AppConfig::load()?;
     if let Some(port) = args.port {
         config.port = port;
     }

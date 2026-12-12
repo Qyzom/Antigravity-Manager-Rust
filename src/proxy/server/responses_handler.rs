@@ -314,6 +314,18 @@ pub(super) async fn responses_endpoint(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let uses_previous_response = body.get("previous_response_id").is_some_and(|v| !v.is_null());
+    let uses_item_reference = body.get("input").and_then(Value::as_array).is_some_and(|items| {
+        items.iter().any(|item| item.get("type").and_then(Value::as_str) == Some("item_reference"))
+    });
+    if uses_previous_response || uses_item_reference {
+        let cfg = state.config.read();
+        let message = super::format_amr_error_message(
+            "Responses API does not support stored response or item references; send the full conversation in input.",
+            StatusCode::BAD_REQUEST, &cfg.language, cfg.standardized_error_handling,
+        );
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": {"message": message, "type": "invalid_request_error", "code": "unsupported_reference"}}))).into_response();
+    }
     let chat_req = convert_responses_request_to_chat(&body);
     let is_stream = chat_req.stream;
     let requested_model = chat_req.model.clone();

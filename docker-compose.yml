@@ -3,9 +3,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        AMR_ADMIN_PASSWORD: ${AMR_ADMIN_PASSWORD:-change-me-now}
-        AMR_BASE_URL: ${AMR_BASE_URL:-http://localhost:8045}
     image: amr-server:latest
     container_name: amr-server
     restart: unless-stopped
@@ -15,8 +12,8 @@ services:
       AMR_HOST: 0.0.0.0
       AMR_PORT: 8045
       AMR_CONFIG: /data/config.json
-      AMR_BASE_URL: ${AMR_BASE_URL:-http://localhost:8045}
-      AMR_ADMIN_PASSWORD: ${AMR_ADMIN_PASSWORD:-change-me-now}
+      AMR_BASE_URL: ${AMR_BASE_URL:-http://localhost:${AMR_PORT:-8045}}
+      AMR_ADMIN_PASSWORD: ${AMR_ADMIN_PASSWORD:-}
       AMR_MASTER_API_KEY: ${AMR_MASTER_API_KEY:-}
       AMR_WEB_ADMIN: ${AMR_WEB_ADMIN:-true}
     volumes:

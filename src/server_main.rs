@@ -52,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         AppConfig::set_custom_config_path(PathBuf::from(cfg_path));
     }
 
-    let mut config = AppConfig::load();
+    let mut config = AppConfig::load()?;
     let env_web_admin = std::env::var("AMR_WEB_ADMIN")
         .ok()
         .map(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))

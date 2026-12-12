@@ -1,5 +1,5 @@
 # Multi-stage Docker build for AMR Headless Server (`amr-server`, zero GUI dependencies)
-FROM rust:1.85-slim-bookworm AS builder
+FROM rust:1.89-slim-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake \
@@ -27,14 +27,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-ARG AMR_ADMIN_PASSWORD=""
-ARG AMR_BASE_URL=""
-
 ENV AMR_HOST=0.0.0.0 \
     AMR_PORT=8045 \
     AMR_CONFIG=/data/config.json \
-    AMR_BASE_URL=${AMR_BASE_URL} \
-    AMR_ADMIN_PASSWORD=${AMR_ADMIN_PASSWORD} \
     AMR_WEB_ADMIN=true \
     RUST_LOG=info
 
