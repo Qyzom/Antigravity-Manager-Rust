@@ -7,9 +7,9 @@
 
 ## 1. Project Philosophy
 
-- **Modular Gateway & Tooling:** AMR is a standalone AI API proxy & quota balancer (OpenAI, Claude, Gemini Native, STT, MCP) with dedicated headless server (`amr-server`) and planned modular switcher/CLI tools.
+- **Modular Gateway & Tooling:** AMR is a standalone AI API proxy & quota balancer (OpenAI, Claude, Gemini Native, STT, MCP) with dedicated headless server (`amr-server`) and planned standalone CLI tools.
 - **Zero Bloat & Zero Telemetry:** No WebViews, Chromium, Electron, Node.js, or analytics. Keep `LICENSE` (`MIT`) intact.
-- **Optional IDE Integration:** Core proxy (`amr` / `amr-server`) remains standalone without requiring Antigravity IDE; IDE/host account switching (`state.vscdb`, Keyring, `storage.json`) is scoped to dedicated switcher modules/binaries.
+- **Strict Independence:** AMR is standalone and must never inspect, access, modify, or control the original Antigravity application’s files, credentials, databases, keyring entries, or processes. Do not add IDE account switching or integrations that do so. Explicitly enabled connectors may manage configuration for other supported clients.
 
 ---
 
@@ -53,6 +53,7 @@
 │       ├── mod.rs              # Proxy module exports
 │       ├── server/
 │       │   ├── mod.rs          # Axum router, GFE-tuned wreq pool builder, Gemini handler, WAF retry
+│       │   ├── account_sync.rs # Account quota and model synchronization
 │       │   ├── headers.rs      # Upstream header builders & x-goog-user-project governance
 │       │   ├── diagnostics.rs  # Localized API error normalization (400..504) & diagnostics
 │       │   ├── openai_handler.rs # OpenAI /v1/chat/completions handler

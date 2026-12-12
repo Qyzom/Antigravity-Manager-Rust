@@ -162,13 +162,13 @@ impl AppConfig {
                             "plus" | "g1-plus-tier" | "google ai plus"
                         ) {
                             acc.tier = "PLUS".to_string();
-                        } else if acc.claude_percent > 0 || lower_tier == "pro" {
-                            acc.tier = "PRO".to_string();
                         } else if matches!(
                             lower_tier.as_str(),
-                            "pro promo" | "pro_promo" | "pro-promo" | "pro · trial"
+                            "pro promo" | "pro_promo" | "pro-promo" | "pro · trial" | "pro trial"
                         ) {
                             acc.tier = "PRO PROMO".to_string();
+                        } else if acc.claude_percent > 0 || lower_tier == "pro" {
+                            acc.tier = "PRO".to_string();
                         }
                         if acc.device_profile.is_none() {
                             acc.device_profile = Some(DeviceProfile::generate());

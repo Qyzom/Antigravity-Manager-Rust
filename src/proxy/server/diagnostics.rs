@@ -168,7 +168,10 @@ pub async fn run_account_health_check(
         )
     };
 
-    let client = state.get_client_for_account(&account);
+    let client = match state.get_client_for_account(&account) {
+        Ok(client) => client,
+        Err(_) => return (false, 0, "Invalid account proxy configuration".to_string(), None),
+    };
     let mut token = account.api_key.clone();
     if token.trim().is_empty() || token.trim() == "demo" {
         if let Some(fresh) = refresh_account_token_and_save(state, &account).await {
@@ -583,7 +586,10 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
     };
 
     let (target_model, _) = crate::proxy::router::resolve_model_with_effort(model_id, &account, None);
-    let client = state.get_client_for_account(&account);
+    let client = match state.get_client_for_account(&account) {
+        Ok(client) => client,
+        Err(_) => return (502, t0.elapsed().as_millis() as u64, "Invalid account proxy configuration".to_string()),
+    };
 
     if account.provider == "anthropic" {
         let mut req_headers = wreq::header::HeaderMap::new();

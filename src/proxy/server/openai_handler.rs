@@ -294,7 +294,10 @@ async fn execute_chat_request(
             Some(&ide_ver),
         );
 
-        let client = state.get_client_for_account(account);
+        let client = match state.get_client_for_account(account) {
+            Ok(client) => client,
+            Err(_) => return (super::proxy_client_error(state), true),
+        };
         let mut res_opt = None;
         let req_token = account.api_key.clone();
 
@@ -719,7 +722,10 @@ platform_str,
         }
 
         let upstream_url = format!("{}/v1/messages", account.base_url.trim_end_matches('/'));
-        let client = state.get_client_for_account(account);
+        let client = match state.get_client_for_account(account) {
+            Ok(client) => client,
+            Err(_) => return (super::proxy_client_error(state), true),
+        };
         let res = match client
             .post(&upstream_url)
             .headers(req_headers)
@@ -961,7 +967,10 @@ platform_str,
             "{}/v1/chat/completions",
             account.base_url.trim_end_matches('/')
         );
-        let client = state.get_client_for_account(account);
+        let client = match state.get_client_for_account(account) {
+            Ok(client) => client,
+            Err(_) => return (super::proxy_client_error(state), true),
+        };
         let res = match client
             .post(&upstream_url)
             .headers(req_headers)

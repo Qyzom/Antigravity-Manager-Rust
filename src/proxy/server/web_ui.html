@@ -30,7 +30,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Unbounded', sans-serif;
     background: var(--bg);
     color: var(--text);
     font-size: 12px;
@@ -41,13 +41,13 @@
 
   /* Sidebar 1:1 with ui/app.slint */
   .sidebar {
-    width: 204px;
+    width: 200px;
     flex-shrink: 0;
     position: sticky;
     top: 0;
     height: 100vh;
     overflow-y: auto;
-    background: #0b0b0e;
+    background: #111113;
     border-right: 1px solid var(--border);
     padding: 16px 12px 20px;
     display: flex;
@@ -65,7 +65,7 @@
   .brand-ver { font-size: 11px; color: var(--dim); font-weight: 600; }
   .nav-btn {
     width: 100%;
-    height: 36px;
+    height: 38px;
     text-align: left;
     background: transparent;
     border: none;
@@ -81,6 +81,8 @@
     transition: background 120ms ease, color 120ms ease, transform 80ms ease;
   }
   .nav-btn:hover { background: var(--card); color: var(--text-soft); }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .switch input:focus-visible + .slider { outline: 2px solid var(--green); outline-offset: 2px; }
   .nav-btn:active { transform: scale(0.98); }
   .nav-btn.active { background: var(--border); color: var(--text); font-weight: 700; }
   .sidebar-footer {
@@ -93,7 +95,7 @@
   }
 
   /* Main Workspace */
-  .main { flex: 1; min-width: 0; padding: 20px 26px 32px; max-width: 1220px; }
+  .main { flex: 1; min-width: 0; padding: 20px; max-width: 1220px; }
   .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
   .page-title { font-family: 'Unbounded', sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; margin: 0; }
   .page-sub { font-size: 11px; color: var(--dim); margin-top: 3px; }
@@ -336,6 +338,14 @@
   .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
   .login-card { width: 100%; max-width: 360px; }
   .modal-bg { position: fixed; inset: 0; background: #000000b0; display: flex; align-items: center; justify-content: center; z-index: 90; padding: 20px; }
+  @media (max-width: 700px) {
+    .app { display: block; }
+    .sidebar { position: static; width: auto; height: auto; padding: 12px; }
+    .sidebar-footer { margin-top: 8px; }
+    .main { padding: 16px 12px; }
+    .log-row { grid-template-columns: 58px 1fr 60px; }
+    .log-row > :nth-child(4), .log-row > :nth-child(6), .log-row > :nth-child(7) { display: none; }
+  }
   .modal { background: #141416; border: 1px solid var(--border); border-radius: 10px; max-width: 700px; width: 100%; max-height: 85vh; overflow: auto; padding: 18px; }
   pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow: auto; max-height: 220px; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: var(--text-soft); margin: 6px 0 0; }
 </style>
@@ -405,8 +415,10 @@
           <h3 class="card-title" style="margin:0">Claude Quota Pool</h3>
           <div class="row"><span id="dCl5hReset" class="badge ok">5h Reset: -</span></div>
         </div>
-        <div id="dCl5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
-        <div id="dCl5hBar" class="prog ok"><div style="width:0%"></div></div>
+        <div id="dCl5hWindow"><div id="dCl5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
+        <div id="dCl5hBar" class="prog ok"><div style="width:0%"></div></div></div>
+        <div id="dClWeekWindow" style="margin-top:10px"><div id="dClWeekLbl" class="q-lbl-ok">Weekly: 0% Available</div>
+        <div id="dClWeekBar" class="prog ok"><div style="width:0%"></div></div><div id="dClWeekReset" class="stat-sub"></div></div>
       </div>
 
       <div class="card" id="dashGeminiCard">
@@ -414,8 +426,10 @@
           <h3 class="card-title" style="margin:0">Gemini Quota Pool</h3>
           <div class="row"><span id="dGm5hReset" class="badge ok">5h Reset: -</span></div>
         </div>
-        <div id="dGm5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
-        <div id="dGm5hBar" class="prog ok"><div style="width:0%"></div></div>
+        <div id="dGm5hWindow"><div id="dGm5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
+        <div id="dGm5hBar" class="prog ok"><div style="width:0%"></div></div></div>
+        <div id="dGmWeekWindow" style="margin-top:10px"><div id="dGmWeekLbl" class="q-lbl-ok">Weekly: 0% Available</div>
+        <div id="dGmWeekBar" class="prog ok"><div style="width:0%"></div></div><div id="dGmWeekReset" class="stat-sub"></div></div>
       </div>
 
       <div class="card" id="dashNearestCard">
@@ -819,7 +833,7 @@
       <div class="card">
         <h3 class="card-title">Visual &amp; Sidebar Preferences</h3>
         <div class="toggle-row">
-          <div><div class="toggle-title">Interface Language</div><div class="toggle-desc">Select application interface language (14 supported)</div></div>
+          <div><div class="toggle-title">Desktop Interface Language</div><div class="toggle-desc">Changes the desktop interface language; Web Admin is in English</div></div>
           <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end" id="langGrid">
             <div class="row" style="gap:4px">
               <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
@@ -923,8 +937,14 @@ async function runBtn(btn, busyText, fn) {
   btn.textContent = busyText;
   try { await fn(); } finally { btn.disabled = false; btn.textContent = orig; }
 }
-function copyText(txt) {
-  navigator.clipboard?.writeText(txt).then(() => toast('Copied to clipboard'));
+async function copyText(txt) {
+  try {
+    if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(txt);
+    toast('Copied to clipboard');
+  } catch (_) {
+    toast('Clipboard unavailable. Copy the text manually.', true);
+  }
 }
 function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
@@ -953,20 +973,28 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 
 document.getElementById('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
-  document.getElementById('loginErr').textContent = '';
-  const pw = document.getElementById('loginPass').value;
-  const r = await fetch('admin/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: pw })
-  });
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({}));
-    document.getElementById('loginErr').textContent = d.error || 'Authentication failed';
-    return;
+  const error = document.getElementById('loginErr');
+  const submit = e.currentTarget.querySelector('button[type="submit"]');
+  error.textContent = '';
+  if (submit) submit.disabled = true;
+  try {
+    const r = await fetch('admin/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: document.getElementById('loginPass').value })
+    });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      error.textContent = d.error || 'Authentication failed';
+      return;
+    }
+    document.getElementById('loginPass').value = '';
+    await loadStatus();
+  } catch (_) {
+    error.textContent = 'Could not reach the server. Check your connection and try again.';
+  } finally {
+    if (submit) submit.disabled = false;
   }
-  document.getElementById('loginPass').value = '';
-  await loadStatus();
 });
 
 async function logout() {
@@ -988,7 +1016,18 @@ async function apiPost(url, body = null) {
 }
 
 async function loadStatus(notify = false) {
-  const r = await fetch('admin/api/status?range=' + encodeURIComponent(STAT_RANGE));
+  let r;
+  try {
+    r = await fetch('admin/api/status?range=' + encodeURIComponent(STAT_RANGE));
+  } catch (_) {
+    if (!DATA) {
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('loginErr').textContent = 'Could not reach the server. Check your connection and try again.';
+    } else {
+      toast('Could not reach the server', true);
+    }
+    return;
+  }
   if (r.status === 401) {
     document.getElementById('appView').classList.add('hidden');
     document.getElementById('loginView').classList.remove('hidden');
@@ -1027,6 +1066,8 @@ function renderAll() {
   document.getElementById('dPort').textContent = 'ONLINE (' + DATA.port + ')';
   document.getElementById('dBaseSub').textContent = DATA.effective_base_url;
 
+  const quotaMode = cfg.quota_view_mode || 'both';
+  const quotaFormat = n => cfg.quota_show_hundredths ? Number(n).toFixed(2) : String(Math.round(Number(n)));
   const activeAccs = DATA.accounts.filter(a => a.is_active);
   const clAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.claude_percent, 0) / activeAccs.length) : 0;
   const gmAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.gemini_percent, 0) / activeAccs.length) : 0;
@@ -1034,16 +1075,29 @@ function renderAll() {
   const gmReset = activeAccs[0]?.gemini_reset || '-';
 
   document.getElementById('dCl5hReset').textContent = '5h Reset: ' + clReset;
-  document.getElementById('dCl5hLbl').textContent = `5-Hour Rolling: ${clAvg}% Available`;
+  document.getElementById('dCl5hLbl').textContent = `5-Hour Rolling: ${quotaFormat(clAvg)}% Available`;
   document.getElementById('dCl5hLbl').className = 'q-lbl-' + pctClass(clAvg);
   document.getElementById('dCl5hBar').className = 'prog ' + pctClass(clAvg);
   document.getElementById('dCl5hBar').firstElementChild.style.width = clAvg + '%';
 
   document.getElementById('dGm5hReset').textContent = '5h Reset: ' + gmReset;
-  document.getElementById('dGm5hLbl').textContent = `5-Hour Rolling: ${gmAvg}% Available`;
+  document.getElementById('dGm5hLbl').textContent = `5-Hour Rolling: ${quotaFormat(gmAvg)}% Available`;
   document.getElementById('dGm5hLbl').className = 'q-lbl-' + pctClass(gmAvg);
   document.getElementById('dGm5hBar').className = 'prog ' + pctClass(gmAvg);
   document.getElementById('dGm5hBar').firstElementChild.style.width = gmAvg + '%';
+
+  for (const [prefix, field] of [['Cl', 'claude'], ['Gm', 'gemini']]) {
+    const weekly = activeAccs.length ? Math.round(activeAccs.reduce((sum, a) => sum + a[field + '_weekly_percent'], 0) / activeAccs.length) : 0;
+    document.getElementById('d' + prefix + '5hWindow').classList.toggle('hidden', quotaMode === 'weekly');
+    document.getElementById('d' + prefix + '5hReset').classList.toggle('hidden', quotaMode === 'weekly');
+    document.getElementById('d' + prefix + 'WeekWindow').classList.toggle('hidden', quotaMode === '5hour');
+    document.getElementById('d' + prefix + 'WeekLbl').textContent = `Weekly: ${quotaFormat(weekly)}% Available`;
+    document.getElementById('d' + prefix + 'WeekLbl').className = 'q-lbl-' + pctClass(weekly);
+    const bar = document.getElementById('d' + prefix + 'WeekBar');
+    bar.className = 'prog ' + pctClass(weekly);
+    bar.firstElementChild.style.width = weekly + '%';
+    document.getElementById('d' + prefix + 'WeekReset').textContent = 'Resets ' + (activeAccs[0]?.[field + '_weekly_reset'] || '-');
+  }
 
   document.getElementById('dPoolBadge').textContent = `Account Pool: ${activeAccs.length} active`;
   document.getElementById('dNearCl').textContent = clReset;
@@ -1063,19 +1117,17 @@ function renderAll() {
             ${a.error_message ? `<span style="color:var(--red);font-size:11px">${esc(a.error_message)}</span>` : ''}
           </div>
           <div class="row">
-            <button class="btn sm primary" onclick="runBtn(this, '...', () => refreshAccount('${esc(a.id)}'))">Update</button>
-            <button class="btn sm" onclick="toggleAccount('${esc(a.id)}')">${a.is_active?'Disable':'Enable'}</button>
-            <button class="btn sm danger" onclick="deleteAccount('${esc(a.id)}')">Delete</button>
+            <button class="btn sm primary" data-id="${encodeURIComponent(a.id)}" onclick="runBtn(this, '...', () => refreshAccount(decodeURIComponent(this.dataset.id)))">Update</button>
+            <button class="btn sm" data-id="${encodeURIComponent(a.id)}" onclick="toggleAccount(decodeURIComponent(this.dataset.id))">${a.is_active?'Disable':'Enable'}</button>
+            <button class="btn sm danger" data-id="${encodeURIComponent(a.id)}" onclick="deleteAccount(decodeURIComponent(this.dataset.id))">Delete</button>
           </div>
         </div>
-        <div style="margin-bottom:8px">
-          <div class="between"><span class="q-lbl-${pctClass(a.claude_percent)}">Claude 5h: ${a.claude_percent}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(a.claude_reset)}</span></div>
-          <div class="prog ${pctClass(a.claude_percent)}"><div style="width:${a.claude_percent}%"></div></div>
-        </div>
-        <div>
-          <div class="between"><span class="q-lbl-${pctClass(a.gemini_percent)}">Gemini 5h: ${a.gemini_percent}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(a.gemini_reset)}</span></div>
-          <div class="prog ${pctClass(a.gemini_percent)}"><div style="width:${a.gemini_percent}%"></div></div>
-        </div>
+        ${[['Claude', 'claude'], ['Gemini', 'gemini']].map(([label, field]) =>
+          [['5h', '', quotaMode !== 'weekly'], ['Weekly', '_weekly', quotaMode !== '5hour']].filter(([, , visible]) => visible).map(([window, suffix]) => {
+            const pct = a[field + suffix + '_percent'];
+            const reset = a[field + suffix + '_reset'];
+            return `<div style="margin-bottom:8px"><div class="between"><span class="q-lbl-${pctClass(pct)}">${label} ${window}: ${quotaFormat(pct)}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(reset)}</span></div><div class="prog ${pctClass(pct)}"><div style="width:${pct}%"></div></div></div>`;
+          }).join('')).join('')}
       </div>`).join('');
 
   // Models & MCP
@@ -1249,8 +1301,8 @@ function renderModels() {
         <span class="badge ${m.availability_status==='available'?'ok':m.availability_status==='exhausted'?'warn':'err'}">${esc(m.availability_status)} (${m.quota_percent}%)</span>
       </div>
       <div class="row">
-        <button class="btn sm primary" onclick="runBtn(this, 'Testing...', () => diagnoseModel('${esc(m.id)}'))">Diagnostics</button>
-        <label class="switch"><input type="checkbox" ${m.is_enabled?'checked':''} onchange="toggleModel('${esc(m.id)}')" /><span class="slider"></span></label>
+        <button class="btn sm primary" data-id="${encodeURIComponent(m.id)}" onclick="runBtn(this, 'Testing...', () => diagnoseModel(decodeURIComponent(this.dataset.id)))">Diagnostics</button>
+        <label class="switch"><input type="checkbox" ${m.is_enabled?'checked':''} data-id="${encodeURIComponent(m.id)}" onchange="toggleModel(decodeURIComponent(this.dataset.id))" /><span class="slider"></span></label>
       </div>
     </div>`).join('') || '<div class="card" style="color:var(--dim)">No matching models</div>';
 }
@@ -1259,7 +1311,7 @@ async function quickSaveToggle(patch) {
   try { await apiPost('admin/api/settings', patch); await loadStatus(); toast('Saved'); } catch (e) { toast(e.message, true); }
 }
 async function toggleAccount(id) { try { await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/toggle'); await loadStatus(); toast('Account updated'); } catch (e) { toast(e.message, true); } }
-async function refreshAccount(id) { try { await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/refresh'); await loadStatus(); toast('Account refreshed'); } catch (e) { toast(e.message, true); } }
+async function refreshAccount(id) { try { const result = await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/refresh'); await loadStatus(); if (!result.ok) throw new Error('Account refresh failed'); toast('Account refreshed'); } catch (e) { toast(e.message, true); } }
 async function deleteAccount(id) { if (!confirm('Delete this account?')) return; try { await apiPost('admin/api/accounts/' + encodeURIComponent(id) + '/delete'); await loadStatus(); toast('Deleted'); } catch (e) { toast(e.message, true); } }
 async function refreshAllAccounts() { try { const r = await apiPost('admin/api/accounts/refresh-all'); await loadStatus(); toast('Refreshed ' + r.refreshed + ' account(s)'); } catch (e) { toast(e.message, true); } }
 

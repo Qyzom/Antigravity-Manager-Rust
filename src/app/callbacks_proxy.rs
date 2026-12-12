@@ -260,7 +260,7 @@ pub fn register_proxy_callbacks(
     main_window.on_regenerate_master_key(move || {
         let new_key = format!(
             "sk-amr-{}",
-            &uuid::Uuid::new_v4().simple().to_string()[..16]
+            uuid::Uuid::new_v4().simple()
         );
         let (lang, snapshot) = {
             let mut cfg = c_regen.write();
