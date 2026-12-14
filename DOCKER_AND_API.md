@@ -6,13 +6,13 @@ This guide covers building and running **AMR (`amr-server`)** in headless server
 
 ## 1. Build Modes & Cargo Features
 
-AMR uses Cargo feature flags to separate desktop GUI, client connectors, and Web Admin UI from the core headless proxy server:
+AMR uses Cargo feature flags to isolate desktop-only modules (`gui`, `connectors` — used only by the `amr` desktop binary) from the headless `amr-server`:
 
-| Feature | Default | Description |
-| :--- | :--- | :--- |
-| `gui` | Yes | Desktop Slint UI, system tray, clipboard, OS notifications |
-| `connectors` | Yes | IDE / CLI client config writers (OpenCode, Claude Code, Codex, Cursor, etc.) |
-| `web-admin` | No | Embedded Web Admin UI (`/`, `/admin`, `/admin/api/*`) and Management REST API (`/api/v1/*`) |
+| Feature | Default | Scope | Description |
+| :--- | :--- | :--- | :--- |
+| `gui` | Yes | Desktop (`amr`) | Desktop Slint UI, system tray, clipboard, OS notifications |
+| `connectors` | Yes | Desktop (`amr`) | IDE / CLI client config writers (OpenCode, Claude Code, Codex, Cursor, etc.) |
+| `web-admin` | No | Server (`amr-server`) | Embedded Web Admin UI (`/`, `/admin`, `/admin/api/*`) and Management REST API (`/api/v1/*`) |
 
 ### Build Commands
 
