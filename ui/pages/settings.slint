@@ -26,19 +26,23 @@ export component SettingsPage inherits VerticalLayout {
     in-out property <bool> quota_show_hundredths;
     in-out property <string> quota_view_mode;
     in-out property <bool> setting_auto_start_proxy;
-    in-out property <bool> setting_web_admin_enabled;
-    callback toggle_web_admin_enabled();
     in-out property <bool> setting_autostart;
+    in-out property <string> app_version: "v0.0.0";
     in-out property <bool> setting_check_updates;
-    in-out property <bool> setting_clear_logs_exit;
     in-out property <bool> setting_minimize_tray;
     in-out property <bool> setting_notify_on_errors;
+    in-out property <bool> setting_notify_on_updates;
+    in-out property <bool> setting_notify_on_low_quota;
+    in-out property <int> notify_quota_threshold;
+    in-out property <string> notify_quota_scope;
     in-out property <bool> setting_portable_mode;
     in-out property <bool> show_connectors_tab;
     in-out property <bool> show_logs_tab;
     in-out property <bool> show_stats_tab;
     callback set_active_refresh_cadence(int);
     callback set_cadence_jitter_percent(int);
+    callback set_notify_quota_scope(string);
+    callback set_notify_quota_threshold(int);
     callback set_pool_refresh_cadence(int);
     callback check_github_updates();
     callback open_config_folder();
@@ -49,7 +53,6 @@ export component SettingsPage inherits VerticalLayout {
     callback toggle_auto_start_proxy();
     callback toggle_autostart();
     callback toggle_check_updates();
-    callback toggle_clear_logs_exit();
     callback toggle_dash_show_claude_quota();
     callback toggle_dash_show_gemini_quota();
     callback toggle_dash_show_metrics();
@@ -57,6 +60,8 @@ export component SettingsPage inherits VerticalLayout {
     callback toggle_hide_brand();
     callback toggle_minimize_tray();
     callback toggle_notify_on_errors();
+    callback toggle_notify_on_low_quota();
+    callback toggle_notify_on_updates();
     callback toggle_portable_mode();
     callback toggle_quota_show_hundredths();
     callback toggle_show_connectors();
@@ -123,10 +128,34 @@ export component SettingsPage inherits VerticalLayout {
 
                                 Rectangle { height: 1px; background: #27272a; }
 
-                                VerticalLayout {
-                                    spacing: 4px;
-                                    Text { text: root.i18n.about_spec_runtime + ": " + root.i18n.about_spec_runtime_val + "  •  " + root.i18n.about_spec_transport + ": " + root.i18n.about_spec_transport_val; font-size: 11px; color: #a1a1aa; wrap: word-wrap; }
-                                    Text { text: root.i18n.about_spec_gui + ": " + root.i18n.about_spec_gui_val; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        horizontal-stretch: 1;
+                                        Text { text: root.i18n.about_spec_runtime + ": " + root.i18n.about_spec_runtime_val + "  •  " + root.i18n.about_spec_transport + ": " + root.i18n.about_spec_transport_val; font-size: 11px; color: #a1a1aa; wrap: word-wrap; }
+                                        Text { text: root.i18n.about_spec_gui + ": " + root.i18n.about_spec_gui_val; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            background: #27272a;
+                                            border-radius: 4px;
+                                            border-width: 1px;
+                                            border-color: #3f3f46;
+                                            height: 22px;
+                                            width: ver_lbl.preferred-width + 16px;
+                                            ver_lbl := Text {
+                                                text: root.app_version;
+                                                font-size: 10px;
+                                                font-weight: 700;
+                                                color: #e4e4e7;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -215,30 +244,40 @@ export component SettingsPage inherits VerticalLayout {
 
                                 Text { text: root.i18n.sec_visual; font-size: 13px; font-weight: 700; color: #ffffff; }
 
-                                // Language Switcher
-                                VerticalLayout {
-                                    spacing: 8px;
+                                // Language Switcher (2x7 grid matching Web Admin)
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 12px;
                                     VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
                                         spacing: 2px;
                                         Text { text: root.i18n.lbl_language; font-size: 12px; color: #e4e4e7; }
                                         Text { text: root.i18n.lbl_language_desc; font-size: 11px; color: #71717a; }
                                     }
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        ActionButton { horizontal-stretch: 1; text: "EN"; custom_height: 26px; is_primary: root.current_language == 0; is_accent: root.current_language == 0; clicked => { root.set_language(0); } }
-                                        ActionButton { horizontal-stretch: 1; text: "RU"; custom_height: 26px; is_primary: root.current_language == 1; is_accent: root.current_language == 1; clicked => { root.set_language(1); } }
-                                        ActionButton { horizontal-stretch: 1; text: "ZH"; custom_height: 26px; is_primary: root.current_language == 2; is_accent: root.current_language == 2; clicked => { root.set_language(2); } }
-                                        ActionButton { horizontal-stretch: 1; text: "UK"; custom_height: 26px; is_primary: root.current_language == 3; is_accent: root.current_language == 3; clicked => { root.set_language(3); } }
-                                        ActionButton { horizontal-stretch: 1; text: "DE"; custom_height: 26px; is_primary: root.current_language == 4; is_accent: root.current_language == 4; clicked => { root.set_language(4); } }
-                                        ActionButton { horizontal-stretch: 1; text: "FR"; custom_height: 26px; is_primary: root.current_language == 5; is_accent: root.current_language == 5; clicked => { root.set_language(5); } }
-                                        ActionButton { horizontal-stretch: 1; text: "ES"; custom_height: 26px; is_primary: root.current_language == 6; is_accent: root.current_language == 6; clicked => { root.set_language(6); } }
-                                        ActionButton { horizontal-stretch: 1; text: "PT"; custom_height: 26px; is_primary: root.current_language == 7; is_accent: root.current_language == 7; clicked => { root.set_language(7); } }
-                                        ActionButton { horizontal-stretch: 1; text: "JA"; custom_height: 26px; is_primary: root.current_language == 8; is_accent: root.current_language == 8; clicked => { root.set_language(8); } }
-                                        ActionButton { horizontal-stretch: 1; text: "KO"; custom_height: 26px; is_primary: root.current_language == 9; is_accent: root.current_language == 9; clicked => { root.set_language(9); } }
-                                        ActionButton { horizontal-stretch: 1; text: "IT"; custom_height: 26px; is_primary: root.current_language == 10; is_accent: root.current_language == 10; clicked => { root.set_language(10); } }
-                                        ActionButton { horizontal-stretch: 1; text: "PL"; custom_height: 26px; is_primary: root.current_language == 11; is_accent: root.current_language == 11; clicked => { root.set_language(11); } }
-                                        ActionButton { horizontal-stretch: 1; text: "TR"; custom_height: 26px; is_primary: root.current_language == 12; is_accent: root.current_language == 12; clicked => { root.set_language(12); } }
-                                        ActionButton { horizontal-stretch: 1; text: "VI"; custom_height: 26px; is_primary: root.current_language == 13; is_accent: root.current_language == 13; clicked => { root.set_language(13); } }
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            ActionButton { width: 34px; text: "EN"; custom_height: 26px; is_primary: root.current_language == 0; is_accent: root.current_language == 0; clicked => { root.set_language(0); } }
+                                            ActionButton { width: 34px; text: "RU"; custom_height: 26px; is_primary: root.current_language == 1; is_accent: root.current_language == 1; clicked => { root.set_language(1); } }
+                                            ActionButton { width: 34px; text: "ZH"; custom_height: 26px; is_primary: root.current_language == 2; is_accent: root.current_language == 2; clicked => { root.set_language(2); } }
+                                            ActionButton { width: 34px; text: "UK"; custom_height: 26px; is_primary: root.current_language == 3; is_accent: root.current_language == 3; clicked => { root.set_language(3); } }
+                                            ActionButton { width: 34px; text: "DE"; custom_height: 26px; is_primary: root.current_language == 4; is_accent: root.current_language == 4; clicked => { root.set_language(4); } }
+                                            ActionButton { width: 34px; text: "FR"; custom_height: 26px; is_primary: root.current_language == 5; is_accent: root.current_language == 5; clicked => { root.set_language(5); } }
+                                            ActionButton { width: 34px; text: "ES"; custom_height: 26px; is_primary: root.current_language == 6; is_accent: root.current_language == 6; clicked => { root.set_language(6); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            ActionButton { width: 34px; text: "PT"; custom_height: 26px; is_primary: root.current_language == 7; is_accent: root.current_language == 7; clicked => { root.set_language(7); } }
+                                            ActionButton { width: 34px; text: "JA"; custom_height: 26px; is_primary: root.current_language == 8; is_accent: root.current_language == 8; clicked => { root.set_language(8); } }
+                                            ActionButton { width: 34px; text: "KO"; custom_height: 26px; is_primary: root.current_language == 9; is_accent: root.current_language == 9; clicked => { root.set_language(9); } }
+                                            ActionButton { width: 34px; text: "IT"; custom_height: 26px; is_primary: root.current_language == 10; is_accent: root.current_language == 10; clicked => { root.set_language(10); } }
+                                            ActionButton { width: 34px; text: "PL"; custom_height: 26px; is_primary: root.current_language == 11; is_accent: root.current_language == 11; clicked => { root.set_language(11); } }
+                                            ActionButton { width: 34px; text: "TR"; custom_height: 26px; is_primary: root.current_language == 12; is_accent: root.current_language == 12; clicked => { root.set_language(12); } }
+                                            ActionButton { width: 34px; text: "VI"; custom_height: 26px; is_primary: root.current_language == 13; is_accent: root.current_language == 13; clicked => { root.set_language(13); } }
+                                        }
                                     }
                                 }
 
@@ -464,6 +503,114 @@ export component SettingsPage inherits VerticalLayout {
                             }
                         }
 
+                        // Notifications Preferences Section
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 14px;
+
+                                Text { text: "Notifications"; font-size: 13px; font-weight: 700; color: #ffffff; }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: "Update Available Notifications"; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: "Send a desktop notification when a new AMR release is detected"; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_notify_on_updates;
+                                            toggled => {
+                                                root.setting_notify_on_updates = !root.setting_notify_on_updates;
+                                                root.toggle_notify_on_updates();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: "Error & Availability Notifications"; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: "Send desktop notifications when accounts fail or all upstream slots are unavailable"; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_notify_on_errors;
+                                            toggled => {
+                                                root.setting_notify_on_errors = !root.setting_notify_on_errors;
+                                                root.toggle_notify_on_errors();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: "Low Quota Warning"; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: "Notify when remaining quota drops at or below the selected threshold (off by default)"; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_notify_on_low_quota;
+                                            toggled => {
+                                                root.setting_notify_on_low_quota = !root.setting_notify_on_low_quota;
+                                                root.toggle_notify_on_low_quota();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if root.setting_notify_on_low_quota: VerticalLayout {
+                                    spacing: 10px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            Text { text: "Quota Threshold"; font-size: 11px; color: #a1a1aa; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton { text: "10%"; custom_height: 26px; is_primary: root.notify_quota_threshold == 10; is_accent: root.notify_quota_threshold == 10; clicked => { root.set_notify_quota_threshold(10); } }
+                                            ActionButton { text: "15%"; custom_height: 26px; is_primary: root.notify_quota_threshold == 15; is_accent: root.notify_quota_threshold == 15; clicked => { root.set_notify_quota_threshold(15); } }
+                                            ActionButton { text: "20%"; custom_height: 26px; is_primary: root.notify_quota_threshold == 20; is_accent: root.notify_quota_threshold == 20; clicked => { root.set_notify_quota_threshold(20); } }
+                                            ActionButton { text: "30%"; custom_height: 26px; is_primary: root.notify_quota_threshold == 30; is_accent: root.notify_quota_threshold == 30; clicked => { root.set_notify_quota_threshold(30); } }
+                                            ActionButton { text: "50%"; custom_height: 26px; is_primary: root.notify_quota_threshold == 50; is_accent: root.notify_quota_threshold == 50; clicked => { root.set_notify_quota_threshold(50); } }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            Text { text: "Monitor Scope"; font-size: 11px; color: #a1a1aa; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton { text: "Active Account"; custom_height: 26px; is_primary: root.notify_quota_scope == "active"; is_accent: root.notify_quota_scope == "active"; clicked => { root.set_notify_quota_scope("active"); } }
+                                            ActionButton { text: "Overall 5h & Weekly Pool"; custom_height: 26px; is_primary: root.notify_quota_scope == "overall"; is_accent: root.notify_quota_scope == "overall"; clicked => { root.set_notify_quota_scope("overall"); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // System & Storage Preferences Section
                         Rectangle {
                             background: #18181b;
@@ -484,12 +631,38 @@ export component SettingsPage inherits VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 2px;
                                         Text { text: root.i18n.lbl_app_folder; font-size: 12px; color: #e4e4e7; }
-                                        Text { text: root.config_folder_path + " (" + root.config_folder_size + ") • " + root.i18n.lbl_config_files_hint; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                        Text {
+                                            text: root.config_folder_path + " (" + root.config_folder_size + ") • " + (root.setting_portable_mode ? "Single-file portable storage: amr.json" : root.i18n.lbl_config_files_hint);
+                                            font-size: 11px;
+                                            color: #71717a;
+                                            wrap: word-wrap;
+                                        }
                                     }
                                     ActionButton {
                                         text: root.i18n.btn_open_folder;
                                         is_primary: false;
                                         clicked => { root.open_config_folder(); }
+                                    }
+                                }
+
+                                // Portable Configuration Mode (2nd in group)
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_portable; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_portable_desc + " (Requires restart)"; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_portable_mode;
+                                            toggled => {
+                                                root.setting_portable_mode = !root.setting_portable_mode;
+                                                root.toggle_portable_mode();
+                                            }
+                                        }
                                     }
                                 }
 
@@ -575,66 +748,6 @@ export component SettingsPage inherits VerticalLayout {
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 2px;
-                                        Text { text: "Error & Availability Notifications"; font-size: 12px; color: #e4e4e7; }
-                                        Text { text: "Send desktop notifications when accounts fail or all upstream slots are unavailable"; font-size: 11px; color: #71717a; wrap: word-wrap; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.setting_notify_on_errors;
-                                            toggled => {
-                                                root.setting_notify_on_errors = !root.setting_notify_on_errors;
-                                                root.toggle_notify_on_errors();
-                                            }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 2px;
-                                        Text { text: root.i18n.lbl_web_admin; font-size: 12px; color: #e4e4e7; }
-                                        Text { text: root.i18n.lbl_web_admin_desc; font-size: 11px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.setting_web_admin_enabled;
-                                            toggled => {
-                                                root.setting_web_admin_enabled = !root.setting_web_admin_enabled;
-                                                root.toggle_web_admin_enabled();
-                                            }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 2px;
-                                        Text { text: root.i18n.lbl_portable; font-size: 12px; color: #e4e4e7; }
-                                        Text { text: root.i18n.lbl_portable_desc; font-size: 11px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.setting_portable_mode;
-                                            toggled => {
-                                                root.setting_portable_mode = !root.setting_portable_mode;
-                                                root.toggle_portable_mode();
-                                            }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 2px;
                                         Text { text: root.i18n.lbl_check_updates; font-size: 12px; color: #e4e4e7; }
                                         Text { text: root.i18n.lbl_check_updates_desc; font-size: 11px; color: #71717a; }
                                     }
@@ -650,25 +763,6 @@ export component SettingsPage inherits VerticalLayout {
                                     }
                                 }
 
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 2px;
-                                        Text { text: root.i18n.lbl_clear_logs_exit; font-size: 12px; color: #e4e4e7; }
-                                        Text { text: root.i18n.lbl_clear_logs_exit_desc; font-size: 11px; color: #71717a; }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        ToggleSwitch {
-                                            checked: root.setting_clear_logs_exit;
-                                            toggled => {
-                                                root.setting_clear_logs_exit = !root.setting_clear_logs_exit;
-                                                root.toggle_clear_logs_exit();
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
 

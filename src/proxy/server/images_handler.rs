@@ -234,11 +234,7 @@ pub(super) async fn images_generations(
     }
 
     let raw_requested = req.model.as_deref().unwrap_or("gemini-3-pro-image");
-    let routed_model = {
-        let rules = &state.config.read().model_routing_rules;
-        crate::proxy::router::apply_model_routing_rules(raw_requested, rules)
-    };
-    let requested_model = map_image_model(Some(&routed_model));
+    let requested_model = map_image_model(Some(raw_requested));
 
     if !state.config.read().is_model_enabled(&requested_model) {
         let (lang, standardized, raw) = {
@@ -536,9 +532,7 @@ pub(super) async fn images_generations(
                         last_status = status;
                         last_err = text;
                         break;
-                    } else if status == StatusCode::FORBIDDEN
-                        && is_non_retryable_auth_block(status, &text)
-                    {
+                    } else if is_non_retryable_auth_block(status, &text) {
                         super::mark_account_auth_error(&state, &account, status, &text);
                         let friendly =
                             format_amr_error_message(&text, status, &lang, standardized);
@@ -546,7 +540,7 @@ pub(super) async fn images_generations(
                             "POST",
                             "/v1/images/generations",
                             &upstream_model,
-                            403,
+                            status.as_u16(),
                             0,
                             start_time.elapsed().as_millis() as u64,
                             &account.name,
@@ -558,13 +552,32 @@ pub(super) async fn images_generations(
                         );
                         return (
                             status,
-                            Json(json!({"error": {"message": friendly, "type": "auth_error", "code": 403}})),
+                            Json(json!({"error": {"message": friendly, "type": "auth_error", "code": status.as_u16()}})),
                         )
                             .into_response();
                     } else if status == StatusCode::TOO_MANY_REQUESTS {
+                        let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&text);
                         state
                             .balancer
-                            .record_rate_limit_hit(&account.id, 429, 300, 15, None, Some(60));
+                            .record_rate_limit_hit(&account.id, 429, 300, 15, None, Some(parsed_hint.unwrap_or(60)));
+                        last_status = status;
+                        last_err = text;
+                        break;
+                    } else if status.is_server_error() {
+                        let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&text);
+                        let effective_hint = if status == StatusCode::SERVICE_UNAVAILABLE {
+                            Some(parsed_hint.unwrap_or(30).max(30))
+                        } else {
+                            parsed_hint
+                        };
+                        state.balancer.record_rate_limit_hit(
+                            &account.id,
+                            status.as_u16(),
+                            300,
+                            15,
+                            Some(&text),
+                            effective_hint,
+                        );
                         last_status = status;
                         last_err = text;
                         break;

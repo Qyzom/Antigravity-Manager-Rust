@@ -130,7 +130,10 @@ fn configured_hub_user_agent(state: &AppState) -> String {
 }
 
 pub fn is_non_retryable_auth_block(status: StatusCode, body: &str) -> bool {
-    if status != StatusCode::FORBIDDEN {
+    if status != StatusCode::FORBIDDEN
+        && status != StatusCode::SERVICE_UNAVAILABLE
+        && status != StatusCode::UNAUTHORIZED
+    {
         return false;
     }
     let upper = body.to_uppercase();
@@ -300,9 +303,12 @@ async fn post_upstream_with_waf_retry(
         && !resp.headers().contains_key("retry-after")
         && crate::proxy::antigravity::fold_system_instruction_into_contents(payload_json)
     {
+        let jitter_ms = 250 + (chrono::Utc::now().timestamp_subsec_millis() as u64 % 300);
+        tokio::time::sleep(std::time::Duration::from_millis(jitter_ms)).await;
         log::info!(
-            "[WAF-429] Folding systemInstruction into contents and retrying {}",
-            endpoint_url
+            "[WAF-429] Folding systemInstruction into contents and retrying {} (after {}ms)",
+            endpoint_url,
+            jitter_ms
         );
         return client
             .post(endpoint_url)
@@ -1047,11 +1053,7 @@ async fn gemini_content(
         (clean_path.to_string(), false, false)
     };
 
-    let requested_model = {
-        let raw = raw_model.trim_start_matches("models/");
-        let rules = &state.config.read().model_routing_rules;
-        crate::proxy::router::apply_model_routing_rules(raw, rules)
-    };
+    let requested_model = raw_model.trim_start_matches("models/").to_string();
 
     if is_count_tokens {
         let est = (payload.to_string().chars().count() as u64).div_ceil(4).max(1);
@@ -1473,18 +1475,32 @@ async fn gemini_content(
                         let err_body = res.text().await.unwrap_or_default();
                         last_status = s;
                         last_err = format!("HTTP {}: {}", s.as_u16(), err_body);
-                        if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
+                        if is_non_retryable_auth_block(s, &err_body) {
                             hit_auth = true;
+                            let clean = crate::proxy::antigravity::extract_clean_error_message(&err_body);
+                            mark_account_auth_error(&state, &account, s, &clean);
+                            break;
+                        } else if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
+                            hit_auth = true;
+                            break;
                         } else if s.is_server_error() {
                             hit_server_or_net = true;
+                            let parsed_hint =
+                                crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_body);
+                            let effective_hint = if s == StatusCode::SERVICE_UNAVAILABLE {
+                                Some(parsed_hint.unwrap_or(30).max(30))
+                            } else {
+                                parsed_hint
+                            };
                             state.balancer.record_rate_limit_hit(
                                 &account.id,
                                 s.as_u16(),
                                 cooldown_secs,
                                 cooldown_jitter,
                                 Some(&last_err),
-                                None,
+                                effective_hint,
                             );
+                            break;
                         }
                     }
                 }

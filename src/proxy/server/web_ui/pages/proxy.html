@@ -1,0 +1,120 @@
+<!-- 4. PROXY LAYER -->
+<section id="tab-proxy" class="tab-sec hidden">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Proxy Routing &amp; Protocol Gateways</h1>
+      <div class="page-sub">Smart quota routing, prompt cache affinity, MCP tools, and network ports</div>
+    </div>
+    <button class="btn accent" id="btnSaveProxy" onclick="runBtn(this, 'Saving...', saveProxySettings)">Save Proxy Settings</button>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Network &amp; Service Binding</h3>
+    <div class="grid-4" style="margin-bottom:0">
+      <div><div class="stat-sub">Listening Port</div><input id="pPort" type="text" readonly style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">Listening Host</div><input id="pHost" type="text" readonly style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">Upstream Timeout (s)</div><input id="pTimeout" type="number" style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">SSE Keepalive / Ping (s)</div><input id="pHeartbeat" type="number" style="width:100%;margin-top:4px" /></div>
+    </div>
+    <div style="margin-top:10px">
+      <div class="stat-sub">Public Base URL (Reverse Proxy / AMR_BASE_URL)</div>
+      <input id="pBaseUrl" type="text" placeholder="https://amr.example.com/amr" style="width:100%;margin-top:4px" />
+    </div>
+  </div>
+
+  <div class="master-box">
+    <div class="between" style="margin-bottom:4px">
+      <div style="font-size:12px;font-weight:700;color:#ffffff">Master Client Authorization Key</div>
+      <span id="pMasterKeyEnvBadge" class="badge hidden">AMR_MASTER_API_KEY</span>
+    </div>
+    <div class="page-sub" style="margin-bottom:8px">Clients connecting to AMR (Cursor, VS Code, Cline, OpenAI SDK) pass this key in Authorization: Bearer header.</div>
+    <div class="row">
+      <input id="pMasterKey" type="password" readonly style="flex:1" class="mono" />
+      <button class="btn sm primary" onclick="toggleMasterKey()">Show</button>
+      <button class="btn sm primary" onclick="copyText(document.getElementById('pMasterKey').value)">Copy Key</button>
+      <button id="pRegenMasterBtn" class="btn sm danger" onclick="regenMasterKey()">Regenerate</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toggle-row" style="padding-top:2px">
+      <div><div class="toggle-title">Model Context Protocol (MCP) Server</div><div class="toggle-desc" id="mcpUrlDesc">URL: -</div></div>
+      <label class="switch"><input id="mMcpEn" type="checkbox" onchange="quickSaveToggle({mcp_enabled:this.checked})" /><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Group Thinking Models</div><div class="toggle-desc">Merge reasoning effort variants (low, medium, high, thinking) into a single model entry</div></div>
+      <label class="switch"><input id="mGroupThink" type="checkbox" onchange="quickSaveToggle({group_reasoning_clones:this.checked})" /><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Show Experimental Models</div><div class="toggle-desc">Include non-curated and experimental upstream models (e.g. sonar, legacy 2.5/3.x)</div></div>
+      <label class="switch"><input id="mShowExp" type="checkbox" onchange="quickSaveToggle({show_experimental_models:this.checked})" /><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Hide Unavailable Models</div><div class="toggle-desc">Omit exhausted, disabled and account-unavailable models from /v1/models and /v1beta/models</div></div>
+      <label class="switch"><input id="mHideUnavail" type="checkbox" onchange="quickSaveToggle({hide_unavailable_models:this.checked})" /><span class="slider"></span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Concurrency &amp; Upstream Request Type</h3>
+    <div class="toggle-row" style="padding-top:2px">
+      <div><div class="toggle-title">Per-Account Concurrency Limit</div><div class="toggle-desc">Max parallel upstream requests per account (0 = unlimited)</div></div>
+      <div class="seg-group" id="pConcGroup">
+        <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pConc', 0)">Unlimited</button>
+        <button type="button" class="seg-btn" data-val="1" onclick="setSeg('pConc', 1)">1</button>
+        <button type="button" class="seg-btn" data-val="2" onclick="setSeg('pConc', 2)">2</button>
+        <button type="button" class="seg-btn" data-val="4" onclick="setSeg('pConc', 4)">4</button>
+        <button type="button" class="seg-btn" data-val="8" onclick="setSeg('pConc', 8)">8</button>
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Upstream Request Type</div><div class="toggle-desc">Cloud Code Pa requestType header mode for standard inference</div></div>
+      <div class="seg-group" id="pRtGroup">
+        <button type="button" class="seg-btn" data-val="agent" onclick="setSeg('pRt', 'agent')">Agent</button>
+        <button type="button" class="seg-btn" data-val="standard" onclick="setSeg('pRt', 'standard')">Standard</button>
+        <button type="button" class="seg-btn" data-val="none" onclick="setSeg('pRt', 'none')">None</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Multi-Account Routing Strategy</h3>
+    <div class="seg-group" id="pStratGroup">
+      <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pStrat', 0)">Quota-Aware (Smart)</button>
+      <button type="button" class="seg-btn" data-val="1" onclick="setSeg('pStrat', 1)">Round-Robin</button>
+      <button type="button" class="seg-btn" data-val="2" onclick="setSeg('pStrat', 2)">Failover / Priority</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Prompt Cache Affinity &amp; Protocol</h3>
+    <div class="seg-group" id="pCacheGroup" style="margin-bottom:10px">
+      <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pCache', 0)">Cache-First (Speed)</button>
+      <button type="button" class="seg-btn" data-val="1" onclick="setSeg('pCache', 1)">Balanced (Hybrid)</button>
+      <button type="button" class="seg-btn" data-val="2" onclick="setSeg('pCache', 2)">Aggressive Spread</button>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Seamless Zero-Downtime 429 Failover</div><div class="toggle-desc">Silently and instantly failover to another healthy account if upstream returns 429 or 5xx</div></div>
+      <label class="switch"><input id="pFail429" type="checkbox" /><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Standardized Error Handling</div><div class="toggle-desc">Format upstream errors with localized explanations</div></div>
+      <label class="switch"><input id="pStdErr" type="checkbox" /><span class="slider"></span></label>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Enable Billing Emulation</div><div class="toggle-desc">Emit standard usage &amp; token accounting fields</div></div>
+      <label class="switch"><input id="pBilling" type="checkbox" /><span class="slider"></span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Account Quota Protection Threshold</h3>
+    <div class="seg-group" id="pProtGroup">
+      <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pProt', 0)">0% (Off)</button>
+      <button type="button" class="seg-btn" data-val="5" onclick="setSeg('pProt', 5)">5% (Default)</button>
+      <button type="button" class="seg-btn" data-val="10" onclick="setSeg('pProt', 10)">10%</button>
+      <button type="button" class="seg-btn" data-val="15" onclick="setSeg('pProt', 15)">15%</button>
+      <button type="button" class="seg-btn" data-val="20" onclick="setSeg('pProt', 20)">20%</button>
+    </div>
+  </div>
+</section>

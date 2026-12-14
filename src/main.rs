@@ -370,9 +370,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     *tray_holder.borrow_mut() = None;
     drop(single_instance_guard);
     let _ = stop_sender.send(true);
-    if config_arc.read().clear_logs_on_exit {
-        stats_arc.clear_logs();
-    }
     Ok(())
 }
 
@@ -414,7 +411,6 @@ fn populate_initial_window_state(
     main_window.set_enable_billing_emulation(cfg.enable_billing_emulation);
     main_window.set_cadence_jitter_percent(cfg.cadence_jitter_percent as i32);
     main_window.set_setting_check_updates(cfg.check_updates_startup);
-    main_window.set_setting_clear_logs_exit(cfg.clear_logs_on_exit);
     main_window.set_quota_protection_threshold(cfg.quota_protection_threshold as i32);
     main_window.set_stealth_lock_prod(cfg.lock_production_endpoints);
     main_window.set_stealth_cooldown_429(cfg.cooldown_on_429);
@@ -441,9 +437,12 @@ fn populate_initial_window_state(
     main_window.set_setting_autostart(cfg.autostart);
     main_window.set_setting_auto_start_proxy(cfg.auto_start_proxy);
     main_window.set_setting_notify_on_errors(cfg.notify_on_errors);
+    main_window.set_setting_notify_on_updates(cfg.notify_on_updates);
+    main_window.set_setting_notify_on_low_quota(cfg.notify_on_low_quota);
+    main_window.set_notify_quota_threshold(cfg.notify_quota_threshold as i32);
+    main_window.set_notify_quota_scope(cfg.notify_quota_scope.clone().into());
     main_window.set_max_concurrent_per_account(cfg.max_concurrent_per_account as i32);
     main_window.set_request_type_mode(cfg.request_type_mode.clone().into());
-    main_window.set_setting_web_admin_enabled(cfg.web_admin_enabled);
     if cfg.autostart {
         let _ = set_autostart(true);
     }
@@ -451,11 +450,10 @@ fn populate_initial_window_state(
     main_window.set_routing_strategy_index(cfg.routing_strategy.to_index());
     main_window.set_cache_affinity_mode_index(cfg.cache_affinity_mode.to_index());
     main_window.set_failover_on_429(cfg.failover_on_429);
-    main_window.set_logging_enabled(cfg.log_enabled);
     main_window.set_max_log_capacity(cfg.max_log_entries as i32);
     main_window.set_master_api_key(cfg.master_api_key.clone().into());
 
-    let (f_path, f_size) = AppConfig::config_folder_info();
+    let (f_path, f_size) = AppConfig::config_folder_info_for(cfg.portable_mode);
     main_window.set_config_folder_path(f_path.to_string_lossy().to_string().into());
     let size_mb = (f_size as f64) / (1024.0 * 1024.0);
     let size_display = if size_mb < 0.1 {

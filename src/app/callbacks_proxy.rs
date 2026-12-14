@@ -98,23 +98,6 @@ pub fn register_proxy_callbacks(
         s_clear.clear_logs();
     });
 
-    let s_log_toggle = Arc::clone(&stats_arc);
-    let c_log_toggle = Arc::clone(&config_arc);
-    let h_log_toggle = window_handle.clone();
-    main_window.on_toggle_logging(move || {
-        let cur = s_log_toggle.logging_enabled.load(Ordering::Relaxed);
-        let next = !cur;
-        s_log_toggle.logging_enabled.store(next, Ordering::Relaxed);
-        {
-            let mut cfg = c_log_toggle.write();
-            cfg.log_enabled = next;
-            let _ = cfg.save();
-        }
-        if let Some(h) = h_log_toggle.upgrade() {
-            h.set_logging_enabled(next);
-        }
-    });
-
     let s_max_logs = Arc::clone(&stats_arc);
     let c_max_logs = Arc::clone(&config_arc);
     let h_max_logs = window_handle.clone();
@@ -312,7 +295,10 @@ pub fn register_proxy_callbacks(
             return;
         }
 
-        let lang_code = c_gh_lang.read().language.clone();
+        let (lang_code, notify_upd) = {
+            let c = c_gh_lang.read();
+            (c.language.clone(), c.notify_on_updates)
+        };
         let t_init = amr::i18n::get_translations(amr::i18n::Language::from_str_code(&lang_code));
         if let Some(h) = h_gh.upgrade() {
             h.set_github_checking_update(true);
@@ -345,10 +331,12 @@ pub fn register_proxy_callbacks(
                             if is_newer_version(tag, env!("CARGO_PKG_VERSION")) {
                                 has_update = true;
                                 *latest_tag_async.write() = Some(tag.to_string());
-                                amr::send_system_notification(
-                                    "AMR Update Available",
-                                    &format!("New version {} is available on GitHub.", tag),
-                                );
+                                if notify_upd {
+                                    amr::send_system_notification(
+                                        "AMR Update Available",
+                                        &format!("New version {} is available on GitHub.", tag),
+                                    );
+                                }
                                 format!("{} {}", t.btn_download_update, tag)
                             } else {
                                 format!("{} ({})", current_ver, t.lbl_latest_version)
@@ -408,11 +396,16 @@ pub fn register_proxy_callbacks(
                         if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
                             if is_newer_version(tag, env!("CARGO_PKG_VERSION")) {
                                 *latest_tag_startup.write() = Some(tag.to_string());
-                                amr::send_system_notification(
-                                    "AMR Update Available",
-                                    &format!("New version {} is available on GitHub.", tag),
-                                );
-                                let lang_code = c_startup.read().language.clone();
+                                let (lang_code, notify_upd) = {
+                                    let c = c_startup.read();
+                                    (c.language.clone(), c.notify_on_updates)
+                                };
+                                if notify_upd {
+                                    amr::send_system_notification(
+                                        "AMR Update Available",
+                                        &format!("New version {} is available on GitHub.", tag),
+                                    );
+                                }
                                 let t = amr::i18n::get_translations(
                                     amr::i18n::Language::from_str_code(&lang_code),
                                 );
@@ -575,23 +568,31 @@ pub fn register_proxy_callbacks(
             let search_res = amr::proxy::mcp::execute_mcp_tool_direct(&st, "google_web_search", "Rust").await;
             let elapsed = t0.elapsed().as_millis();
 
-            let fetch_ok = !fetch_res.contains("Failed to fetch") && !fetch_res.contains("Security error");
-            let search_ok = !search_res.contains("Search failed") && !search_res.is_empty();
+            let fetch_ok = !fetch_res.is_empty()
+                && !fetch_res.starts_with("Failed")
+                && !fetch_res.starts_with("Error")
+                && !fetch_res.starts_with("Security error")
+                && !fetch_res.starts_with("Invalid")
+                && !fetch_res.starts_with("Too many redirects");
+            let search_ok = !search_res.is_empty()
+                && !search_res.starts_with("Search failed")
+                && !search_res.starts_with("Error");
 
-            let summary = if search_ok && fetch_ok {
-                format!("Success (Search & Fetch active • {} ms)", elapsed)
+            let (state_code, summary) = if search_ok && fetch_ok {
+                (0, format!("Success (Search & Fetch active • {} ms)", elapsed))
             } else if search_ok {
-                format!("Search OK, Fetch failed ({} ms)", elapsed)
+                (1, format!("Partial: Search OK, Fetch failed ({} ms)", elapsed))
             } else if fetch_ok {
-                format!("Fetch OK, Search failed ({} ms)", elapsed)
+                (1, format!("Partial: Fetch OK, Search failed ({} ms)", elapsed))
             } else {
-                format!("Failed ({} ms)", elapsed)
+                (2, format!("Failed (Search & Fetch failed • {} ms)", elapsed))
             };
 
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(h) = h_inner.upgrade() {
                     h.set_mcp_is_testing(false);
                     h.set_mcp_test_status("Test MCP Tools".into());
+                    h.set_mcp_test_state(state_code);
                     h.set_mcp_test_result_text(summary.into());
                 }
             });

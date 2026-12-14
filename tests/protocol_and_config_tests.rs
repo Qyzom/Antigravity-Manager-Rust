@@ -1329,37 +1329,6 @@ mod tests {
     }
 
     #[test]
-    fn test_regex_and_series_model_routing() {
-        use amr::proxy::router::{apply_model_routing_rules, validate_routing_pattern};
-        let rules = vec![
-            ("^claude-3-5-sonnet.*".to_string(), "claude-sonnet-4-6".to_string()),
-            ("gpt-4*".to_string(), "gemini-3.8-flash".to_string()),
-            ("exact-model".to_string(), "target-model".to_string()),
-        ];
-        assert!(validate_routing_pattern("^claude-3-5-sonnet.*").is_ok());
-        assert!(validate_routing_pattern("[unclosed").is_err());
-
-        assert_eq!(
-            apply_model_routing_rules("claude-3-5-sonnet-20241022", &rules),
-            "claude-sonnet-4-6"
-        );
-        // Preserves reasoning effort suffix when matched on base
-        assert_eq!(
-            apply_model_routing_rules("gpt-4o (high)", &rules),
-            "gemini-3.8-flash (high)"
-        );
-        // Plain literal without regex syntax does not substring-match longer IDs
-        assert_eq!(
-            apply_model_routing_rules("exact-model-v2", &rules),
-            "exact-model-v2"
-        );
-        assert_eq!(
-            apply_model_routing_rules("gemini-2.5-pro", &rules),
-            "gemini-2.5-pro"
-        );
-    }
-
-    #[test]
     fn test_images_size_and_responses_conversion() {
         use amr::proxy::server::images_handler::parse_size_and_aspect_ratio;
         use amr::proxy::server::responses_handler::{

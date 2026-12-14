@@ -31,8 +31,6 @@ pub struct AppConfig {
     pub hide_sidebar_brand: bool, // Collapses top brand in sidebar
     #[serde(default = "default_language")]
     pub language: String, // "en", "ru", "zh"
-    #[serde(default = "default_true")]
-    pub log_enabled: bool,
     #[serde(default = "default_max_log_entries")]
     pub max_log_entries: usize,
     #[serde(default = "default_true")]
@@ -97,8 +95,6 @@ pub struct AppConfig {
     pub enable_billing_emulation: bool,
     #[serde(default = "default_true")]
     pub check_updates_startup: bool,
-    #[serde(default)]
-    pub clear_logs_on_exit: bool,
     #[serde(default)]
     pub hide_unavailable_models: bool,
     /// When enabled, requests with no thinking (off/none) are sent as "low" thinking
@@ -167,9 +163,6 @@ pub struct AppConfig {
     /// Upstream `requestType` mode for non-search/non-image requests: `"agent"` | `"standard"` | `"none"`.
     #[serde(default = "default_request_type_mode")]
     pub request_type_mode: String,
-    /// Custom regex/series model routing rules: `(pattern, target_model)`.
-    #[serde(default)]
-    pub model_routing_rules: Vec<(String, String)>,
     /// Enable optional lightweight headless Web Admin UI at `/` and `/admin`.
     #[serde(default)]
     pub web_admin_enabled: bool,
@@ -185,6 +178,26 @@ pub struct AppConfig {
     /// Send desktop/system notifications on upstream unavailability or critical errors.
     #[serde(default = "default_true")]
     pub notify_on_errors: bool,
+    /// Send desktop/system notifications when a new version is found.
+    #[serde(default = "default_true")]
+    pub notify_on_updates: bool,
+    /// Send desktop/system notifications when quota drops below threshold (default: false).
+    #[serde(default)]
+    pub notify_on_low_quota: bool,
+    /// Quota percentage threshold (0..100) for low quota warning notifications.
+    #[serde(default = "default_notify_quota_threshold")]
+    pub notify_quota_threshold: u8,
+    /// Scope for low quota warning: `"active"` (working account) or `"overall"` (pool 5h & weekly).
+    #[serde(default = "default_notify_quota_scope")]
+    pub notify_quota_scope: String,
+}
+
+fn default_notify_quota_threshold() -> u8 {
+    20
+}
+
+fn default_notify_quota_scope() -> String {
+    "active".to_string()
 }
 
 fn default_reasoning_mode_val() -> String {
@@ -289,7 +302,6 @@ impl Default for AppConfig {
             quota_view_mode: "both".to_string(),
             hide_sidebar_brand: false,
             language: "en".to_string(),
-            log_enabled: true,
             max_log_entries: 100,
             group_reasoning_clones: true,
             routing_strategy: RoutingStrategy::Failover,
@@ -322,7 +334,6 @@ impl Default for AppConfig {
             show_connectors_tab: true,
             enable_billing_emulation: true,
             check_updates_startup: true,
-            clear_logs_on_exit: false,
             hide_unavailable_models: false,
             thinking_off_to_low: false,
             show_experimental_models: true,
@@ -351,12 +362,15 @@ impl Default for AppConfig {
             model_allowlist: Vec::new(),
             auto_start_proxy: true,
             request_type_mode: default_request_type_mode(),
-            model_routing_rules: Vec::new(),
             web_admin_enabled: false,
             base_url: String::new(),
             admin_password_hash: String::new(),
             log_web_admin_requests: false,
             notify_on_errors: true,
+            notify_on_updates: true,
+            notify_on_low_quota: false,
+            notify_quota_threshold: default_notify_quota_threshold(),
+            notify_quota_scope: default_notify_quota_scope(),
         }
     }
 }

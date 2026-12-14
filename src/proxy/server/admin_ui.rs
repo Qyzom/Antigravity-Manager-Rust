@@ -14,15 +14,40 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-const MAX_ROUTING_RULES: usize = 64;
-const MAX_RULE_PATTERN_LEN: usize = 256;
 const SESSION_TTL: Duration = Duration::from_secs(24 * 3600);
 const MAX_SESSIONS: usize = 128;
 const LOGIN_WINDOW: Duration = Duration::from_secs(60);
 const MAX_LOGIN_ATTEMPTS: u32 = 10;
 const MAX_LOGIN_SOURCES: usize = 4096;
 
-const ADMIN_HTML: &str = include_str!("web_ui.html");
+fn admin_html() -> &'static str {
+    static HTML: OnceLock<String> = OnceLock::new();
+    HTML.get_or_init(|| {
+        let pages = concat!(
+            include_str!("web_ui/pages/dashboard.html"),
+            "\n",
+            include_str!("web_ui/pages/accounts.html"),
+            "\n",
+            include_str!("web_ui/pages/models.html"),
+            "\n",
+            include_str!("web_ui/pages/proxy.html"),
+            "\n",
+            include_str!("web_ui/pages/spoofing.html"),
+            "\n",
+            include_str!("web_ui/pages/logs.html"),
+            "\n",
+            include_str!("web_ui/pages/stats.html"),
+            "\n",
+            include_str!("web_ui/pages/docs.html"),
+            "\n",
+            include_str!("web_ui/pages/settings.html"),
+        );
+        include_str!("web_ui/shell.html")
+            .replace("/*CSS*/", include_str!("web_ui/styles.css"))
+            .replace("/*PAGES*/", pages)
+            .replace("/*JS*/", include_str!("web_ui/app.js"))
+    })
+}
 
 struct AdminSession {
     expires: Instant,
@@ -112,7 +137,7 @@ pub(super) async fn admin_page(State(state): State<AppState>) -> Response {
         )
             .into_response();
     }
-    let mut resp = Html(ADMIN_HTML).into_response();
+    let mut resp = Html(admin_html()).into_response();
     let hdrs = resp.headers_mut();
     hdrs.insert(
         header::CONTENT_SECURITY_POLICY,
@@ -164,16 +189,10 @@ pub(super) async fn admin_login(
                 Json(json!({"error": "Configure a non-empty Master API Key before using Web Admin"})),
             ).into_response();
         }
-        if cfg.admin_password_hash.trim().is_empty() {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error": "AMR_ADMIN_PASSWORD is not configured"})),
-            ).into_response();
-        }
-        if !cfg.verify_admin_password(&body.password) {
+        if cfg.admin_password_hash.trim().is_empty() || !cfg.verify_admin_password(&body.password) {
             return (
                 StatusCode::UNAUTHORIZED,
-                Json(json!({"error": "Invalid admin password (set via AMR_ADMIN_PASSWORD)"})),
+                Json(json!({"error": "Invalid credentials"})),
             ).into_response();
         }
         create_session(&cfg)
@@ -372,11 +391,9 @@ pub(super) async fn admin_status(
         "quota_protection_threshold": cfg.quota_protection_threshold,
         "request_timeout_secs": cfg.request_timeout_secs,
         "heartbeat_interval_secs": cfg.heartbeat_interval_secs,
-        "model_routing_rules": cfg.model_routing_rules,
         "group_reasoning_clones": cfg.group_reasoning_clones,
         "show_experimental_models": cfg.show_experimental_models,
         "hide_unavailable_models": cfg.hide_unavailable_models,
-        "log_enabled": cfg.log_enabled,
         "mcp_enabled": cfg.mcp_enabled,
         "standardized_error_handling": cfg.standardized_error_handling,
         "enable_billing_emulation": cfg.enable_billing_emulation,
@@ -409,10 +426,13 @@ pub(super) async fn admin_status(
         m.insert("dash_show_claude_quota".into(), json!(cfg.dash_show_claude_quota));
         m.insert("dash_show_gemini_quota".into(), json!(cfg.dash_show_gemini_quota));
         m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
-        m.insert("clear_logs_on_exit".into(), json!(cfg.clear_logs_on_exit));
         m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
         m.insert("request_type_mode".into(), json!(cfg.request_type_mode));
         m.insert("notify_on_errors".into(), json!(cfg.notify_on_errors));
+        m.insert("notify_on_updates".into(), json!(cfg.notify_on_updates));
+        m.insert("notify_on_low_quota".into(), json!(cfg.notify_on_low_quota));
+        m.insert("notify_quota_threshold".into(), json!(cfg.notify_quota_threshold));
+        m.insert("notify_quota_scope".into(), json!(cfg.notify_quota_scope));
         m.insert("active_account_refresh_mins".into(), json!(cfg.active_account_refresh_mins));
         m.insert("pool_account_refresh_mins".into(), json!(cfg.pool_account_refresh_mins));
         m.insert("cadence_jitter_percent".into(), json!(cfg.cadence_jitter_percent));
@@ -458,12 +478,14 @@ pub(super) struct AdminSettingsUpdate {
     pub quota_protection_threshold: Option<u8>,
     pub request_timeout_secs: Option<u64>,
     pub heartbeat_interval_secs: Option<u64>,
-    pub model_routing_rules: Option<Vec<(String, String)>>,
     pub group_reasoning_clones: Option<bool>,
     pub show_experimental_models: Option<bool>,
     pub hide_unavailable_models: Option<bool>,
     pub notify_on_errors: Option<bool>,
-    pub log_enabled: Option<bool>,
+    pub notify_on_updates: Option<bool>,
+    pub notify_on_low_quota: Option<bool>,
+    pub notify_quota_threshold: Option<u8>,
+    pub notify_quota_scope: Option<String>,
     pub mcp_enabled: Option<bool>,
     pub standardized_error_handling: Option<bool>,
     pub enable_billing_emulation: Option<bool>,
@@ -494,7 +516,6 @@ pub(super) struct AdminSettingsUpdate {
     pub dash_show_claude_quota: Option<bool>,
     pub dash_show_gemini_quota: Option<bool>,
     pub dash_show_nearest_reset: Option<bool>,
-    pub clear_logs_on_exit: Option<bool>,
     pub log_web_admin_requests: Option<bool>,
     pub active_account_refresh_mins: Option<u32>,
     pub pool_account_refresh_mins: Option<u32>,
@@ -505,32 +526,6 @@ pub(super) async fn admin_update_settings(
     State(state): State<AppState>,
     Json(body): Json<AdminSettingsUpdate>,
 ) -> Response {
-    if let Some(ref rules) = body.model_routing_rules {
-        if rules.len() > MAX_ROUTING_RULES {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error": format!("Too many routing rules (max {})", MAX_ROUTING_RULES)})),
-            )
-                .into_response();
-        }
-        for (pat, tgt) in rules {
-            if pat.len() > MAX_RULE_PATTERN_LEN || tgt.len() > MAX_RULE_PATTERN_LEN {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({"error": format!("Rule pattern/target exceeds {} bytes", MAX_RULE_PATTERN_LEN)})),
-                )
-                    .into_response();
-            }
-            if let Err(e) = crate::proxy::router::validate_routing_pattern(pat) {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({"error": format!("Invalid routing pattern '{}': {}", pat, e)})),
-                )
-                    .into_response();
-            }
-        }
-    }
-
     let mut need_rebuild_models = false;
     {
         let mut cfg = state.config.write();
@@ -606,9 +601,6 @@ pub(super) async fn admin_update_settings(
         if let Some(v) = body.heartbeat_interval_secs {
             cfg.heartbeat_interval_secs = v.clamp(1, 300);
         }
-        if let Some(rules) = body.model_routing_rules {
-            cfg.model_routing_rules = rules;
-        }
         if let Some(v) = body.group_reasoning_clones {
             if cfg.group_reasoning_clones != v {
                 cfg.group_reasoning_clones = v;
@@ -624,18 +616,27 @@ pub(super) async fn admin_update_settings(
         if let Some(v) = body.notify_on_errors {
             cfg.notify_on_errors = v;
         }
+        if let Some(v) = body.notify_on_updates {
+            cfg.notify_on_updates = v;
+        }
+        if let Some(v) = body.notify_on_low_quota {
+            cfg.notify_on_low_quota = v;
+        }
+        if let Some(v) = body.notify_quota_threshold {
+            cfg.notify_quota_threshold = v.clamp(1, 99);
+        }
+        if let Some(v) = body.notify_quota_scope {
+            cfg.notify_quota_scope = if v == "overall" {
+                "overall".to_string()
+            } else {
+                "active".to_string()
+            };
+        }
         if let Some(v) = body.hide_unavailable_models {
             if cfg.hide_unavailable_models != v {
                 cfg.hide_unavailable_models = v;
                 need_rebuild_models = true;
             }
-        }
-        if let Some(v) = body.log_enabled {
-            cfg.log_enabled = v;
-            state
-                .stats
-                .logging_enabled
-                .store(v, std::sync::atomic::Ordering::Relaxed);
         }
         if let Some(v) = body.mcp_enabled {
             cfg.mcp_enabled = v;
@@ -715,6 +716,10 @@ pub(super) async fn admin_update_settings(
         }
         if let Some(v) = body.show_logs_tab {
             cfg.show_logs_tab = v;
+            state
+                .stats
+                .logging_enabled
+                .store(v, std::sync::atomic::Ordering::Relaxed);
         }
         if let Some(v) = body.show_stats_tab {
             cfg.show_stats_tab = v;
@@ -730,9 +735,6 @@ pub(super) async fn admin_update_settings(
         }
         if let Some(v) = body.dash_show_nearest_reset {
             cfg.dash_show_nearest_reset = v;
-        }
-        if let Some(v) = body.clear_logs_on_exit {
-            cfg.clear_logs_on_exit = v;
         }
         if let Some(v) = body.log_web_admin_requests {
             cfg.log_web_admin_requests = v;
@@ -1261,8 +1263,6 @@ pub(super) async fn admin_api_settings(State(state): State<AppState>) -> Respons
         "cache_affinity_mode_index": cfg.cache_affinity_mode.to_index(),
         "failover_on_429": cfg.failover_on_429,
         "quota_protection_threshold": cfg.quota_protection_threshold,
-        "model_routing_rules": cfg.model_routing_rules,
-        "log_enabled": cfg.log_enabled,
         "log_web_admin_requests": cfg.log_web_admin_requests,
         "mcp_enabled": cfg.mcp_enabled,
     }))

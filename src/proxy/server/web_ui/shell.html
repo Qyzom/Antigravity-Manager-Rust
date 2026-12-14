@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/png" href="assets/logo.png" />
+<title>AMR — Antigravity Manager Rust</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+
+<div id="loginView" class="login-wrap hidden">
+  <div class="card login-card">
+    <div style="font-family:'Unbounded',sans-serif;font-size:16px;font-weight:800;color:#ffffff">AMR Server Control</div>
+    <div class="page-sub" style="margin-bottom:14px">Sign in with Admin Password</div>
+    <form id="loginForm" autocomplete="off">
+      <div style="margin-bottom:12px">
+        <input id="loginPass" name="amr-admin-pass" type="password" placeholder="Enter admin password" style="width:100%" autocomplete="new-password" required />
+      </div>
+      <button type="submit" class="btn accent" style="width:100%">Sign In</button>
+      <div id="loginErr" style="color:var(--red);font-size:11px;margin-top:10px"></div>
+    </form>
+  </div>
+</div>
+
+<div id="appView" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand" id="sidebarBrand">
+      <span class="brand-title">AMR</span>
+      <span id="verBadge" class="brand-ver">v1.4.1</span>
+    </div>
+    <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+    <button class="nav-btn" data-tab="accounts">Accounts</button>
+    <button class="nav-btn" data-tab="models">Models</button>
+    <button class="nav-btn" data-tab="proxy">Proxy Layer</button>
+    <button class="nav-btn" data-tab="spoofing">Spoofing</button>
+    <button class="nav-btn" id="navLogs" data-tab="logs">Traffic Logs</button>
+    <button class="nav-btn" id="navStats" data-tab="stats">Statistics</button>
+    <button class="nav-btn" data-tab="docs">Docs &amp; API</button>
+    <button class="nav-btn" data-tab="settings">Settings</button>
+    <div class="sidebar-footer">
+      <button class="btn sm" style="width:100%" onclick="logout()">Sign Out</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    /*PAGES*/
+  </main>
+</div>
+
+<!-- MODEL DIAGNOSTICS MODAL -->
+<div id="diagModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('diagModal')">
+  <div class="modal" style="max-width:580px;padding:16px">
+    <div class="between" style="margin-bottom:8px">
+      <div id="diagTitle" style="font-size:13px;font-weight:800;color:#ffffff">Model Status &amp; Diagnostics</div>
+      <button class="btn sm" onclick="closeModal('diagModal')">Close</button>
+    </div>
+    <div style="border-top:1px solid var(--border);margin-bottom:10px"></div>
+    <div class="inner-box between" style="padding:8px 10px;margin-bottom:8px">
+      <div class="row" style="gap:6px">
+        <span id="diagModelId" class="mono" style="background:#27272a80;border:1px solid #3f3f46;border-radius:4px;padding:3px 8px;color:#38bdf8;font-size:11px"></span>
+        <button class="btn sm" onclick="copyText(document.getElementById('diagModelId').textContent)">Copy</button>
+      </div>
+      <div class="row" style="gap:6px">
+        <span id="diagThinkBadge" class="badge hidden">Thinking</span>
+        <span id="diagStatusBadge" class="badge"></span>
+      </div>
+    </div>
+    <div id="diagNoticeBox" class="card hidden" style="background:#17255440;border-color:#1e40af;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#93c5fd"></div>
+    <div class="inner-box" style="padding:8px 10px;margin-bottom:8px">
+      <div style="font-size:11px;font-weight:700;color:#ffffff;margin-bottom:4px">STATUS ACROSS CONNECTED ACCOUNTS</div>
+      <div id="diagBreakdown" style="font-size:11px;color:var(--muted);white-space:pre-wrap">No accounts currently provide this model.</div>
+    </div>
+    <div class="inner-box" style="background:#0d0d0f;padding:10px">
+      <div class="between" style="gap:10px;margin-bottom:6px">
+        <div>
+          <div id="diagResultText" style="font-size:12px;font-weight:600;color:#ffffff">Ready for diagnostics</div>
+          <div style="font-size:11px;color:var(--dim)">Latency: <span id="diagLatency">—</span></div>
+        </div>
+        <button id="diagRunBtn" class="btn accent" onclick="runModalDiag()">Run Diagnostic Check</button>
+      </div>
+      <div style="font-size:10px;color:var(--dim)">Notice: Running diagnostics performs a live request to the model and consumes account quota.</div>
+    </div>
+  </div>
+</div>
+
+<div id="oauthModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('oauthModal')">
+  <div class="modal">
+    <div class="between" style="margin-bottom:12px"><h3 style="margin:0;color:#ffffff">Connect Google Account (OAuth)</h3><button class="btn sm" onclick="closeModal('oauthModal')">Close</button></div>
+    <p style="color:var(--muted);margin-top:0">1. Open the authorization URL below in your browser and sign in with Google.<br>2. Copy the full redirect URL from your browser address bar and paste it below.</p>
+    <div class="row" style="margin-bottom:12px">
+      <input id="oauthUrlBox" type="text" readonly style="flex:1" class="mono" />
+      <a id="oauthOpenLink" href="#" target="_blank" rel="noopener noreferrer" class="btn accent">Open in Browser</a>
+    </div>
+    <div class="stat-sub">Callback URL</div>
+    <div class="row" style="margin-top:6px">
+      <input id="oauthCallbackInput" type="text" placeholder="Paste callback URL here..." style="flex:1" class="mono" />
+      <button class="btn accent" onclick="runBtn(this, 'Connecting...', completeOAuth)">Connect</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOG DETAIL MODAL -->
+<div id="logModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('logModal')">
+  <div class="modal">
+    <div class="between" style="margin-bottom:12px"><h3 style="margin:0;color:#ffffff" id="logModalTitle">Request Details</h3><button class="btn sm" onclick="closeModal('logModal')">Close</button></div>
+    <div id="logModalMeta" style="margin-bottom:10px;color:var(--muted)"></div>
+    <div id="logModalErrWrap" class="hidden"><div class="stat-lbl" style="color:var(--red)">Error</div><pre id="logModalErr"></pre></div>
+    <div class="stat-lbl">Request Body</div><pre id="logModalReq"></pre>
+    <div class="stat-lbl">Response Body</div><pre id="logModalResp"></pre>
+  </div>
+</div>
+
+<script>/*JS*/</script>
+</body>
+</html>

@@ -129,6 +129,7 @@ export component MainWindow inherits Window {
     in-out property <string> copied_model_id: "";
     in-out property <string> mcp_test_status: "";
     in-out property <string> mcp_test_result_text: "";
+    in-out property <int> mcp_test_state: 0;
     in-out property <bool> mcp_is_testing: false;
 
     // Modal: Log Details Inspector
@@ -187,7 +188,6 @@ export component MainWindow inherits Window {
     in-out property <int> pool_account_refresh_mins: 15;
 
     // Logs Controls
-    in-out property <bool> logging_enabled: true;
     in-out property <int> max_log_capacity: 100;
 
     // Statistics Detailed
@@ -255,10 +255,12 @@ export component MainWindow inherits Window {
     in-out property <bool> setting_autostart: false;
     in-out property <bool> setting_auto_start_proxy: true;
     in-out property <bool> setting_notify_on_errors: true;
-    in-out property <bool> setting_web_admin_enabled: false;
+    in-out property <bool> setting_notify_on_updates: true;
+    in-out property <bool> setting_notify_on_low_quota: false;
+    in-out property <int> notify_quota_threshold: 20;
+    in-out property <string> notify_quota_scope: "active";
     in-out property <bool> setting_portable_mode: false;
     in-out property <bool> setting_check_updates: true;
-    in-out property <bool> setting_clear_logs_exit: false;
     in-out property <string> info_account_error: "";
     in-out property <string> info_account_error_summary: "";
     in-out property <string> info_account_error_action: "relogin";
@@ -272,7 +274,6 @@ export component MainWindow inherits Window {
     // Callbacks
     callback toggle_proxy();
     callback clear_logs();
-    callback toggle_logging();
     callback set_max_logs(int);
     callback add_account();
     callback add_account_browser_oauth();
@@ -328,12 +329,14 @@ export component MainWindow inherits Window {
     callback toggle_billing_emulation();
     callback set_cadence_jitter_percent(int);
     callback toggle_check_updates();
-    callback toggle_clear_logs_exit();
     callback toggle_minimize_tray();
     callback toggle_autostart();
     callback toggle_auto_start_proxy();
     callback toggle_notify_on_errors();
-    callback toggle_web_admin_enabled();
+    callback toggle_notify_on_updates();
+    callback toggle_notify_on_low_quota();
+    callback set_notify_quota_threshold(int);
+    callback set_notify_quota_scope(string);
     callback toggle_portable_mode();
     callback set_language(int);
     callback toggle_quota_show_hundredths();
@@ -550,37 +553,25 @@ export component MainWindow inherits Window {
                     }
                     if root.active_tab == 2: ModelsPage {
                         copied_model_id <=> root.copied_model_id;
-                        group_reasoning_clones <=> root.group_reasoning_clones;
-                        hide_unavailable_models <=> root.hide_unavailable_models;
                         i18n <=> root.i18n;
-                        mcp_enabled <=> root.mcp_enabled;
-                        mcp_search_max_results <=> root.mcp_search_max_results;
                         models <=> root.models;
-                        proxy_host <=> root.proxy_host;
-                        proxy_port <=> root.proxy_port;
-                        show_experimental_models <=> root.show_experimental_models;
-                        show_mcp_test_dialog <=> root.show_mcp_test_dialog;
                         copy_model_id(a0) => { root.copy_model_id(a0); }
                         open_diagnostic_dialog(a0) => { root.open_diagnostic_dialog(a0); }
-                        open_mcp_config_dialog() => { root.open_mcp_config_dialog(); }
-                        run_mcp_diagnostic() => { root.run_mcp_diagnostic(); }
-                        set_mcp_search_max_results(a0) => { root.set_mcp_search_max_results(a0); }
-                        toggle_hide_unavailable_models() => { root.toggle_hide_unavailable_models(); }
-                        toggle_mcp_enabled() => { root.toggle_mcp_enabled(); }
                         toggle_model(a0) => { root.toggle_model(a0); }
-                        toggle_reasoning_clones_grouping() => { root.toggle_reasoning_clones_grouping(); }
-                        toggle_show_experimental_models() => { root.toggle_show_experimental_models(); }
                     }
                     if root.active_tab == 3: ProxyPage {
                         cache_affinity_mode_index <=> root.cache_affinity_mode_index;
                         default_reasoning_mode <=> root.default_reasoning_mode;
                         enable_billing_emulation <=> root.enable_billing_emulation;
                         failover_on_429 <=> root.failover_on_429;
+                        group_reasoning_clones <=> root.group_reasoning_clones;
                         hide_unavailable_models <=> root.hide_unavailable_models;
                         i18n <=> root.i18n;
                         master_api_key <=> root.master_api_key;
                         master_key_status_text <=> root.master_key_status_text;
                         master_key_visible <=> root.master_key_visible;
+                        mcp_enabled <=> root.mcp_enabled;
+                        mcp_search_max_results <=> root.mcp_search_max_results;
                         proxy_host <=> root.proxy_host;
                         proxy_host_input <=> root.proxy_host_input;
                         proxy_port <=> root.proxy_port;
@@ -591,12 +582,17 @@ export component MainWindow inherits Window {
                         routing_strategy_index <=> root.routing_strategy_index;
                         setting_heartbeat_str <=> root.setting_heartbeat_str;
                         setting_timeout_str <=> root.setting_timeout_str;
+                        show_experimental_models <=> root.show_experimental_models;
+                        show_mcp_test_dialog <=> root.show_mcp_test_dialog;
                         standardized_error_handling <=> root.standardized_error_handling;
                         copy_master_key() => { root.copy_master_key(); }
                         copy_text_to_clipboard(a0) => { root.copy_text_to_clipboard(a0); }
+                        open_mcp_config_dialog() => { root.open_mcp_config_dialog(); }
                         regenerate_master_key() => { root.regenerate_master_key(); }
+                        run_mcp_diagnostic() => { root.run_mcp_diagnostic(); }
                         set_cache_affinity_mode(a0) => { root.set_cache_affinity_mode(a0); }
                         set_default_reasoning_mode(a0) => { root.set_default_reasoning_mode(a0); }
+                        set_mcp_search_max_results(a0) => { root.set_mcp_search_max_results(a0); }
                         set_proxy_heartbeat_str(a0) => { root.set_proxy_heartbeat_str(a0); }
                         set_proxy_host_str(a0) => { root.set_proxy_host_str(a0); }
                         set_proxy_port_str(a0) => { root.set_proxy_port_str(a0); }
@@ -608,6 +604,9 @@ export component MainWindow inherits Window {
                         toggle_billing_emulation() => { root.toggle_billing_emulation(); }
                         toggle_failover_429() => { root.toggle_failover_429(); }
                         toggle_hide_unavailable_models() => { root.toggle_hide_unavailable_models(); }
+                        toggle_mcp_enabled() => { root.toggle_mcp_enabled(); }
+                        toggle_reasoning_clones_grouping() => { root.toggle_reasoning_clones_grouping(); }
+                        toggle_show_experimental_models() => { root.toggle_show_experimental_models(); }
                         toggle_standardized_error_handling() => { root.toggle_standardized_error_handling(); }
                     }
                     if root.active_tab == 4: SpoofingPage {
@@ -658,12 +657,10 @@ export component MainWindow inherits Window {
                     if root.active_tab == 5: LogsPage {
                         i18n <=> root.i18n;
                         log_entries <=> root.log_entries;
-                        logging_enabled <=> root.logging_enabled;
                         max_log_capacity <=> root.max_log_capacity;
                         clear_logs() => { root.clear_logs(); }
                         open_log_details(a0) => { root.open_log_details(a0); }
                         set_max_logs(a0) => { root.set_max_logs(a0); }
-                        toggle_logging() => { root.toggle_logging(); }
                     }
                     if root.active_tab == 6: StatsPage {
                         avg_latency <=> root.avg_latency;
@@ -715,10 +712,13 @@ export component MainWindow inherits Window {
                         quota_view_mode <=> root.quota_view_mode;
                         setting_auto_start_proxy <=> root.setting_auto_start_proxy;
                         setting_notify_on_errors <=> root.setting_notify_on_errors;
-                        setting_web_admin_enabled <=> root.setting_web_admin_enabled;
+                        setting_notify_on_updates <=> root.setting_notify_on_updates;
+                        setting_notify_on_low_quota <=> root.setting_notify_on_low_quota;
+                        notify_quota_threshold <=> root.notify_quota_threshold;
+                        notify_quota_scope <=> root.notify_quota_scope;
                         setting_autostart <=> root.setting_autostart;
+                        app_version <=> root.app_version;
                         setting_check_updates <=> root.setting_check_updates;
-                        setting_clear_logs_exit <=> root.setting_clear_logs_exit;
                         setting_minimize_tray <=> root.setting_minimize_tray;
                         setting_portable_mode <=> root.setting_portable_mode;
                         show_connectors_tab <=> root.show_connectors_tab;
@@ -731,10 +731,12 @@ export component MainWindow inherits Window {
                         set_quota_view_mode(a0) => { root.set_quota_view_mode(a0); }
                         toggle_auto_start_proxy() => { root.toggle_auto_start_proxy(); }
                         toggle_notify_on_errors() => { root.toggle_notify_on_errors(); }
-                        toggle_web_admin_enabled() => { root.toggle_web_admin_enabled(); }
+                        toggle_notify_on_updates() => { root.toggle_notify_on_updates(); }
+                        toggle_notify_on_low_quota() => { root.toggle_notify_on_low_quota(); }
+                        set_notify_quota_threshold(a0) => { root.set_notify_quota_threshold(a0); }
+                        set_notify_quota_scope(a0) => { root.set_notify_quota_scope(a0); }
                         toggle_autostart() => { root.toggle_autostart(); }
                         toggle_check_updates() => { root.toggle_check_updates(); }
-                        toggle_clear_logs_exit() => { root.toggle_clear_logs_exit(); }
                         toggle_dash_show_claude_quota() => { root.toggle_dash_show_claude_quota(); }
                         toggle_dash_show_gemini_quota() => { root.toggle_dash_show_gemini_quota(); }
                         toggle_dash_show_metrics() => { root.toggle_dash_show_metrics(); }
@@ -802,6 +804,7 @@ export component MainWindow inherits Window {
         info_account_status <=> root.info_account_status;
         mcp_is_testing <=> root.mcp_is_testing;
         mcp_test_result_text <=> root.mcp_test_result_text;
+        mcp_test_state <=> root.mcp_test_state;
         mcp_test_status <=> root.mcp_test_status;
         modal_inspector_tab <=> root.modal_inspector_tab;
         modal_log_account <=> root.modal_log_account;

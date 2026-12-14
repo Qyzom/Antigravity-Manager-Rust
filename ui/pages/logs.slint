@@ -11,12 +11,10 @@ import { ScrollView, LineEdit } from "std-widgets.slint";
 export component LogsPage inherits VerticalLayout {
     in-out property <I18nData> i18n;
     in-out property <[LogEntryData]> log_entries;
-    in-out property <bool> logging_enabled;
     in-out property <int> max_log_capacity;
     callback clear_logs();
     callback open_log_details(string);
     callback set_max_logs(int);
-    callback toggle_logging();
 
                     VerticalLayout {
                         alignment: start;
@@ -37,18 +35,7 @@ export component LogsPage inherits VerticalLayout {
                                     alignment: space-between;
                                     spacing: 16px;
 
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        alignment: start;
-                                        Text { text: root.i18n.lbl_enable_logging; font-size: 12px; font-weight: 600; color: #ffffff; vertical-alignment: center; }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            ToggleSwitch {
-                                                checked: root.logging_enabled;
-                                                toggled => { root.toggle_logging(); }
-                                            }
-                                        }
-                                    }
+                                    Text { text: root.i18n.tab_logs; font-size: 12px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
 
                                     HorizontalLayout {
                                         spacing: 16px;

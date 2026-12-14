@@ -177,17 +177,63 @@ pub fn register_settings_callbacks(
         }
     });
 
-    let c_wadmin = Arc::clone(&config_arc);
-    let h_wadmin = window_handle.clone();
-    main_window.on_toggle_web_admin_enabled(move || {
-        let new_val = {
-            let mut cfg = c_wadmin.write();
-            cfg.web_admin_enabled = !cfg.web_admin_enabled;
-            cfg.web_admin_enabled
+    let c_nupd = Arc::clone(&config_arc);
+    let h_nupd = window_handle.clone();
+    main_window.on_toggle_notify_on_updates(move || {
+        let next_val = {
+            let mut cfg = c_nupd.write();
+            cfg.notify_on_updates = !cfg.notify_on_updates;
+            cfg.notify_on_updates
         };
-        AppConfig::save_in_background(&c_wadmin);
-        if let Some(h) = h_wadmin.upgrade() {
-            h.set_setting_web_admin_enabled(new_val);
+        AppConfig::save_in_background(&c_nupd);
+        if let Some(h) = h_nupd.upgrade() {
+            h.set_setting_notify_on_updates(next_val);
+        }
+    });
+
+    let c_nlq = Arc::clone(&config_arc);
+    let h_nlq = window_handle.clone();
+    main_window.on_toggle_notify_on_low_quota(move || {
+        let next_val = {
+            let mut cfg = c_nlq.write();
+            cfg.notify_on_low_quota = !cfg.notify_on_low_quota;
+            cfg.notify_on_low_quota
+        };
+        AppConfig::save_in_background(&c_nlq);
+        if let Some(h) = h_nlq.upgrade() {
+            h.set_setting_notify_on_low_quota(next_val);
+        }
+    });
+
+    let c_nqt = Arc::clone(&config_arc);
+    let h_nqt = window_handle.clone();
+    main_window.on_set_notify_quota_threshold(move |val| {
+        let clamped = val.clamp(1, 99) as u8;
+        {
+            let mut cfg = c_nqt.write();
+            cfg.notify_quota_threshold = clamped;
+        }
+        AppConfig::save_in_background(&c_nqt);
+        if let Some(h) = h_nqt.upgrade() {
+            h.set_notify_quota_threshold(clamped as i32);
+        }
+    });
+
+    let c_nqs = Arc::clone(&config_arc);
+    let h_nqs = window_handle.clone();
+    main_window.on_set_notify_quota_scope(move |scope| {
+        let norm = if scope.as_str() == "overall" {
+            "overall".to_string()
+        } else {
+            "active".to_string()
+        };
+        {
+            let mut cfg = c_nqs.write();
+            cfg.notify_quota_scope = norm.clone();
+        }
+        AppConfig::save_in_background(&c_nqs);
+        if let Some(h) = h_nqs.upgrade() {
+            h.set_notify_quota_scope(norm.into());
         }
     });
 
@@ -216,12 +262,21 @@ pub fn register_settings_callbacks(
     main_window.on_toggle_portable_mode(move || {
         let next_val = {
             let mut cfg = c_port.write();
-            cfg.portable_mode = !cfg.portable_mode;
-            let _ = cfg.save();
+            let next = !cfg.portable_mode;
+            let _ = cfg.migrate_portable_storage(next);
             cfg.portable_mode
+        };
+        let (f_path, f_size) = AppConfig::config_folder_info_for(next_val);
+        let size_mb = (f_size as f64) / (1024.0 * 1024.0);
+        let size_display = if size_mb < 0.1 {
+            format!("{} KB", f_size.div_ceil(1024))
+        } else {
+            format!("{:.1} MB", size_mb)
         };
         if let Some(h) = h_port.upgrade() {
             h.set_setting_portable_mode(next_val);
+            h.set_config_folder_path(f_path.to_string_lossy().to_string().into());
+            h.set_config_folder_size(size_display.into());
         }
     });
 
@@ -236,20 +291,6 @@ pub fn register_settings_callbacks(
         };
         if let Some(h) = h_upd.upgrade() {
             h.set_setting_check_updates(next_val);
-        }
-    });
-
-    let c_clx = Arc::clone(&config_arc);
-    let h_clx = window_handle.clone();
-    main_window.on_toggle_clear_logs_exit(move || {
-        let next_val = {
-            let mut cfg = c_clx.write();
-            cfg.clear_logs_on_exit = !cfg.clear_logs_on_exit;
-            let _ = cfg.save();
-            cfg.clear_logs_on_exit
-        };
-        if let Some(h) = h_clx.upgrade() {
-            h.set_setting_clear_logs_exit(next_val);
         }
     });
 

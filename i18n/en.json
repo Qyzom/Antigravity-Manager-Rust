@@ -1,7 +1,7 @@
 {
   "tab_dashboard": "Dashboard",
   "tab_accounts": "Accounts",
-  "tab_models": "Models & MCP",
+  "tab_models": "Models",
   "tab_proxy": "Proxy Layer",
   "tab_spoofing": "Spoofing",
   "tab_logs": "Traffic Logs",
@@ -27,7 +27,7 @@
   "btn_delete": "Delete",
   "btn_enable": "Enable",
   "btn_disable": "Disable",
-  "mod_title": "Model Catalog & MCP Tools",
+  "mod_title": "Model Catalog",
   "mod_subtitle": "Model broadcast permissions, thinking grouping, and Model Context Protocol (MCP)",
   "group_reasoning_title": "Group thinking models",
   "group_reasoning_desc": "Merges (low), (medium), (high), (xhigh) reasoning variants into a single base model",

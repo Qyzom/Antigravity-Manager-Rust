@@ -286,7 +286,16 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.4.0":
+          if ver == "1.4.1":
+              print("AMR 1.4.1 is a major stability, anti-detection, and UI polish release following 1.4.0.\n")
+              print("### Highlights\n")
+              print("- **Anti-Ban & Upstream Resilience:** Prevented instant same-account endpoint flapping on 503/401/403, added jittered WAF-429 fold backoff, parsed `retryDelay` on 503 `MODEL_CAPACITY_EXHAUSTED` with minimum 30s cooldown, and immediately isolated accounts on 503/403 ToS/appeal blocks.")
+              print("- **Clean Desktop / Headless / Web Admin Split:** Desktop builds (`amr`) no longer compile or expose `web-admin`; `amr-server` separates pure headless mode from modular `--features web-admin`.")
+              print("- **Modular Web Admin UI:** Decomposed the monolithic Web UI into modular pages (`shell.html`, `styles.css`, `app.js`, `pages/*.html`), removed toast popups, added unsaved-changes guards on navigation/unload, auto-reload on language switch, and tightened sidebar spacing.")
+              print("- **Desktop & Web UI Parity:** Added version badge to Desktop About card, aligned 2x7 language grid, moved MCP & model-catalog toggles and Standardized Error Handling to Proxy Layer, and simplified Models & Traffic Logs.")
+              print("- **Notifications & Portable Mode:** Split notifications into Update, Error, and Low Quota Warning (threshold + Active Account / Overall Pool scope); added live storage migration for Portable Mode (`amr.json`).")
+              print("- **MCP & Legacy Cleanup:** Fixed `fetch_web_page` test status detection with 3-state color feedback (green/orange/red) and removed legacy regex routing rules & unused logging/clear-on-exit toggles.\n")
+          elif ver == "1.4.0":
               print("AMR 1.4.0 introduces a standalone headless server with a web control panel, Docker support, and a management API alongside the native desktop app.\n")
               print("### Highlights\n")
               print("- **Headless deployment:** Run `amr-server` with Docker or directly, with an optional web dashboard and authenticated management API.")

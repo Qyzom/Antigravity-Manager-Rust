@@ -1,0 +1,69 @@
+<!-- 5. SPOOFING -->
+<section id="tab-spoofing" class="tab-sec hidden">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Stealth &amp; Anti-Detection Spoofing</h1>
+      <div class="page-sub">1-to-1 official Antigravity SDK emulation, adaptive ladder backoff, platform spoofing and telemetry shielding</div>
+    </div>
+    <div class="row">
+      <button class="btn danger" onclick="runBtn(this, 'Resetting...', resetSpoofing)">Reset Defaults</button>
+      <button class="btn accent" id="btnSaveSpoofing" onclick="runBtn(this, 'Saving...', saveSpoofingSettings)">Save Spoofing</button>
+    </div>
+  </div>
+
+  <div class="caution-box">
+    <div style="font-size:12px;font-weight:700;color:var(--red)">Caution: Anti-Fraud &amp; Protocol Spoofing Settings</div>
+    <div style="font-size:11px;color:#fca5a5;margin-top:3px">Changing these low-level parameters can trigger Google anti-fraud. Do not modify defaults unless you understand the upstream protocol.</div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Go SDK &amp; Protocol Emulation</h3>
+    <div class="toggle-row"><div><div class="toggle-title">Lock to Production Endpoints</div><div class="toggle-desc">Prevents abnormal flapping to internal Google sandbox clusters on rate limits</div></div><label class="switch"><input id="sLockProd" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title" style="color:var(--red)">[HIGH RISK] Anthropic Beta Header (claude-code-20250219)</div><div class="toggle-desc">Injects official anthropic-beta header on Claude upstream requests</div></div><label class="switch"><input id="sBeta" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">FNV-1a sessionId &amp; Deterministic conversationId</div><div class="toggle-desc">Derives official negative-integer sessionId and UUIDv5-as-v4 conversationId for multi-turn affinity</div></div><label class="switch"><input id="sFnv" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Thought Signature Validator Spoofing</div><div class="toggle-desc">Injects skip_thought_signature_validator on Gemini functionCalls and strips it for Claude</div></div><label class="switch"><input id="sThinkSig" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Treat 'No Thinking' as Low</div><div class="toggle-desc">Send low-level thinking instead of none (official Antigravity has no off level)</div></div><label class="switch"><input id="sThinkOff" type="checkbox" /><span class="slider"></span></label></div>
+    <div style="margin-top:10px">
+      <div class="stat-sub" style="margin-bottom:6px">requestType Mode</div>
+      <div class="seg-group" id="sRtModeGroup" style="margin-bottom:10px">
+        <button type="button" class="seg-btn" data-val="agent" onclick="setSeg('sRtMode', 'agent')">agent (Default)</button>
+        <button type="button" class="seg-btn" data-val="standard" onclick="setSeg('sRtMode', 'standard')">standard (1x Quota)</button>
+        <button type="button" class="seg-btn" data-val="none" onclick="setSeg('sRtMode', 'none')">none (Omit)</button>
+      </div>
+      <div class="stat-sub" style="margin-bottom:6px">Claude Default maxOutputTokens</div>
+      <div class="seg-group" id="sClaudeMaxGroup">
+        <button type="button" class="seg-btn" data-val="64000" onclick="setSeg('sClaudeMax', 64000)">64000 (Default)</button>
+        <button type="button" class="seg-btn" data-val="32000" onclick="setSeg('sClaudeMax', 32000)">32000</button>
+        <button type="button" class="seg-btn" data-val="16384" onclick="setSeg('sClaudeMax', 16384)">16384</button>
+        <button type="button" class="seg-btn" data-val="8192" onclick="setSeg('sClaudeMax', 8192)">8192</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Client Identity &amp; Operating System</h3>
+    <div style="margin-bottom:10px">
+      <div class="stat-sub" style="margin-bottom:6px">Operating System Platform</div>
+      <div class="seg-group" id="sPlatformGroup">
+        <button type="button" class="seg-btn" data-val="AUTO" onclick="setSeg('sPlatform', 'AUTO')">Auto (System)</button>
+        <button type="button" class="seg-btn" data-val="LINUX" onclick="setSeg('sPlatform', 'LINUX')">Linux</button>
+        <button type="button" class="seg-btn" data-val="WINDOWS" onclick="setSeg('sPlatform', 'WINDOWS')">Windows</button>
+        <button type="button" class="seg-btn" data-val="MACOS" onclick="setSeg('sPlatform', 'MACOS')">macOS</button>
+      </div>
+    </div>
+    <div class="grid-3" style="margin-bottom:10px">
+      <div><div class="stat-sub">Client IDE Version</div><input id="sIdeVer" type="text" style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">TLS Profile</div><select id="sTls" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="Chrome134">Chrome134</option><option value="Chrome135">Chrome135</option><option value="Chrome136">Chrome136</option></select></div>
+      <div><div class="stat-sub">CPU Architecture</div><select id="sArch" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="amd64">amd64</option><option value="arm64">arm64</option></select></div>
+    </div>
+    <div class="grid-3" style="margin-bottom:10px">
+      <div><div class="stat-sub">Max Concurrent / Account</div><input id="sConc" type="number" min="0" max="32" style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">Request Pacing (ms)</div><input id="sPacing" type="number" min="0" max="10000" style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">429 Cooldown (secs)</div><input id="sCdSecs" type="number" min="10" max="86400" style="width:100%;margin-top:4px" /></div>
+    </div>
+    <div class="toggle-row"><div><div class="toggle-title">WAF-429 System Prompt Folding</div><div class="toggle-desc">Automatically folds systemInstruction into contents once when Google WAF returns 429 without Retry-After</div></div><label class="switch"><input id="sWafFold" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Sanitize 3rd-Party Agent Markers</div><div class="toggle-desc">Neutralizes third-party CLI agent names and billing headers</div></div><label class="switch"><input id="sSanitize" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Cooldown on 429</div><div class="toggle-desc">Put rate-limited account into adaptive backoff</div></div><label class="switch"><input id="sCd429" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Auto-Rotate Fingerprint on Limit</div><div class="toggle-desc">Regenerate DeviceProfile on 429 hits</div></div><label class="switch"><input id="sRotFp" type="checkbox" /><span class="slider"></span></label></div>
+  </div>
+</section>

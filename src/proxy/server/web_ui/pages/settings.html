@@ -1,0 +1,139 @@
+<!-- 9. SETTINGS -->
+<section id="tab-settings" class="tab-sec hidden">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Application &amp; System Preferences</h1>
+      <div class="page-sub">Visual preferences, localization, notifications, and system behaviors</div>
+    </div>
+    <button class="btn accent" id="btnSaveSettings" onclick="runBtn(this, 'Saving...', saveGeneralSettings)">Save Settings</button>
+  </div>
+
+  <div class="card">
+    <div class="between" style="margin-bottom:10px">
+      <div class="row" style="gap:14px">
+        <img src="assets/logo.png" alt="AMR" style="width:42px;height:42px;border-radius:8px;border:1px solid var(--border)" />
+        <div>
+          <div style="font-family:'Unbounded',sans-serif;font-size:15px;font-weight:800;color:#ffffff">AMR — Antigravity Manager Rust</div>
+          <div class="page-sub" id="settAbout">Standalone AI API gateway &amp; multi-account quota balancer in pure Rust</div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="btnCheckUpdates" class="btn sm primary" onclick="checkUpdates()">Check for Updates</button>
+        <a class="btn sm" href="https://github.com/Qyzom/Antigravity-Manager-Rust/releases" target="_blank" rel="noopener">GitHub Releases</a>
+      </div>
+    </div>
+    <div style="border-top:1px solid var(--border);padding-top:10px;font-size:11px;color:var(--muted)">
+      Core Proxy Runtime: Tokio 1.x &nbsp;•&nbsp; HTTP Network Transport: Axum 0.8 &amp; Wreq 6 (BoringSSL / HTTP2)
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Accounts Auto-Refresh Cadence</h3>
+    <div class="toggle-row" style="padding-top:2px">
+      <div><div class="toggle-title">Active Account Auto-Refresh</div><div class="toggle-desc">Fast sync for currently routed active account</div></div>
+      <div class="seg-group" id="gActRefGroup">
+        <button type="button" class="seg-btn" data-val="1" onclick="setSeg('gActRef', 1)">1m</button>
+        <button type="button" class="seg-btn" data-val="2" onclick="setSeg('gActRef', 2)">2m</button>
+        <button type="button" class="seg-btn" data-val="5" onclick="setSeg('gActRef', 5)">5m</button>
+        <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gActRef', 15)">15m</button>
+        <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gActRef', 30)">30m</button>
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Pool Accounts Auto-Refresh</div><div class="toggle-desc">Background quota polling for standby pool</div></div>
+      <div class="seg-group" id="gPoolRefGroup">
+        <button type="button" class="seg-btn" data-val="5" onclick="setSeg('gPoolRef', 5)">5m</button>
+        <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gPoolRef', 15)">15m</button>
+        <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gPoolRef', 30)">30m</button>
+        <button type="button" class="seg-btn" data-val="45" onclick="setSeg('gPoolRef', 45)">45m</button>
+        <button type="button" class="seg-btn" data-val="60" onclick="setSeg('gPoolRef', 60)">60m</button>
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Interval Randomization (Anti-fraud)</div><div class="toggle-desc">Jittered sync timers to prevent bot detection</div></div>
+      <div class="seg-group" id="gJitterGroup">
+        <button type="button" class="seg-btn" data-val="5" onclick="setSeg('gJitter', 5)">5%</button>
+        <button type="button" class="seg-btn" data-val="10" onclick="setSeg('gJitter', 10)">10%</button>
+        <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gJitter', 15)">15%</button>
+        <button type="button" class="seg-btn" data-val="20" onclick="setSeg('gJitter', 20)">20%</button>
+        <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gJitter', 30)">30%</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Visual &amp; Sidebar Preferences</h3>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Desktop Interface Language</div><div class="toggle-desc">Changes interface language and reloads page when switched</div></div>
+      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end" id="langGrid">
+        <div class="row" style="gap:4px">
+          <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+          <button type="button" class="lang-btn" data-lang="ru" onclick="setLang('ru')">RU</button>
+          <button type="button" class="lang-btn" data-lang="zh" onclick="setLang('zh')">ZH</button>
+          <button type="button" class="lang-btn" data-lang="uk" onclick="setLang('uk')">UK</button>
+          <button type="button" class="lang-btn" data-lang="de" onclick="setLang('de')">DE</button>
+          <button type="button" class="lang-btn" data-lang="fr" onclick="setLang('fr')">FR</button>
+          <button type="button" class="lang-btn" data-lang="es" onclick="setLang('es')">ES</button>
+        </div>
+        <div class="row" style="gap:4px">
+          <button type="button" class="lang-btn" data-lang="pt" onclick="setLang('pt')">PT</button>
+          <button type="button" class="lang-btn" data-lang="ja" onclick="setLang('ja')">JA</button>
+          <button type="button" class="lang-btn" data-lang="ko" onclick="setLang('ko')">KO</button>
+          <button type="button" class="lang-btn" data-lang="it" onclick="setLang('it')">IT</button>
+          <button type="button" class="lang-btn" data-lang="pl" onclick="setLang('pl')">PL</button>
+          <button type="button" class="lang-btn" data-lang="tr" onclick="setLang('tr')">TR</button>
+          <button type="button" class="lang-btn" data-lang="vi" onclick="setLang('vi')">VI</button>
+        </div>
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Quota Window Metric Display</div><div class="toggle-desc">Select which quota windows to monitor</div></div>
+      <div class="seg-group" id="gQViewGroup">
+        <button type="button" class="seg-btn" data-val="both" onclick="setSeg('gQView', 'both')">Both (5h &amp; Week)</button>
+        <button type="button" class="seg-btn" data-val="5hour" onclick="setSeg('gQView', '5hour')">5-Hour Only</button>
+        <button type="button" class="seg-btn" data-val="weekly" onclick="setSeg('gQView', 'weekly')">Weekly Only</button>
+      </div>
+    </div>
+    <div class="toggle-row"><div><div class="toggle-title">Show Hundredths of Percent</div><div class="toggle-desc">Display quota percentages with two decimals</div></div><label class="switch"><input id="gHundredths" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Hide AMR Brand in Sidebar</div><div class="toggle-desc">Collapses AMR brand header in sidebar</div></div><label class="switch"><input id="gHideBrand" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Show Traffic Logs in Sidebar</div><div class="toggle-desc">Display traffic logs tab in sidebar navigation</div></div><label class="switch"><input id="gShowLogs" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Show Statistics in Sidebar</div><div class="toggle-desc">Display statistics tab in sidebar navigation</div></div><label class="switch"><input id="gShowStats" type="checkbox" /><span class="slider"></span></label></div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Notifications</h3>
+    <div class="toggle-row" style="padding-top:2px"><div><div class="toggle-title">Update Available Notifications</div><div class="toggle-desc">Notify when a new AMR release is available on GitHub</div></div><label class="switch"><input id="gNotifyUpd" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Error &amp; Availability Notifications</div><div class="toggle-desc">Log and notify when accounts fail or all upstream slots are unavailable</div></div><label class="switch"><input id="gNotifyErr" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Low Quota Warning</div><div class="toggle-desc">Alert when remaining quota drops below the selected threshold (off by default)</div></div><label class="switch"><input id="gNotifyLowQ" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Low Quota Threshold</div><div class="toggle-desc">Trigger notification at or below this percentage</div></div>
+      <div class="seg-group" id="gNotifyThrGroup">
+        <button type="button" class="seg-btn" data-val="10" onclick="setSeg('gNotifyThr', 10)">10%</button>
+        <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gNotifyThr', 15)">15%</button>
+        <button type="button" class="seg-btn" data-val="20" onclick="setSeg('gNotifyThr', 20)">20%</button>
+        <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gNotifyThr', 30)">30%</button>
+        <button type="button" class="seg-btn" data-val="50" onclick="setSeg('gNotifyThr', 50)">50%</button>
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Monitored Quota Scope</div><div class="toggle-desc">Watch either the active working account or the overall 5h &amp; weekly pool</div></div>
+      <div class="seg-group" id="gNotifyScopeGroup">
+        <button type="button" class="seg-btn" data-val="active" onclick="setSeg('gNotifyScope', 'active')">Active Account</button>
+        <button type="button" class="seg-btn" data-val="overall" onclick="setSeg('gNotifyScope', 'overall')">Overall 5h &amp; Weekly Pool</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Dashboard Cards &amp; System Security</h3>
+    <div class="toggle-row"><div><div class="toggle-title">Show Dashboard Top Metrics</div><div class="toggle-desc">Display Requests, App RAM, and Proxy Engine cards on Dashboard</div></div><label class="switch"><input id="gDashMetrics" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Show Claude &amp; GPT Quota Card</div><div class="toggle-desc">Display global Claude &amp; GPT quota progress on Dashboard</div></div><label class="switch"><input id="gDashClaude" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Show Gemini Quota Card</div><div class="toggle-desc">Display global Gemini quota progress on Dashboard</div></div><label class="switch"><input id="gDashGemini" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Show Nearest Reset Card</div><div class="toggle-desc">Display nearest quota reset countdown on Dashboard</div></div><label class="switch"><input id="gDashNearest" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Log Web Admin / Management API Requests</div><div class="toggle-desc">Record /admin/api/* and /api/v1/* calls inside Traffic Logs</div></div><label class="switch"><input id="gLogWebAdmin" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Reset Statistics</div><div class="toggle-desc">Clear accumulated token, latency and error statistics</div></div>
+      <button class="btn sm danger" onclick="runBtn(this, 'Resetting...', resetStats)">Reset Stats</button>
+    </div>
+  </div>
+</section>

@@ -12,7 +12,7 @@ AMR uses Cargo feature flags to separate desktop GUI, client connectors, and Web
 | :--- | :--- | :--- |
 | `gui` | Yes | Desktop Slint UI, system tray, clipboard, OS notifications |
 | `connectors` | Yes | IDE / CLI client config writers (OpenCode, Claude Code, Codex, Cursor, etc.) |
-| `web-admin` | Yes | Embedded Web Admin UI (`/`, `/admin`, `/admin/api/*`) and Management REST API (`/api/v1/*`) |
+| `web-admin` | No | Embedded Web Admin UI (`/`, `/admin`, `/admin/api/*`) and Management REST API (`/api/v1/*`) |
 
 ### Build Commands
 

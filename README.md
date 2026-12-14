@@ -4,7 +4,7 @@
 
 # Antigravity-Manager-Rust (AMR)
 
-[![Version](https://img.shields.io/badge/Version-v1.4.0-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.4.1-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
@@ -13,20 +13,20 @@
 [![BoringSSL](https://img.shields.io/badge/TLS-BoringSSL_(wreq)-success.svg)](https://github.com/0x676e67/wreq)
 [![Platforms](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS_%7C_Docker-lightgrey.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 
-Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure Rust for Linux, Windows, macOS (`x86_64` & `ARM64`), and Docker (`amr-server`).
+Standalone, zero-invasion, anti-detect AI API gateway & multi-account quota balancer in pure Rust for Linux, Windows, macOS (`x86_64` & `ARM64`), and Docker (`amr-server`).
 
 <br/>
 
 <img src="assets/screenshots/dashboard.png" alt="AMR Dashboard" width="780"/>
 
 <details>
-<summary>View all screenshots (Accounts, Models &amp; MCP, Proxy Layer, Spoofing, Logs, Stats, Settings, Connectors)</summary>
+<summary>View all screenshots (Accounts, Models, Proxy Layer, Spoofing, Logs, Stats, Settings, Connectors)</summary>
 <br/>
 
 <table>
   <tr>
     <td align="center"><b>Accounts</b><br/><img src="assets/screenshots/accounts.png" alt="Accounts" width="380"/></td>
-    <td align="center"><b>Models &amp; MCP</b><br/><img src="assets/screenshots/models.png" alt="Models &amp; MCP" width="380"/></td>
+    <td align="center"><b>Models</b><br/><img src="assets/screenshots/models.png" alt="Models" width="380"/></td>
   </tr>
   <tr>
     <td align="center"><b>Proxy Layer &amp; Balancer</b><br/><img src="assets/screenshots/balancer.png" alt="Proxy Layer" width="380"/></td>
@@ -50,12 +50,14 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 
 ## Overview
 
-**Antigravity-Manager-Rust (AMR)** is a standalone, high-performance AI API gateway and multi-account quota balancer written in pure Rust (`Axum 0.8` + `Tokio` + `wreq` BoringSSL + native `Slint 1.9` GUI):
+**Antigravity-Manager-Rust (AMR)** is a standalone, ultra-lightweight, anti-detect AI API gateway and multi-account quota balancer written from the ground up in pure Rust (`Axum 0.8` + `Tokio` + `wreq` BoringSSL + native `Slint 1.9` GUI):
 
-- **Zero-Invasion & Standalone:** Requires no IDE installation and never inspects, accesses, or modifies external Antigravity files, credentials, or processes.
+- **Zero-Invasion & Autonomous:** Requires no IDE installation and never inspects, accesses, or modifies external Antigravity files, credentials, databases, or processes. By intentional design there is no IDE account switcher.
+- **Precision Anti-Detect Emulator:** Built around faithful 1-to-1 Antigravity `2.38.0` Hub protocol emulation — BoringSSL TLS/HTTP2 fingerprinting, FNV-1a session affinity, `thoughtSignature` preservation, markdown-safe prompt sanitization, per-account concurrency & pacing, and smart 503/429 backoff without endpoint flapping.
+- **Single-Purpose Architecture:** Focused on doing one thing exceptionally well rather than acting as a multi-provider kitchen-sink relay (no external Codex/Claude/OpenAI upstream providers).
 - **Multi-Protocol Gateway:** Unified OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/audio/transcriptions`), Anthropic (`/v1/messages`), Gemini Native (`/v1beta/*`), and embedded MCP (`/mcp`) endpoints.
-- **Desktop GUI & Pure Headless Server:** Native lightweight desktop app (`amr`, ~22 MB RSS) or stripped headless Docker binary (`amr-server`, ~3.2 MB RSS; see [DOCKER_AND_API.md](DOCKER_AND_API.md)).
-- **Atomic Persistence & Security:** Three atomic JSON stores (`config.json`, `stats.json`, `thought_cache.json`), portable mode (`amr.json`), and strict Master API Key + `AMR_ADMIN_PASSWORD` protection.
+- **Clean Desktop vs Headless Split:** Native desktop app (`amr`, ~22 MB RSS) with optional portable mode (`amr.json`), or stripped headless server (`amr-server`, ~3.2 MB RSS; see [DOCKER_AND_API.md](DOCKER_AND_API.md)) with modular Web Admin (`--features web-admin`).
+- **Atomic Persistence & Security:** Atomic JSON stores (`config.json`, `stats.json`, `thought_cache.json`), strict Master API Key enforcement, and `AMR_ADMIN_PASSWORD` protection with zero default placeholders.
 
 ---
 

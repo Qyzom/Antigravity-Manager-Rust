@@ -1,6 +1,6 @@
 [package]
 name = "amr"
-version = "1.4.0"
+version = "1.4.1"
 edition = "2021"
 default-run = "amr"
 authors = ["Qyzom <qyzom@aster.cx>"]
@@ -9,7 +9,7 @@ license = "MIT"
 repository = "https://github.com/Qyzom/Antigravity-Manager-Rust"
 
 [features]
-default = ["gui", "connectors", "web-admin"]
+default = ["gui", "connectors"]
 connectors = []
 web-admin = []
 gui = [

@@ -13,12 +13,15 @@ export component ProxyPage inherits VerticalLayout {
     in-out property <string> default_reasoning_mode;
     in-out property <bool> enable_billing_emulation;
     in-out property <bool> failover_on_429;
+    in-out property <bool> group_reasoning_clones;
     in-out property <bool> hide_unavailable_models;
     in-out property <I18nData> i18n;
     in-out property <string> master_api_key;
     in-out property <string> master_key_status_text;
     in-out property <bool> master_key_visible;
     in-out property <int> max_concurrent_per_account;
+    in-out property <bool> mcp_enabled;
+    in-out property <int> mcp_search_max_results;
     in-out property <string> proxy_host;
     in-out property <string> proxy_host_input;
     in-out property <int> proxy_port;
@@ -28,13 +31,18 @@ export component ProxyPage inherits VerticalLayout {
     in-out property <int> routing_strategy_index;
     in-out property <string> setting_heartbeat_str;
     in-out property <string> setting_timeout_str;
+    in-out property <bool> show_experimental_models;
+    in-out property <bool> show_mcp_test_dialog;
     in-out property <bool> standardized_error_handling;
     callback copy_master_key();
     callback copy_text_to_clipboard(string);
+    callback open_mcp_config_dialog();
     callback regenerate_master_key();
+    callback run_mcp_diagnostic();
     callback set_cache_affinity_mode(int);
     callback set_default_reasoning_mode(string);
     callback set_max_concurrent_per_account(int);
+    callback set_mcp_search_max_results(int);
     callback set_proxy_heartbeat_str(string);
     callback set_proxy_host_str(string);
     callback set_proxy_port_str(string);
@@ -45,6 +53,9 @@ export component ProxyPage inherits VerticalLayout {
     callback toggle_billing_emulation();
     callback toggle_failover_429();
     callback toggle_hide_unavailable_models();
+    callback toggle_mcp_enabled();
+    callback toggle_reasoning_clones_grouping();
+    callback toggle_show_experimental_models();
     callback toggle_standardized_error_handling();
 
                     VerticalLayout {
@@ -149,6 +160,139 @@ export component ProxyPage inherits VerticalLayout {
                                             is_danger: true;
                                             custom_height: 34px;
                                             clicked => { root.regenerate_master_key(); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // MCP Master Card
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            Text { text: root.i18n.lbl_mcp_title; font-size: 12px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.lbl_mcp_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            ToggleSwitch {
+                                                checked: root.mcp_enabled;
+                                                toggled => { root.toggle_mcp_enabled(); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: "URL: http://" + root.proxy_host + ":" + root.proxy_port + "/mcp"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            ActionButton {
+                                                text: root.i18n.btn_mcp_test;
+                                                is_primary: true;
+                                                is_accent: true;
+                                                custom_height: 26px;
+                                                clicked => {
+                                                    root.show_mcp_test_dialog = true;
+                                                    root.run_mcp_diagnostic();
+                                                }
+                                            }
+                                            ActionButton {
+                                                text: root.i18n.btn_mcp_config;
+                                                is_primary: false;
+                                                custom_height: 26px;
+                                                clicked => { root.open_mcp_config_dialog(); }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            Text { text: root.i18n.lbl_mcp_search_results; font-size: 11px; font-weight: 600; color: #e4e4e7; }
+                                            Text { text: root.i18n.lbl_mcp_search_results_desc; font-size: 10px; color: #71717a; }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton { text: "3"; is_primary: root.mcp_search_max_results == 3; is_accent: root.mcp_search_max_results == 3; custom_height: 24px; clicked => { root.set_mcp_search_max_results(3); } }
+                                            ActionButton { text: "5"; is_primary: root.mcp_search_max_results == 5; is_accent: root.mcp_search_max_results == 5; custom_height: 24px; clicked => { root.set_mcp_search_max_results(5); } }
+                                            ActionButton { text: "10"; is_primary: root.mcp_search_max_results == 10; is_accent: root.mcp_search_max_results == 10; custom_height: 24px; clicked => { root.set_mcp_search_max_results(10); } }
+                                            ActionButton { text: "15"; is_primary: root.mcp_search_max_results == 15; is_accent: root.mcp_search_max_results == 15; custom_height: 24px; clicked => { root.set_mcp_search_max_results(15); } }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Model Catalog Visibility & Grouping Toggles
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 8px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.group_reasoning_title; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.group_reasoning_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        ToggleSwitch {
+                                            checked: root.group_reasoning_clones;
+                                            toggled => { root.toggle_reasoning_clones_grouping(); }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_show_experimental_models; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.lbl_show_experimental_models_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        ToggleSwitch {
+                                            checked: root.show_experimental_models;
+                                            toggled => { root.toggle_show_experimental_models(); }
+                                        }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
+                                        }
+                                        ToggleSwitch {
+                                            checked: root.hide_unavailable_models;
+                                            toggled => { root.toggle_hide_unavailable_models(); }
                                         }
                                     }
                                 }
@@ -303,21 +447,6 @@ export component ProxyPage inherits VerticalLayout {
                                             is_primary: root.default_reasoning_mode == "high";
                                             is_accent: root.default_reasoning_mode == "high";
                                             clicked => { root.set_default_reasoning_mode("high"); }
-                                        }
-                                    }
-
-                                    Rectangle { height: 1px; background: #27272a; }
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        VerticalLayout {
-                                            spacing: 2px;
-                                            Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 11px; font-weight: 600; color: #fafafa; }
-                                            Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 10px; color: #71717a; }
-                                        }
-                                        ToggleSwitch {
-                                            checked: root.hide_unavailable_models;
-                                            toggled => { root.toggle_hide_unavailable_models(); }
                                         }
                                     }
                                 }

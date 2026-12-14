@@ -142,6 +142,35 @@ pub async fn sync_account_quota_and_models(
                 }
                 cfg.rebuild_models_from_accounts();
             }
+            {
+                let cfg = app_state.config.read();
+                if cfg.notify_on_low_quota {
+                    let thr = cfg.notify_quota_threshold as i32;
+                    if cfg.notify_quota_scope == "overall" {
+                        let active: Vec<_> = cfg.accounts.iter().filter(|a| a.is_active && a.status != "ERROR").collect();
+                        if !active.is_empty() {
+                            let n = active.len() as i32;
+                            let cl_5h = active.iter().map(|a| a.claude_percent).sum::<i32>() / n;
+                            let cl_wk = active.iter().map(|a| a.claude_weekly_percent).sum::<i32>() / n;
+                            let gm_5h = active.iter().map(|a| a.gemini_percent).sum::<i32>() / n;
+                            let gm_wk = active.iter().map(|a| a.gemini_weekly_percent).sum::<i32>() / n;
+                            if cl_5h <= thr || cl_wk <= thr || gm_5h <= thr || gm_wk <= thr {
+                                crate::notify_error_throttled(
+                                    "AMR Low Pool Quota",
+                                    &format!("Pool quota <= {}% (Claude 5h: {}% / Wk: {}%, Gemini 5h: {}% / Wk: {}%)", thr, cl_5h, cl_wk, gm_5h, gm_wk),
+                                );
+                            }
+                        }
+                    } else if let Some(acc) = cfg.accounts.iter().find(|a| a.id == acc_id && a.is_active) {
+                        if acc.claude_percent <= thr || acc.gemini_percent <= thr {
+                            crate::notify_error_throttled(
+                                "AMR Low Account Quota",
+                                &format!("{} quota <= {}% (Claude: {}%, Gemini: {}%)", acc.name, thr, acc.claude_percent, acc.gemini_percent),
+                            );
+                        }
+                    }
+                }
+            }
             AppConfig::save_async(&app_state.config).await;
             app_state
                 .cfg_version

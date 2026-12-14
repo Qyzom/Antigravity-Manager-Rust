@@ -1,0 +1,23 @@
+<!-- 2. ACCOUNTS -->
+<section id="tab-accounts" class="tab-sec hidden">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Upstream Accounts &amp; Quota Balances</h1>
+      <div class="page-sub">Antigravity accounts pool with automatic email and quota tracking</div>
+    </div>
+    <button class="btn primary" onclick="runBtn(this, 'Refreshing...', refreshAllAccounts)">Refresh All</button>
+  </div>
+
+  <div class="card">
+    <div class="between">
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#ffffff">Connect Google Account</div>
+        <div class="page-sub">Authenticate via Google OAuth (works both locally and behind reverse proxy)</div>
+      </div>
+      <button class="btn accent" onclick="openOAuthModal()">Browser Login (OAuth)</button>
+    </div>
+  </div>
+
+  <div id="accPoolHeader" class="sec-hdr">CONNECTED ACCOUNTS (POOL) — 0 ACTIVE</div>
+  <div id="accList"></div>
+</section>

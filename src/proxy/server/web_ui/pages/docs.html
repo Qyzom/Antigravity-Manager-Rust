@@ -1,0 +1,51 @@
+<!-- 8. DOCS & API -->
+<section id="tab-docs" class="tab-sec hidden">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Documentation &amp; REST API Reference</h1>
+      <div class="page-sub">Complete guide to AI protocol gateways, MCP tools, and /api/v1/* Management REST API</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Authentication &amp; Reverse Proxy</h3>
+    <div class="page-sub" style="margin-bottom:8px">Pass your Master API Key in <span class="mono">Authorization: Bearer &lt;key&gt;</span>, <span class="mono">x-api-key: &lt;key&gt;</span>, or <span class="mono">x-goog-api-key: &lt;key&gt;</span>.</div>
+    <div class="grid-2" style="margin-bottom:0">
+      <div class="inner-box"><div class="stat-lbl">Active Base URL</div><div id="docBaseUrl" class="mono" style="margin-top:4px;color:var(--text-soft)">-</div></div>
+      <div class="inner-box"><div class="stat-lbl">Storage Layout (Headless / Docker)</div><div class="mono" style="margin-top:4px;color:var(--muted)">/data/config.json · stats.json · thought_cache.json</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">1. OpenAI Chat, Codex Responses &amp; Image Generation</h3>
+    <div class="doc-block">
+      <div class="between"><strong>POST /v1/chat/completions · POST /v1/responses · GET /v1/models</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlOai').textContent)">Copy curl</button></div>
+      <pre id="docCurlOai" class="mono"></pre>
+    </div>
+    <div class="doc-block">
+      <div class="between"><strong>POST /v1/images/generations (size, aspect_ratio, quality, b64_json/url)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlImg').textContent)">Copy curl</button></div>
+      <pre id="docCurlImg" class="mono"></pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">2. Anthropic Claude, Google Gemini, Audio STT &amp; MCP</h3>
+    <div class="doc-block">
+      <div class="between"><strong>POST /v1/messages (Anthropic Claude)</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlCl').textContent)">Copy curl</button></div>
+      <pre id="docCurlCl" class="mono"></pre>
+    </div>
+    <div class="doc-block">
+      <div class="between"><strong>POST /v1beta/models/* · POST /v1/audio/transcriptions · POST /mcp</strong><button class="btn sm primary" onclick="copyText(document.getElementById('docCurlGm').textContent)">Copy curl</button></div>
+      <pre id="docCurlGm" class="mono"></pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="between" style="margin-bottom:8px">
+      <h3 class="card-title" style="margin:0">3. Management &amp; Stats REST API (/api/v1/*)</h3>
+      <button class="btn sm primary" onclick="copyText(document.getElementById('docCurlMgmt').textContent)">Copy curl</button>
+    </div>
+    <div class="page-sub" style="margin-bottom:10px">Works in both Web UI mode and pure headless mode (<span class="mono">AMR_WEB_ADMIN=false</span>) using <span class="mono">Authorization: Bearer &lt;master_api_key&gt;</span>.</div>
+    <div class="doc-block"><pre id="docCurlMgmt" class="mono"></pre></div>
+  </div>
+</section>

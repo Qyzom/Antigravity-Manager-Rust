@@ -1,0 +1,52 @@
+<!-- 1. DASHBOARD -->
+<section id="tab-dashboard" class="tab-sec">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Dashboard &amp; Overview</h1>
+      <div class="page-sub">Aggregate quota health, active proxy state, and live metrics</div>
+    </div>
+    <div class="row">
+      <button class="btn accent" id="btnDashRefreshAll" onclick="runBtn(this, 'Refreshing...', refreshAllAccounts)">Refresh All Quotas</button>
+      <button class="btn primary" id="btnDashReload" onclick="runBtn(this, 'Reloading...', () => loadStatus())">Reload</button>
+    </div>
+  </div>
+
+  <div class="grid-3" id="dashMetricsGrid">
+    <div class="stat-card"><div class="stat-lbl">TOTAL REQUESTS</div><div id="dReqs" class="stat-val">0</div><div class="stat-sub">Inbound requests</div></div>
+    <div class="stat-card"><div class="stat-lbl">APP MEMORY</div><div id="dMem" class="stat-val">-</div><div class="stat-sub">Process RAM</div></div>
+    <div class="stat-card"><div class="stat-lbl">PROXY ENGINE</div><div id="dPort" class="stat-val">ONLINE</div><div class="stat-sub" id="dBaseSub">Active (Listening)</div></div>
+  </div>
+
+  <div class="card" id="dashClaudeCard">
+    <div class="between" style="margin-bottom:10px">
+      <h3 class="card-title" style="margin:0">Claude Quota Pool</h3>
+      <div class="row"><span id="dCl5hReset" class="badge ok">5h Reset: -</span></div>
+    </div>
+    <div id="dCl5hWindow"><div id="dCl5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
+    <div id="dCl5hBar" class="prog ok"><div style="width:0%"></div></div></div>
+    <div id="dClWeekWindow" style="margin-top:10px"><div id="dClWeekLbl" class="q-lbl-ok">Weekly: 0% Available</div>
+    <div id="dClWeekBar" class="prog ok"><div style="width:0%"></div></div><div id="dClWeekReset" class="stat-sub" style="margin-top:5px"></div></div>
+  </div>
+
+  <div class="card" id="dashGeminiCard">
+    <div class="between" style="margin-bottom:10px">
+      <h3 class="card-title" style="margin:0">Gemini Quota Pool</h3>
+      <div class="row"><span id="dGm5hReset" class="badge ok">5h Reset: -</span></div>
+    </div>
+    <div id="dGm5hWindow"><div id="dGm5hLbl" class="q-lbl-ok">5-Hour Rolling: 0% Available</div>
+    <div id="dGm5hBar" class="prog ok"><div style="width:0%"></div></div></div>
+    <div id="dGmWeekWindow" style="margin-top:10px"><div id="dGmWeekLbl" class="q-lbl-ok">Weekly: 0% Available</div>
+    <div id="dGmWeekBar" class="prog ok"><div style="width:0%"></div></div><div id="dGmWeekReset" class="stat-sub" style="margin-top:5px"></div></div>
+  </div>
+
+  <div class="card" id="dashNearestCard">
+    <div class="between" style="margin-bottom:10px">
+      <h3 class="card-title" style="margin:0">Nearest Quota Reset &amp; Account Pool</h3>
+      <span id="dPoolBadge" class="badge">Account Pool: 0 active</span>
+    </div>
+    <div class="grid-2" style="margin-bottom:0">
+      <div class="inner-box"><div class="stat-sub">Claude / GPT Nearest Reset</div><div id="dNearCl" style="font-size:15px;font-weight:800;margin-top:4px">-</div></div>
+      <div class="inner-box"><div class="stat-sub">Gemini Nearest Reset</div><div id="dNearGm" style="font-size:15px;font-weight:800;margin-top:4px">-</div></div>
+    </div>
+  </div>
+</section>

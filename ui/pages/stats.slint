@@ -121,30 +121,6 @@ export component StatsPage inherits VerticalLayout {
                                 value: root.stat_max_latency;
                                 subtext: root.i18n.stat_sub_peak_lat;
                             }
-                            StatCard {
-                                title: "Cache Hit Rate";
-                                value: root.stat_cache_hit_rate;
-                                subtext: "KV & Prompt Cache";
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 10px;
-                            StatCard {
-                                title: "P50 Latency";
-                                value: root.stat_p50_latency;
-                                subtext: "Median response";
-                            }
-                            StatCard {
-                                title: "P95 Latency";
-                                value: root.stat_p95_latency;
-                                subtext: "95th percentile";
-                            }
-                            StatCard {
-                                title: "P99 Latency";
-                                value: root.stat_p99_latency;
-                                subtext: "Tail latency";
-                            }
                         }
 
                         // Distribution Blocks: Tokens Structure & QoS Reliability

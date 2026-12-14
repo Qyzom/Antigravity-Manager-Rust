@@ -1,0 +1,19 @@
+<!-- 6. TRAFFIC LOGS -->
+<section id="tab-logs" class="tab-sec hidden">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Real-time Traffic &amp; Stream Inspector</h1>
+      <div class="page-sub">Inspect real-time HTTP streams, headers, latency, and errors</div>
+    </div>
+  </div>
+  <div class="card between">
+    <div class="page-sub" style="margin:0">Live HTTP request &amp; response log buffer</div>
+    <button class="btn primary" onclick="runBtn(this, 'Clearing...', clearLogs)">Clear Logs</button>
+  </div>
+  <div class="card">
+    <div class="log-row" style="background:transparent;cursor:default;color:var(--dim);font-size:10px;font-weight:700;text-transform:uppercase">
+      <div>TIME</div><div>METHOD</div><div>ENDPOINT</div><div>MODEL</div><div>STATUS</div><div>TOKENS</div><div>LATENCY</div>
+    </div>
+    <div id="logList"></div>
+  </div>
+</section>

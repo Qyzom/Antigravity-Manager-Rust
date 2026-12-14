@@ -16,6 +16,22 @@ impl AppConfig {
             .unwrap_or_else(|| PathBuf::from("amr.json"))
     }
 
+    pub fn standard_config_dir() -> PathBuf {
+        if let Some(cfg_dir) = dirs::config_dir() {
+            let app_dir = cfg_dir.join("amr");
+            if !app_dir.exists() {
+                let legacy_dir = cfg_dir.join("aroxy");
+                if legacy_dir.exists() {
+                    return legacy_dir;
+                }
+            }
+            let _ = fs::create_dir_all(&app_dir);
+            app_dir
+        } else {
+            PathBuf::from(".")
+        }
+    }
+
     pub fn save_in_background(config: &std::sync::Arc<parking_lot::RwLock<AppConfig>>) {
         let cfg_arc = std::sync::Arc::clone(config);
         std::thread::spawn(move || {
@@ -299,13 +315,29 @@ impl AppConfig {
     }
 
     pub fn config_folder_info() -> (PathBuf, u64) {
-        let path = Self::config_path();
+        let portable = Self::portable_config_path().exists() || Path::new("amr.json").exists();
+        Self::config_folder_info_for(portable)
+    }
+
+    pub fn config_folder_info_for(portable: bool) -> (PathBuf, u64) {
+        let path = if portable {
+            Self::portable_config_path()
+        } else {
+            Self::standard_config_dir().join("config.json")
+        };
         let folder = path
             .parent()
+            .filter(|p| !p.as_os_str().is_empty())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
         let mut total_size = 0u64;
-        if let Ok(entries) = fs::read_dir(&folder) {
+        if portable {
+            for name in ["amr.json", "stats.json", "thought_cache.json"] {
+                if let Ok(meta) = fs::metadata(folder.join(name)) {
+                    total_size += meta.len();
+                }
+            }
+        } else if let Ok(entries) = fs::read_dir(&folder) {
             for entry in entries.flatten() {
                 if let Ok(meta) = entry.metadata() {
                     if meta.is_file() {
@@ -315,6 +347,37 @@ impl AppConfig {
             }
         }
         (folder, total_size)
+    }
+
+    /// Migrates configuration & runtime data between standard config folder (3 files) and portable `amr.json`.
+    pub fn migrate_portable_storage(&mut self, enable: bool) -> std::io::Result<()> {
+        let std_dir = Self::standard_config_dir();
+        let std_cfg = std_dir.join("config.json");
+        let port_cfg = Self::portable_config_path();
+
+        self.portable_mode = enable;
+        self.save()?;
+
+        if enable {
+            for name in ["config.json", "stats.json", "thought_cache.json"] {
+                let p = std_dir.join(name);
+                if p.exists() {
+                    let _ = fs::remove_file(&p);
+                }
+            }
+        } else {
+            if port_cfg.exists() {
+                let _ = fs::remove_file(&port_cfg);
+            }
+            let local_port = Path::new("amr.json");
+            if local_port.exists() && local_port != port_cfg.as_path() {
+                let _ = fs::remove_file(local_port);
+            }
+            if !std_cfg.exists() {
+                self.save()?;
+            }
+        }
+        Ok(())
     }
 
     pub fn save(&self) -> std::io::Result<()> {

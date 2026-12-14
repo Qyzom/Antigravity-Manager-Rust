@@ -1,7 +1,7 @@
 {
   "tab_dashboard": "Дашборд",
   "tab_accounts": "Аккаунты",
-  "tab_models": "Модели и MCP",
+  "tab_models": "Модели",
   "tab_proxy": "Прослойка",
   "tab_spoofing": "Спуфинг",
   "tab_logs": "Логи трафика",
@@ -27,7 +27,7 @@
   "btn_delete": "Удалить",
   "btn_enable": "Включить",
   "btn_disable": "Отключить",
-  "mod_title": "Каталог моделей и MCP",
+  "mod_title": "Каталог моделей",
   "mod_subtitle": "Трансляция моделей в клиенты, управление мышлением и инструментами Model Context Protocol (MCP)",
   "group_reasoning_title": "Группировать модели по уровню мышления",
   "group_reasoning_desc": "Объединяет варианты (low), (medium), (high), (xhigh) в единую базовую модель в каталоге",

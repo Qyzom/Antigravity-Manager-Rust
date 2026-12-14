@@ -50,6 +50,7 @@ export component AppModals inherits Rectangle {
     in-out property <string> info_account_status;
     in-out property <bool> mcp_is_testing;
     in-out property <string> mcp_test_result_text;
+    in-out property <int> mcp_test_state: 0;
     in-out property <string> mcp_test_status;
     in-out property <int> modal_inspector_tab;
     in-out property <string> modal_log_account;
@@ -799,7 +800,19 @@ export component AppModals inherits Rectangle {
                 HorizontalLayout {
                     alignment: space-between;
                     Text { text: root.i18n.lbl_mcp_config_title; font-size: 14px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
-                    ActionButton { text: root.i18n.btn_close; is_primary: false; clicked => { root.show_mcp_config_dialog = false; } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton {
+                            text: root.i18n.btn_copy;
+                            is_primary: true;
+                            is_accent: true;
+                            custom_height: 26px;
+                            clicked => {
+                                root.copy_text_to_clipboard("{\n  \"mcpServers\": {\n    \"amr\": {\n      \"url\": \"http://" + root.proxy_host + ":" + root.proxy_port + "/mcp\"\n    }\n  }\n}");
+                            }
+                        }
+                        ActionButton { text: root.i18n.btn_close; is_primary: false; custom_height: 26px; clicked => { root.show_mcp_config_dialog = false; } }
+                    }
                 }
 
                 Text { text: root.i18n.lbl_mcp_config_desc; font-size: 11px; color: #a1a1aa; }
@@ -807,7 +820,7 @@ export component AppModals inherits Rectangle {
                 Rectangle { height: 1px; background: #27272a; }
 
                 Rectangle {
-                    height: 200px;
+                    height: 160px;
                     border-radius: 8px;
                     background: #0d0d0f;
                     border-width: 1px;
@@ -822,19 +835,6 @@ export component AppModals inherits Rectangle {
                                 font-size: 12px;
                                 color: #38bdf8;
                             }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    alignment: end;
-                    ActionButton {
-                        text: root.i18n.btn_copy;
-                        is_primary: true;
-                        is_accent: true;
-                        custom_height: 30px;
-                        clicked => {
-                            root.copy_text_to_clipboard("{\n  \"mcpServers\": {\n    \"amr\": {\n      \"url\": \"http://" + root.proxy_host + ":" + root.proxy_port + "/mcp\"\n    }\n  }\n}");
                         }
                     }
                 }
@@ -1162,7 +1162,7 @@ export component AppModals inherits Rectangle {
                                     text: root.mcp_test_result_text;
                                     font-family: "monospace";
                                     font-size: 11px;
-                                    color: #4ade80;
+                                    color: root.mcp_test_state == 0 ? #4ade80 : (root.mcp_test_state == 1 ? #fbbf24 : #f87171);
                                     wrap: word-wrap;
                                 }
                             }

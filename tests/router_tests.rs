@@ -2493,6 +2493,7 @@ mod tests {
         assert!(!amr::proxy::antigravity::fold_system_instruction_into_contents(&mut payload));
     }
 
+    #[cfg(feature = "web-admin")]
     #[tokio::test]
     async fn web_admin_requires_master_key_even_with_password_session() {
         use amr::config::AppConfig;
@@ -2564,6 +2565,7 @@ mod tests {
         assert!(state.get_client_for_account(&account).is_err());
     }
 
+    #[cfg(feature = "web-admin")]
     #[tokio::test]
     async fn management_api_remains_available_when_web_ui_is_disabled() {
         use amr::config::AppConfig;

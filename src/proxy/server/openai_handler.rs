@@ -43,10 +43,7 @@ pub(super) async fn chat_completions(
     Json(payload): Json<OpenAIChatRequest>,
 ) -> Response {
     let start_time = Instant::now();
-    let requested_model = {
-        let rules = &state.config.read().model_routing_rules;
-        crate::proxy::router::apply_model_routing_rules(&payload.model, rules)
-    };
+    let requested_model = payload.model.clone();
 
     if !state.config.read().is_model_enabled(&requested_model) {
         let (lang, standardized, raw) = {
@@ -409,12 +406,16 @@ platform_str,
                     state.balancer.record_success(&account.id);
                     res_opt = Some(r);
                     break;
-                } else if s == StatusCode::TOO_MANY_REQUESTS {
+                } else if s == StatusCode::TOO_MANY_REQUESTS
+                    || s == StatusCode::UNAUTHORIZED
+                    || s == StatusCode::FORBIDDEN
+                    || s.is_server_error()
+                {
                     res_opt = Some(r);
                     break;
                 } else {
                     res_opt = Some(r);
-                    continue; // Try next endpoint on transient 5xx/404
+                    continue; // Try next endpoint only on 404 / non-5xx routing mismatch
                 }
             }
         }
@@ -556,7 +557,8 @@ platform_str,
                     }
                     crate::config::AppConfig::save_in_background(&state.config);
                 }
-            } else if is_auth_error {
+            } else if is_auth_error || is_non_retryable_auth_block(status, &err_text) {
+                is_auth_error = true;
                 state.balancer.clear_session_bindings(&account.id);
                 state.balancer.update_failure_reason(
                     &account.id,
@@ -564,13 +566,19 @@ platform_str,
                     &format!("HTTP {}: Auth failed ({})", status.as_u16(), error_msg),
                 );
             } else if status.is_server_error() {
+                let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_text);
+                let effective_hint = if status == StatusCode::SERVICE_UNAVAILABLE {
+                    Some(parsed_hint.unwrap_or(30).max(30))
+                } else {
+                    parsed_hint
+                };
                 state.balancer.record_rate_limit_hit(
                     &account.id,
                     status.as_u16(),
                     cooldown_secs,
                     cooldown_jitter,
                     Some(&format!("HTTP {}: {}", status.as_u16(), error_msg)),
-                    None,
+                    effective_hint,
                 );
             }
 

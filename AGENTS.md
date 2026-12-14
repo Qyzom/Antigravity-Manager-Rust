@@ -9,7 +9,7 @@
 
 - **Modular Gateway & Tooling:** AMR is a standalone AI API proxy & quota balancer (OpenAI, Claude, Gemini Native, STT, MCP) with dedicated headless server (`amr-server`) and planned standalone CLI tools.
 - **Zero Bloat & Zero Telemetry:** No WebViews, Chromium, Electron, Node.js, or analytics. Keep `LICENSE` (`MIT`) intact.
-- **Strict Independence:** AMR is standalone and must never inspect, access, modify, or control the original Antigravity application’s files, credentials, databases, keyring entries, or processes. Do not add IDE account switching or integrations that do so. Explicitly enabled connectors may manage configuration for other supported clients.
+- **Strict Independence & Single-Purpose Emulator:** AMR is standalone and must never inspect, access, modify, or control the original Antigravity application’s files, credentials, databases, keyring entries, or processes (no IDE account switching by design). AMR focuses on doing one thing well: accurately emulating Antigravity upstream behavior rather than acting as a multi-provider combine (no external Codex/Claude/OpenAI upstream providers). Explicitly enabled connectors may manage configuration for supported client tools.
 
 ---
 
@@ -121,7 +121,10 @@
 1. **Palette & Surfaces:** Canvas `#09090b`, Card `#18181b` (`border-width: 1px; border-color: #27272a; border-radius: 8px`), Accents `#4ade80` / `#fbbf24` / `#f87171` / `#ef4444`.
 2. **Ergonomics:** Minimum `1140x740` canvas with `ScrollView { content-width: self.visible-width; }`. Every Settings toggle row uses title + description + `ToggleSwitch` with consistent spacing and no orphan dividers. No checkmark/cross emojis in action states.
 3. **Localization:** Every new UI string must be added simultaneously to `src/i18n.rs`, `ui/types.slint`, `src/app/i18n_bridge.rs`, and `i18n/{en,ru,zh,uk,de,fr,es,pt}.json`.
-4. **Desktop & Web Admin Parity (`web_ui.html` / `admin_ui.rs`):** Any new feature, setting, modal, or visual design change in the Slint Desktop UI must be mirrored 1:1 in `src/proxy/server/web_ui.html` and `src/proxy/server/admin_ui.rs` (excluding Desktop-only features like `Connectors`, system tray, and OS autostart). Both UIs must share identical typography (system sans-serif for body/controls, `Unbounded` strictly for brand/header accents), badges, and card spacing.
+4. **Platform-Scoped 1:1 UI Parity (`web_ui.html` / `admin_ui.rs` vs Desktop Slint):**
+   - **Desktop (`amr`, default features `gui,connectors`):** Compiles without `web-admin`; includes Connectors, Portable Mode (`amr.json`), OS Autostart, Minimize to Tray, Auto-Start Proxy, and OS Desktop Notifications. Must not expose server/Web-Admin-only toggles.
+   - **Web Admin (`amr-server --features web-admin`):** Must mirror Desktop UI 1:1 for all shared server/proxy/model/account/log/stats/spoofing/settings features, plus server-only controls (`Base URL`, `AMR_ADMIN_PASSWORD`, `Log Web Admin / API Requests`), and exclude Desktop-only features (`Connectors`, `Portable Mode`, `Minimize to Tray`, `OS Autostart`, `Auto-Start Proxy`). Both UIs must share identical typography (`Unbounded` + `monospace` for code), badges, and card spacing.
+   - **Pure Headless Server (`amr-server --no-default-features`):** Excludes `gui`, `connectors`, and `web-admin` — configured purely via `config.json` / environment variables and monitored via logs and `/health`.
 
 ---
 
