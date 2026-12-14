@@ -11,6 +11,7 @@ pub mod claude_handler;
 use claude_handler::claude_messages;
 pub mod diagnostics;
 pub use diagnostics::*;
+#[cfg(feature = "web-admin")]
 pub mod admin_ui;
 mod account_sync;
 pub use account_sync::sync_account_quota_and_models;
@@ -166,7 +167,13 @@ pub(crate) fn mark_account_auth_error(
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
             acc.status = "ERROR".to_string();
             acc.is_active = false;
-            acc.error_message = Some(helpful_err);
+            acc.error_message = Some(helpful_err.clone());
+        }
+        if cfg.notify_on_errors {
+            crate::notify_error_throttled(
+                "AMR Account Error",
+                &format!("Account {} disabled ({}): {}", account.name, status.as_u16(), helpful_err),
+            );
         }
     }
     AppConfig::save_in_background(&state.config);
@@ -405,6 +412,7 @@ async fn require_master_api_key(
             .into_response();
     }
 
+    #[cfg(feature = "web-admin")]
     if is_mgmt && admin_ui::has_valid_session(req.headers(), &state.config.read()) {
         if !matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD)
             && !session_request_origin_matches(req.headers(), &state.config.read().base_url)
@@ -455,6 +463,7 @@ async fn require_master_api_key(
 
 // Browser session cookies are also sent to same-site subdomains. Require an exact
 // origin match for mutations when a browser supplies Origin.
+#[cfg(feature = "web-admin")]
 fn session_request_origin_matches(headers: &axum::http::HeaderMap, base_url: &str) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
         return true;
@@ -574,6 +583,11 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/v1/usage/", get(billing_usage))
         .route("/usage", get(billing_usage))
         .route("/usage/", get(billing_usage))
+        .route("/api/v1/health", get(health_check))
+        .route("/oauth/callback", get(oauth_callback));
+
+    #[cfg(feature = "web-admin")]
+    let inner = inner
         .route("/", get(admin_ui::admin_page))
         .route("/assets/Unbounded.ttf", get(admin_ui::asset_font_unbounded))
         .route("/assets/logo.png", get(admin_ui::asset_logo))
@@ -593,8 +607,8 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/admin/api/models/{id}/diagnose", post(admin_ui::admin_diagnose_model))
         .route("/admin/api/logs/clear", post(admin_ui::admin_clear_logs))
         .route("/admin/api/stats/reset", post(admin_ui::admin_reset_stats))
+        .route("/admin/api/check-updates", post(admin_ui::admin_check_updates))
         // Full Management & Stats REST API (/api/v1/*)
-        .route("/api/v1/health", get(health_check))
         .route("/api/v1/stats", get(admin_ui::admin_api_stats))
         .route("/api/v1/accounts", get(admin_ui::admin_api_accounts))
         .route("/api/v1/accounts/{id}/toggle", post(admin_ui::admin_toggle_account))
@@ -604,8 +618,9 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/api/v1/models/{id}/toggle", post(admin_ui::admin_toggle_model))
         .route("/api/v1/models/{id}/diagnose", post(admin_ui::admin_diagnose_model))
         .route("/api/v1/logs", get(admin_ui::admin_api_logs).delete(admin_ui::admin_clear_logs))
-        .route("/api/v1/settings", get(admin_ui::admin_api_settings).patch(admin_ui::admin_update_settings))
-        .route("/oauth/callback", get(oauth_callback))
+        .route("/api/v1/settings", get(admin_ui::admin_api_settings).patch(admin_ui::admin_update_settings));
+
+    let inner = inner
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             require_master_api_key,

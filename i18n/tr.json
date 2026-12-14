@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "SDK ve Protokol Öykünmesi",
   "lbl_stealth_sec_identity": "İstemci Kimliği ve İşletim Sistemi",
-  "lbl_stealth_sec_backoff": "3. Uyarlamalı Geri Çekilme Merdiveni & Auto-Heal (Anti-429)",
+  "lbl_stealth_sec_backoff": "Uyarlamalı Geri Çekilme Merdiveni & Auto-Heal (Anti-429)",
   "lbl_tag_default": "(Varsayılan)",
   "lbl_modal_effort_prefix": "effort: ",
   "about_spec_runtime_val": "Tokio 1.x (Kilitsiz Asenkron Motor)",

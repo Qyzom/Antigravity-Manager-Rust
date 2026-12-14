@@ -36,6 +36,7 @@
     font-size: 12px;
     line-height: 1.45;
   }
+  button, input, select, textarea { font-family: inherit; }
   .hidden { display: none !important; }
   .app { display: flex; min-height: 100vh; background: var(--bg); }
 
@@ -355,10 +356,10 @@
 <div id="loginView" class="login-wrap hidden">
   <div class="card login-card">
     <div style="font-family:'Unbounded',sans-serif;font-size:16px;font-weight:800;color:#ffffff">AMR Server Control</div>
-    <div class="page-sub" style="margin-bottom:14px">Sign in with Admin Password or Master API Key</div>
-    <form id="loginForm">
+    <div class="page-sub" style="margin-bottom:14px">Sign in with Admin Password (AMR_ADMIN_PASSWORD)</div>
+    <form id="loginForm" autocomplete="off">
       <div style="margin-bottom:12px">
-        <input id="loginPass" type="password" placeholder="Admin Password / sk-amr-..." style="width:100%" autocomplete="current-password" required />
+        <input id="loginPass" name="amr-admin-pass" type="password" placeholder="Enter admin password" style="width:100%" autocomplete="new-password" required />
       </div>
       <button type="submit" class="btn accent" style="width:100%">Sign In</button>
       <div id="loginErr" style="color:var(--red);font-size:11px;margin-top:10px"></div>
@@ -381,11 +382,7 @@
     <button class="nav-btn" id="navStats" data-tab="stats">Statistics</button>
     <button class="nav-btn" data-tab="docs">Docs &amp; API</button>
     <button class="nav-btn" data-tab="settings">Settings</button>
-    <div class="sidebar-footer">
-      <div class="between">
-        <span style="font-size:10px;color:var(--dim);font-weight:700">SERVER</span>
-        <span id="sideStatusBadge" class="badge xs ok">ONLINE (8045)</span>
-      </div>
+    <div class="sidebar-footer" style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border)">
       <button class="btn sm" style="width:100%" onclick="logout()">Sign Out</button>
     </div>
   </aside>
@@ -484,6 +481,10 @@
           <label class="switch"><input id="mMcpEn" type="checkbox" onchange="quickSaveToggle({mcp_enabled:this.checked})" /><span class="slider"></span></label>
         </div>
         <div class="toggle-row">
+          <div><div class="toggle-title">Group Thinking Models</div><div class="toggle-desc">Merge reasoning effort variants (low, medium, high, thinking) into a single model entry</div></div>
+          <label class="switch"><input id="mGroupThink" type="checkbox" onchange="quickSaveToggle({group_reasoning_clones:this.checked})" /><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
           <div><div class="toggle-title">Show Experimental Models</div><div class="toggle-desc">Include non-curated and experimental upstream models (e.g. sonar, legacy 2.5/3.x)</div></div>
           <label class="switch"><input id="mShowExp" type="checkbox" onchange="quickSaveToggle({show_experimental_models:this.checked})" /><span class="slider"></span></label>
         </div>
@@ -522,13 +523,38 @@
       </div>
 
       <div class="master-box">
-        <div style="font-size:12px;font-weight:700;color:#ffffff">Master Client Authorization Key</div>
+        <div class="between" style="margin-bottom:4px">
+          <div style="font-size:12px;font-weight:700;color:#ffffff">Master Client Authorization Key</div>
+          <span id="pMasterKeyEnvBadge" class="badge hidden">AMR_MASTER_API_KEY</span>
+        </div>
         <div class="page-sub" style="margin-bottom:8px">Clients connecting to AMR (Cursor, VS Code, Cline, OpenAI SDK) pass this key in Authorization: Bearer header.</div>
         <div class="row">
           <input id="pMasterKey" type="password" readonly style="flex:1" class="mono" />
           <button class="btn sm primary" onclick="toggleMasterKey()">Show</button>
           <button class="btn sm primary" onclick="copyText(document.getElementById('pMasterKey').value)">Copy Key</button>
-          <button class="btn sm danger" onclick="regenMasterKey()">Regenerate</button>
+          <button id="pRegenMasterBtn" class="btn sm danger" onclick="regenMasterKey()">Regenerate</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Concurrency &amp; Upstream Request Type</h3>
+        <div class="toggle-row" style="padding-top:2px">
+          <div><div class="toggle-title">Per-Account Concurrency Limit</div><div class="toggle-desc">Max parallel upstream requests per account (0 = unlimited)</div></div>
+          <div class="seg-group" id="pConcGroup">
+            <button type="button" class="seg-btn" data-val="0" onclick="setSeg('pConc', 0)">Unlimited</button>
+            <button type="button" class="seg-btn" data-val="1" onclick="setSeg('pConc', 1)">1</button>
+            <button type="button" class="seg-btn" data-val="2" onclick="setSeg('pConc', 2)">2</button>
+            <button type="button" class="seg-btn" data-val="4" onclick="setSeg('pConc', 4)">4</button>
+            <button type="button" class="seg-btn" data-val="8" onclick="setSeg('pConc', 8)">8</button>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Upstream Request Type</div><div class="toggle-desc">Cloud Code Pa requestType header mode for standard inference</div></div>
+          <div class="seg-group" id="pRtGroup">
+            <button type="button" class="seg-btn" data-val="agent" onclick="setSeg('pRt', 'agent')">Agent</button>
+            <button type="button" class="seg-btn" data-val="standard" onclick="setSeg('pRt', 'standard')">Standard</button>
+            <button type="button" class="seg-btn" data-val="none" onclick="setSeg('pRt', 'none')">None</button>
+          </div>
         </div>
       </div>
 
@@ -692,7 +718,6 @@
             <button type="button" class="seg-btn" style="min-width:72px" data-val="3" onclick="setStatRange(3)">All Time</button>
           </div>
         </div>
-        <button class="btn accent" onclick="runBtn(this, 'Resetting...', resetStats)">Reset Stats</button>
       </div>
 
       <div class="grid-3">
@@ -809,23 +834,66 @@
       </div>
 
       <div class="card">
-        <div class="between">
+        <div class="between" style="margin-bottom:10px">
           <div class="row" style="gap:14px">
             <img src="assets/logo.png" alt="AMR" style="width:42px;height:42px;border-radius:8px;border:1px solid var(--border)" />
             <div>
-              <div style="font-size:15px;font-weight:800;color:#ffffff">AMR — Antigravity Manager Rust</div>
-              <div class="page-sub" id="settAbout">Headless Server Mode · Tokio 1.x · Axum 0.8 · BoringSSL (wreq 6)</div>
+              <div style="font-family:'Unbounded',sans-serif;font-size:15px;font-weight:800;color:#ffffff">AMR — Antigravity Manager Rust</div>
+              <div class="page-sub" id="settAbout">Standalone AI API gateway &amp; multi-account quota balancer in pure Rust</div>
             </div>
           </div>
-          <span id="settVerBadge" class="badge">v1.3.2</span>
+          <div class="row">
+            <button id="btnCheckUpdates" class="btn sm primary" onclick="checkUpdates()">Check for Updates</button>
+            <a class="btn sm" href="https://github.com/Qyzom/Antigravity-Manager-Rust/releases" target="_blank" rel="noopener">GitHub Releases</a>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:10px;font-size:11px;color:var(--muted)">
+          Core Proxy Runtime: Tokio 1.x &nbsp;•&nbsp; HTTP Network Transport: Axum 0.8 &amp; Wreq 6 (BoringSSL / HTTP2) &nbsp;•&nbsp; <span id="settVerBadge" class="badge">v1.4.0</span>
         </div>
       </div>
 
-      <div class="master-box">
-        <div style="font-size:12px;font-weight:700;color:#ffffff">Admin Web UI Password</div>
-        <div class="page-sub" style="margin-bottom:8px">Protects this Web Control Panel (stored as a salted SHA-256 hash in config.json).</div>
-        <div class="row">
-          <input id="gNewPass" type="password" placeholder="Enter new admin password..." style="flex:1" />
+      <div class="card">
+        <h3 class="card-title">Accounts Auto-Refresh Cadence</h3>
+        <div class="toggle-row" style="padding-top:2px">
+          <div><div class="toggle-title">Active Account Auto-Refresh</div><div class="toggle-desc">Fast sync for currently routed active account</div></div>
+          <div class="seg-group" id="gActRefGroup">
+            <button type="button" class="seg-btn" data-val="1" onclick="setSeg('gActRef', 1)">1m</button>
+            <button type="button" class="seg-btn" data-val="2" onclick="setSeg('gActRef', 2)">2m</button>
+            <button type="button" class="seg-btn" data-val="5" onclick="setSeg('gActRef', 5)">5m</button>
+            <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gActRef', 15)">15m</button>
+            <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gActRef', 30)">30m</button>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Pool Accounts Auto-Refresh</div><div class="toggle-desc">Background quota polling for standby pool</div></div>
+          <div class="seg-group" id="gPoolRefGroup">
+            <button type="button" class="seg-btn" data-val="5" onclick="setSeg('gPoolRef', 5)">5m</button>
+            <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gPoolRef', 15)">15m</button>
+            <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gPoolRef', 30)">30m</button>
+            <button type="button" class="seg-btn" data-val="45" onclick="setSeg('gPoolRef', 45)">45m</button>
+            <button type="button" class="seg-btn" data-val="60" onclick="setSeg('gPoolRef', 60)">60m</button>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Interval Randomization (Anti-fraud)</div><div class="toggle-desc">Jittered sync timers to prevent bot detection</div></div>
+          <div class="seg-group" id="gJitterGroup">
+            <button type="button" class="seg-btn" data-val="5" onclick="setSeg('gJitter', 5)">5%</button>
+            <button type="button" class="seg-btn" data-val="10" onclick="setSeg('gJitter', 10)">10%</button>
+            <button type="button" class="seg-btn" data-val="15" onclick="setSeg('gJitter', 15)">15%</button>
+            <button type="button" class="seg-btn" data-val="20" onclick="setSeg('gJitter', 20)">20%</button>
+            <button type="button" class="seg-btn" data-val="30" onclick="setSeg('gJitter', 30)">30%</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="adminPassBox" class="master-box">
+        <div class="between" style="margin-bottom:4px">
+          <div style="font-size:12px;font-weight:700;color:#ffffff">Admin Web UI Password</div>
+          <span id="gAdminPassEnvBadge" class="badge hidden">AMR_ADMIN_PASSWORD</span>
+        </div>
+        <div id="gAdminPassDesc" class="page-sub" style="margin-bottom:8px">Protects this Web Control Panel (stored as a salted SHA-256 hash in config.json).</div>
+        <div class="row" id="gAdminPassRow">
+          <input id="gNewPass" type="password" autocomplete="new-password" placeholder="Enter new admin password..." style="flex:1" />
           <button class="btn sm accent" onclick="runBtn(this, 'Updating...', updateAdminPassword)">Update Password</button>
         </div>
       </div>
@@ -875,15 +943,55 @@
         <div class="toggle-row"><div><div class="toggle-title">Show Claude &amp; GPT Quota Card</div><div class="toggle-desc">Display global Claude &amp; GPT quota progress on Dashboard</div></div><label class="switch"><input id="gDashClaude" type="checkbox" /><span class="slider"></span></label></div>
         <div class="toggle-row"><div><div class="toggle-title">Show Gemini Quota Card</div><div class="toggle-desc">Display global Gemini quota progress on Dashboard</div></div><label class="switch"><input id="gDashGemini" type="checkbox" /><span class="slider"></span></label></div>
         <div class="toggle-row"><div><div class="toggle-title">Show Nearest Reset Card</div><div class="toggle-desc">Display nearest quota reset countdown on Dashboard</div></div><label class="switch"><input id="gDashNearest" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div class="toggle-title">Error &amp; Availability Notifications</div><div class="toggle-desc">Log and notify when accounts fail or all upstream slots are unavailable</div></div><label class="switch"><input id="gNotifyErr" type="checkbox" /><span class="slider"></span></label></div>
         <div class="toggle-row"><div><div class="toggle-title">Log Web Admin / Management API Requests</div><div class="toggle-desc">Record /admin/api/* and /api/v1/* calls inside Traffic Logs</div></div><label class="switch"><input id="gLogWebAdmin" type="checkbox" /><span class="slider"></span></label></div>
         <div class="toggle-row"><div><div class="toggle-title">Standardized Error Handling</div><div class="toggle-desc">Format upstream errors with localized explanations</div></div><label class="switch"><input id="gStdErr" type="checkbox" /><span class="slider"></span></label></div>
         <div class="toggle-row"><div><div class="toggle-title">Clear Logs on Exit</div><div class="toggle-desc">Wipe stored request logs on graceful shutdown</div></div><label class="switch"><input id="gClearExit" type="checkbox" /><span class="slider"></span></label></div>
+        <div class="toggle-row">
+          <div><div class="toggle-title">Reset Statistics</div><div class="toggle-desc">Clear accumulated token, latency and error statistics</div></div>
+          <button class="btn sm danger" onclick="runBtn(this, 'Resetting...', resetStats)">Reset Stats</button>
+        </div>
       </div>
     </section>
   </main>
 </div>
 
-<!-- OAUTH MODAL -->
+<!-- MODEL DIAGNOSTICS MODAL -->
+<div id="diagModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('diagModal')">
+  <div class="modal" style="max-width:580px;padding:16px">
+    <div class="between" style="margin-bottom:8px">
+      <div id="diagTitle" style="font-size:13px;font-weight:800;color:#ffffff">Model Status &amp; Diagnostics</div>
+      <button class="btn sm" onclick="closeModal('diagModal')">Close</button>
+    </div>
+    <div style="border-top:1px solid var(--border);margin-bottom:10px"></div>
+    <div class="inner-box between" style="padding:8px 10px;margin-bottom:8px">
+      <div class="row" style="gap:6px">
+        <span id="diagModelId" class="mono" style="background:#27272a80;border:1px solid #3f3f46;border-radius:4px;padding:3px 8px;color:#38bdf8;font-size:11px"></span>
+        <button class="btn sm" onclick="copyText(document.getElementById('diagModelId').textContent)">Copy</button>
+      </div>
+      <div class="row" style="gap:6px">
+        <span id="diagThinkBadge" class="badge hidden">Thinking</span>
+        <span id="diagStatusBadge" class="badge"></span>
+      </div>
+    </div>
+    <div id="diagNoticeBox" class="card hidden" style="background:#17255440;border-color:#1e40af;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#93c5fd"></div>
+    <div class="inner-box" style="padding:8px 10px;margin-bottom:8px">
+      <div style="font-size:11px;font-weight:700;color:#ffffff;margin-bottom:4px">STATUS ACROSS CONNECTED ACCOUNTS</div>
+      <div id="diagBreakdown" style="font-size:11px;color:var(--muted);white-space:pre-wrap">No accounts currently provide this model.</div>
+    </div>
+    <div class="inner-box" style="background:#0d0d0f;padding:10px">
+      <div class="between" style="gap:10px;margin-bottom:6px">
+        <div>
+          <div id="diagResultText" style="font-size:12px;font-weight:600;color:#ffffff">Ready for diagnostics</div>
+          <div style="font-size:11px;color:var(--dim)">Latency: <span id="diagLatency">—</span></div>
+        </div>
+        <button id="diagRunBtn" class="btn accent" onclick="runModalDiag()">Run Diagnostic Check</button>
+      </div>
+      <div style="font-size:10px;color:var(--dim)">Notice: Running diagnostics performs a live request to the model and consumes account quota.</div>
+    </div>
+  </div>
+</div>
+
 <div id="oauthModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('oauthModal')">
   <div class="modal">
     <div class="between" style="margin-bottom:12px"><h3 style="margin:0;color:#ffffff">Connect Google Account (OAuth)</h3><button class="btn sm" onclick="closeModal('oauthModal')">Close</button></div>
@@ -1049,8 +1157,6 @@ function renderAll() {
   const cfg = DATA.settings;
   document.getElementById('verBadge').textContent = 'v' + DATA.version;
   document.getElementById('settVerBadge').textContent = 'v' + DATA.version;
-  document.getElementById('sideStatusBadge').textContent = `ONLINE (${DATA.port})`;
-
   // Sidebar & Dashboard visibility prefs
   document.getElementById('sidebarBrand').classList.toggle('hidden', !!cfg.hide_sidebar_brand);
   document.getElementById('navLogs').classList.toggle('hidden', cfg.show_logs_tab === false);
@@ -1112,7 +1218,7 @@ function renderAll() {
         <div class="between" style="margin-bottom:10px">
           <div class="row">
             <strong style="font-size:13px;color:#ffffff">${esc(a.name)}</strong>
-            <span class="badge ok">${esc(a.tier)}</span>
+            <span class="badge ${a.tier==='PRO PROMO'?'warn':(a.tier==='PRO'||a.tier==='PLUS'?'ok':'')}">${esc(a.tier)}</span>
             <span class="badge ${a.status==='ACTIVE'?'ok':a.status==='ERROR'?'err':'warn'}">${esc(a.status)}</span>
             ${a.error_message ? `<span style="color:var(--red);font-size:11px">${esc(a.error_message)}</span>` : ''}
           </div>
@@ -1133,6 +1239,7 @@ function renderAll() {
   // Models & MCP
   document.getElementById('mcpUrlDesc').textContent = 'URL: ' + DATA.effective_base_url + '/mcp';
   document.getElementById('mMcpEn').checked = !!cfg.mcp_enabled;
+  document.getElementById('mGroupThink').checked = !!cfg.group_reasoning_clones;
   document.getElementById('mShowExp').checked = !!cfg.show_experimental_models;
   document.getElementById('mHideUnavail').checked = !!cfg.hide_unavailable_models;
   renderModels();
@@ -1144,9 +1251,13 @@ function renderAll() {
   document.getElementById('pHeartbeat').value = cfg.heartbeat_interval_secs;
   document.getElementById('pBaseUrl').value = cfg.base_url || '';
   document.getElementById('pMasterKey').value = DATA.master_api_key || '';
+  document.getElementById('pMasterKeyEnvBadge').classList.toggle('hidden', !DATA.master_key_from_env);
+  document.getElementById('pRegenMasterBtn').classList.toggle('hidden', !!DATA.master_key_from_env);
   setSeg('pStrat', cfg.routing_strategy_index);
   setSeg('pCache', cfg.cache_affinity_mode_index);
   setSeg('pProt', cfg.quota_protection_threshold);
+  setSeg('pConc', cfg.max_concurrent_per_account || 0);
+  setSeg('pRt', cfg.request_type_mode || 'agent');
   document.getElementById('pFail429').checked = !!cfg.failover_on_429;
   document.getElementById('pBilling').checked = !!cfg.enable_billing_emulation;
   document.getElementById('pRules').value = (cfg.model_routing_rules || []).map(r => r[0] + ' => ' + r[1]).join('\n');
@@ -1273,6 +1384,15 @@ GET    ${b}/api/v1/settings                # Read settings
 PATCH  ${b}/api/v1/settings                # Update settings JSON`;
 
   // Settings
+  document.getElementById('settVerBadge').textContent = 'v' + DATA.version;
+  setSeg('gActRef', cfg.active_account_refresh_mins || 2);
+  setSeg('gPoolRef', cfg.pool_account_refresh_mins || 15);
+  setSeg('gJitter', cfg.cadence_jitter_percent ?? 15);
+  document.getElementById('gAdminPassEnvBadge').classList.toggle('hidden', !DATA.admin_password_from_env);
+  document.getElementById('gAdminPassRow').classList.toggle('hidden', !!DATA.admin_password_from_env);
+  document.getElementById('gAdminPassDesc').textContent = DATA.admin_password_from_env
+    ? 'Admin password is managed by the AMR_ADMIN_PASSWORD environment variable.'
+    : 'Protects this Web Control Panel (stored as a salted SHA-256 hash in config.json).';
   setLang(cfg.language || 'en');
   setSeg('gQView', cfg.quota_view_mode || 'both');
   document.getElementById('gHundredths').checked = !!cfg.quota_show_hundredths;
@@ -1283,6 +1403,7 @@ PATCH  ${b}/api/v1/settings                # Update settings JSON`;
   document.getElementById('gDashClaude').checked = cfg.dash_show_claude_quota !== false;
   document.getElementById('gDashGemini').checked = cfg.dash_show_gemini_quota !== false;
   document.getElementById('gDashNearest').checked = cfg.dash_show_nearest_reset !== false;
+  document.getElementById('gNotifyErr').checked = cfg.notify_on_errors !== false;
   document.getElementById('gLogWebAdmin').checked = !!cfg.log_web_admin_requests;
   document.getElementById('gStdErr').checked = !!cfg.standardized_error_handling;
   document.getElementById('gClearExit').checked = !!cfg.clear_logs_on_exit;
@@ -1298,10 +1419,11 @@ function renderModels() {
         <strong style="color:#ffffff;font-size:13px">${esc(m.display_name)}</strong>
         <span class="mono" style="color:var(--dim);font-size:11px">— ${esc(m.id)}</span>
         ${m.supports_thinking ? '<span class="badge">Thinking</span>' : ''}
-        <span class="badge ${m.availability_status==='available'?'ok':m.availability_status==='exhausted'?'warn':'err'}">${esc(m.availability_status)} (${m.quota_percent}%)</span>
+        ${m.notice && m.notice.trim() ? '<span class="badge" style="background:#1e3a8a33;border-color:#3b82f680;color:#60a5fa">Notice</span>' : ''}
+        ${m.availability_status !== 'available' ? '<span class="badge err">Disabled</span>' : ''}
       </div>
       <div class="row">
-        <button class="btn sm primary" data-id="${encodeURIComponent(m.id)}" onclick="runBtn(this, 'Testing...', () => diagnoseModel(decodeURIComponent(this.dataset.id)))">Diagnostics</button>
+        <button class="btn sm primary" data-id="${encodeURIComponent(m.id)}" onclick="openDiagModal(decodeURIComponent(this.dataset.id))">Diagnostics</button>
         <label class="switch"><input type="checkbox" ${m.is_enabled?'checked':''} data-id="${encodeURIComponent(m.id)}" onchange="toggleModel(decodeURIComponent(this.dataset.id))" /><span class="slider"></span></label>
       </div>
     </div>`).join('') || '<div class="card" style="color:var(--dim)">No matching models</div>';
@@ -1336,11 +1458,55 @@ async function completeOAuth() {
 }
 
 async function toggleModel(id) { try { await apiPost('admin/api/models/' + encodeURIComponent(id) + '/toggle'); await loadStatus(); toast('Model updated'); } catch (e) { toast(e.message, true); } }
-async function diagnoseModel(id) {
+let CURRENT_DIAG_ID = '';
+function openDiagModal(id) {
+  CURRENT_DIAG_ID = id;
+  const m = (DATA && DATA.models || []).find(x => x.id === id);
+  document.getElementById('diagTitle').textContent = 'Diagnostics: ' + (m ? m.display_name : id);
+  document.getElementById('diagModelId').textContent = id;
+  document.getElementById('diagThinkBadge').classList.toggle('hidden', !(m && m.supports_thinking));
+  const st = document.getElementById('diagStatusBadge');
+  if (m && m.availability_status !== 'available') {
+    st.textContent = 'Disabled';
+    st.className = 'badge err';
+  } else {
+    st.textContent = 'Available';
+    st.className = 'badge ok';
+  }
+  const nb = document.getElementById('diagNoticeBox');
+  if (m && m.notice && m.notice.trim()) {
+    nb.innerHTML = '<div style="font-weight:700;color:#60a5fa;margin-bottom:2px">Notice</div><div>' + esc(m.notice) + '</div>';
+    nb.classList.remove('hidden');
+  } else {
+    nb.classList.add('hidden');
+  }
+  document.getElementById('diagBreakdown').textContent =
+    (m && m.accounts_breakdown && m.accounts_breakdown.trim()) ? m.accounts_breakdown : 'No accounts currently provide this model.';
+  document.getElementById('diagLatency').textContent = '—';
+  document.getElementById('diagResultText').textContent = 'Ready for diagnostics';
+  document.getElementById('diagResultText').style.color = '#ffffff';
+  document.getElementById('diagModal').classList.remove('hidden');
+}
+async function runModalDiag() {
+  if (!CURRENT_DIAG_ID) return;
+  const btn = document.getElementById('diagRunBtn');
+  btn.disabled = true;
+  btn.textContent = 'Testing...';
+  document.getElementById('diagResultText').textContent = 'Running live diagnostic check...';
   try {
-    const r = await apiPost('admin/api/models/' + encodeURIComponent(id) + '/diagnose');
-    toast(`HTTP ${r.status} (${r.latency_ms}ms): ${r.message}`, r.status !== 200);
-  } catch (e) { toast(e.message, true); }
+    const r = await apiPost('admin/api/models/' + encodeURIComponent(CURRENT_DIAG_ID) + '/diagnose');
+    document.getElementById('diagLatency').textContent = r.latency_ms + ' ms';
+    const resEl = document.getElementById('diagResultText');
+    resEl.textContent = `HTTP ${r.status}: ${r.message}`;
+    resEl.style.color = r.status === 200 ? 'var(--green)' : 'var(--red)';
+  } catch (e) {
+    const resEl = document.getElementById('diagResultText');
+    resEl.textContent = e.message;
+    resEl.style.color = 'var(--red)';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Run Diagnostic Check';
+  }
 }
 
 function toggleMasterKey() {
@@ -1370,6 +1536,8 @@ async function saveProxySettings() {
       request_timeout_secs: Number(document.getElementById('pTimeout').value),
       heartbeat_interval_secs: Number(document.getElementById('pHeartbeat').value),
       quota_protection_threshold: Number(SEG.pProt),
+      max_concurrent_per_account: Number(SEG.pConc ?? 0),
+      request_type_mode: String(SEG.pRt || 'agent'),
       failover_on_429: document.getElementById('pFail429').checked,
       enable_billing_emulation: document.getElementById('pBilling').checked,
       model_routing_rules: rules
@@ -1425,6 +1593,9 @@ async function saveGeneralSettings() {
     const body = {
       language: SEG.gLang,
       quota_view_mode: SEG.gQView,
+      active_account_refresh_mins: Number(SEG.gActRef || 2),
+      pool_account_refresh_mins: Number(SEG.gPoolRef || 15),
+      cadence_jitter_percent: Number(SEG.gJitter ?? 15),
       quota_show_hundredths: document.getElementById('gHundredths').checked,
       hide_sidebar_brand: document.getElementById('gHideBrand').checked,
       show_logs_tab: document.getElementById('gShowLogs').checked,
@@ -1433,6 +1604,7 @@ async function saveGeneralSettings() {
       dash_show_claude_quota: document.getElementById('gDashClaude').checked,
       dash_show_gemini_quota: document.getElementById('gDashGemini').checked,
       dash_show_nearest_reset: document.getElementById('gDashNearest').checked,
+      notify_on_errors: document.getElementById('gNotifyErr').checked,
       log_web_admin_requests: document.getElementById('gLogWebAdmin').checked,
       standardized_error_handling: document.getElementById('gStdErr').checked,
       clear_logs_on_exit: document.getElementById('gClearExit').checked
@@ -1465,6 +1637,27 @@ function openLog(idx) {
 
 async function clearLogs() { try { await apiPost('admin/api/logs/clear'); await loadStatus(); toast('Logs cleared'); } catch (e) { toast(e.message, true); } }
 async function resetStats() { try { await apiPost('admin/api/stats/reset'); await loadStatus(); toast('Stats reset'); } catch (e) { toast(e.message, true); } }
+async function checkUpdates() {
+  const btn = document.getElementById('btnCheckUpdates');
+  btn.disabled = true;
+  btn.textContent = 'Checking...';
+  try {
+    const r = await apiPost('admin/api/check-updates');
+    if (r.has_update) {
+      btn.textContent = 'Update available: ' + r.latest;
+      toast('New version available: ' + r.latest);
+    } else {
+      btn.textContent = r.current + ' (Latest)';
+      toast('Up to date (' + r.current + ')');
+      setTimeout(() => { btn.textContent = 'Check for Updates'; }, 3000);
+    }
+  } catch (e) {
+    btn.textContent = 'Check for Updates';
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 loadStatus();
 </script>

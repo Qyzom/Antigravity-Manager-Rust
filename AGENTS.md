@@ -121,6 +121,7 @@
 1. **Palette & Surfaces:** Canvas `#09090b`, Card `#18181b` (`border-width: 1px; border-color: #27272a; border-radius: 8px`), Accents `#4ade80` / `#fbbf24` / `#f87171` / `#ef4444`.
 2. **Ergonomics:** Minimum `1140x740` canvas with `ScrollView { content-width: self.visible-width; }`. Every Settings toggle row uses title + description + `ToggleSwitch` with consistent spacing and no orphan dividers. No checkmark/cross emojis in action states.
 3. **Localization:** Every new UI string must be added simultaneously to `src/i18n.rs`, `ui/types.slint`, `src/app/i18n_bridge.rs`, and `i18n/{en,ru,zh,uk,de,fr,es,pt}.json`.
+4. **Desktop & Web Admin Parity (`web_ui.html` / `admin_ui.rs`):** Any new feature, setting, modal, or visual design change in the Slint Desktop UI must be mirrored 1:1 in `src/proxy/server/web_ui.html` and `src/proxy/server/admin_ui.rs` (excluding Desktop-only features like `Connectors`, system tray, and OS autostart). Both UIs must share identical typography (system sans-serif for body/controls, `Unbounded` strictly for brand/header accents), badges, and card spacing.
 
 ---
 
@@ -158,7 +159,7 @@ Use this table to jump straight to the right file for any issue:
 ### `README.md` Structure
 All updates to `README.md` must preserve the unified section order:
 1. Title, badges (`Version`, `License`, `Rust`, `Slint`, `Tokio`, `Axum`, `BoringSSL`, `Platforms`), one-line summary, and screenshots
-2. `## Comparison vs. Antigravity-Manager (\`lbjlaq/Antigravity-Manager\`)`
+2. `## Overview`
 3. `## System Requirements`
 4. `## Features` (collapsible `<details>` sections)
 5. `## Installation` (Prebuilt Releases, Building from Source, Docker)

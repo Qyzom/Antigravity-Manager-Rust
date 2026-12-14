@@ -418,7 +418,7 @@ export component SpoofingPage inherits VerticalLayout {
                                     HorizontalLayout {
                                         spacing: 8px;
                                         ActionButton {
-                                            text: root.i18n.lbl_platform_auto;
+                                            text: "Chrome 131 (Host OS)";
                                             is_primary: root.stealth_tls_profile == "AUTO";
                                             is_accent: root.stealth_tls_profile == "AUTO";
                                             clicked => { root.set_stealth_tls_profile("AUTO"); }
@@ -497,7 +497,7 @@ export component SpoofingPage inherits VerticalLayout {
                                 padding: 12px;
                                 spacing: 10px;
 
-                                Text { text: root.i18n.lbl_stealth_sec_backoff; font-size: 12px; font-weight: 700; color: #fbbf24; }
+                                Text { text: root.i18n.lbl_stealth_sec_backoff; font-size: 12px; font-weight: 700; color: #facc15; }
 
                                 // Cooldown 429 Toggle
                                 HorizontalLayout {

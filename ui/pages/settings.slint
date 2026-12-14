@@ -32,6 +32,7 @@ export component SettingsPage inherits VerticalLayout {
     in-out property <bool> setting_check_updates;
     in-out property <bool> setting_clear_logs_exit;
     in-out property <bool> setting_minimize_tray;
+    in-out property <bool> setting_notify_on_errors;
     in-out property <bool> setting_portable_mode;
     in-out property <bool> show_connectors_tab;
     in-out property <bool> show_logs_tab;
@@ -42,6 +43,7 @@ export component SettingsPage inherits VerticalLayout {
     callback check_github_updates();
     callback open_config_folder();
     callback open_github_releases();
+    callback reset_stats();
     callback set_language(int);
     callback set_quota_view_mode(string);
     callback toggle_auto_start_proxy();
@@ -54,6 +56,7 @@ export component SettingsPage inherits VerticalLayout {
     callback toggle_dash_show_nearest_reset();
     callback toggle_hide_brand();
     callback toggle_minimize_tray();
+    callback toggle_notify_on_errors();
     callback toggle_portable_mode();
     callback toggle_quota_show_hundredths();
     callback toggle_show_connectors();
@@ -76,55 +79,54 @@ export component SettingsPage inherits VerticalLayout {
                                 spacing: 14px;
 
                                 HorizontalLayout {
-                                    spacing: 14px;
-                                    alignment: start;
-                                    Image {
-                                        source: @image-url("../../assets/icons/logo_128.png");
-                                        width: 44px;
-                                        height: 44px;
-                                        vertical-alignment: center;
+                                    alignment: space-between;
+                                    spacing: 12px;
+                                    HorizontalLayout {
+                                        spacing: 14px;
+                                        alignment: start;
+                                        Image {
+                                            source: @image-url("../../assets/icons/logo_128.png");
+                                            width: 44px;
+                                            height: 44px;
+                                            vertical-alignment: center;
+                                        }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            Text { text: "AMR — Antigravity Manager Rust"; font-family: "Unbounded"; font-size: 15px; font-weight: 800; color: #ffffff; }
+                                            Text { text: root.i18n.about_app_desc; font-size: 11px; color: #a1a1aa; }
+                                        }
                                     }
+
                                     VerticalLayout {
-                                        spacing: 2px;
                                         alignment: center;
-                                        Text { text: "AMR — Antigravity Manager Rust"; font-family: "Unbounded"; font-size: 15px; font-weight: 800; color: #ffffff; }
-                                        Text { text: root.i18n.about_app_desc; font-size: 11px; color: #a1a1aa; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: end;
+                                            ActionButton {
+                                                text: root.github_update_status;
+                                                is_primary: true;
+                                                is_accent: false;
+                                                custom_height: 28px;
+                                                is_disabled: root.github_checking_update;
+                                                clicked => { root.check_github_updates(); }
+                                            }
+                                            ActionButton {
+                                                text: root.i18n.btn_github_releases;
+                                                is_primary: false;
+                                                custom_height: 28px;
+                                                clicked => { root.open_github_releases(); }
+                                            }
+                                        }
                                     }
                                 }
 
                                 Rectangle { height: 1px; background: #27272a; }
 
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    spacing: 12px;
-
-                                    VerticalLayout {
-                                        spacing: 3px;
-                                        horizontal-stretch: 1;
-                                        min-width: 0px;
-                                        alignment: center;
-                                        Text { text: root.i18n.about_spec_runtime + ": " + root.i18n.about_spec_runtime_val + " • " + root.i18n.about_spec_transport + ": " + root.i18n.about_spec_transport_val; font-size: 11px; color: #a1a1aa; wrap: word-wrap; }
-                                        Text { text: root.i18n.about_spec_gui + ": " + root.i18n.about_spec_gui_val; font-size: 11px; color: #71717a; wrap: word-wrap; }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        alignment: end;
-                                        ActionButton {
-                                            text: root.github_update_status;
-                                            is_primary: true;
-                                            is_accent: false;
-                                            custom_height: 28px;
-                                            is_disabled: root.github_checking_update;
-                                            clicked => { root.check_github_updates(); }
-                                        }
-                                        ActionButton {
-                                            text: root.i18n.btn_github_releases;
-                                            is_primary: false;
-                                            custom_height: 28px;
-                                            clicked => { root.open_github_releases(); }
-                                        }
-                                    }
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.about_spec_runtime + ": " + root.i18n.about_spec_runtime_val + "  •  " + root.i18n.about_spec_transport + ": " + root.i18n.about_spec_transport_val; font-size: 11px; color: #a1a1aa; wrap: word-wrap; }
+                                    Text { text: root.i18n.about_spec_gui + ": " + root.i18n.about_spec_gui_val; font-size: 11px; color: #71717a; wrap: word-wrap; }
                                 }
                             }
                         }
@@ -214,110 +216,29 @@ export component SettingsPage inherits VerticalLayout {
                                 Text { text: root.i18n.sec_visual; font-size: 13px; font-weight: 700; color: #ffffff; }
 
                                 // Language Switcher
-                                HorizontalLayout {
-                                    alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 8px;
                                     VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        min-width: 0px;
                                         spacing: 2px;
-                                        Text { text: root.i18n.lbl_language; font-size: 12px; color: #e4e4e7; wrap: word-wrap; }
-                                        Text { text: root.i18n.lbl_language_desc; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                        Text { text: root.i18n.lbl_language; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: root.i18n.lbl_language_desc; font-size: 11px; color: #71717a; }
                                     }
-                                    VerticalLayout {
-                                        spacing: 4px;
-                                        alignment: center;
-                                        HorizontalLayout {
-                                            spacing: 4px;
-                                            alignment: end;
-                                            ActionButton {
-                                                text: "EN";
-                                                is_primary: root.current_language == 0;
-                                                is_accent: root.current_language == 0;
-                                                clicked => { root.set_language(0); }
-                                            }
-                                            ActionButton {
-                                                text: "RU";
-                                                is_primary: root.current_language == 1;
-                                                is_accent: root.current_language == 1;
-                                                clicked => { root.set_language(1); }
-                                            }
-                                            ActionButton {
-                                                text: "ZH";
-                                                is_primary: root.current_language == 2;
-                                                is_accent: root.current_language == 2;
-                                                clicked => { root.set_language(2); }
-                                            }
-                                            ActionButton {
-                                                text: "UK";
-                                                is_primary: root.current_language == 3;
-                                                is_accent: root.current_language == 3;
-                                                clicked => { root.set_language(3); }
-                                            }
-                                            ActionButton {
-                                                text: "DE";
-                                                is_primary: root.current_language == 4;
-                                                is_accent: root.current_language == 4;
-                                                clicked => { root.set_language(4); }
-                                            }
-                                            ActionButton {
-                                                text: "FR";
-                                                is_primary: root.current_language == 5;
-                                                is_accent: root.current_language == 5;
-                                                clicked => { root.set_language(5); }
-                                            }
-                                            ActionButton {
-                                                text: "ES";
-                                                is_primary: root.current_language == 6;
-                                                is_accent: root.current_language == 6;
-                                                clicked => { root.set_language(6); }
-                                            }
-                                        }
-                                        HorizontalLayout {
-                                            spacing: 4px;
-                                            alignment: end;
-                                            ActionButton {
-                                                text: "PT";
-                                                is_primary: root.current_language == 7;
-                                                is_accent: root.current_language == 7;
-                                                clicked => { root.set_language(7); }
-                                            }
-                                            ActionButton {
-                                                text: "JA";
-                                                is_primary: root.current_language == 8;
-                                                is_accent: root.current_language == 8;
-                                                clicked => { root.set_language(8); }
-                                            }
-                                            ActionButton {
-                                                text: "KO";
-                                                is_primary: root.current_language == 9;
-                                                is_accent: root.current_language == 9;
-                                                clicked => { root.set_language(9); }
-                                            }
-                                            ActionButton {
-                                                text: "IT";
-                                                is_primary: root.current_language == 10;
-                                                is_accent: root.current_language == 10;
-                                                clicked => { root.set_language(10); }
-                                            }
-                                            ActionButton {
-                                                text: "PL";
-                                                is_primary: root.current_language == 11;
-                                                is_accent: root.current_language == 11;
-                                                clicked => { root.set_language(11); }
-                                            }
-                                            ActionButton {
-                                                text: "TR";
-                                                is_primary: root.current_language == 12;
-                                                is_accent: root.current_language == 12;
-                                                clicked => { root.set_language(12); }
-                                            }
-                                            ActionButton {
-                                                text: "VI";
-                                                is_primary: root.current_language == 13;
-                                                is_accent: root.current_language == 13;
-                                                clicked => { root.set_language(13); }
-                                            }
-                                        }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ActionButton { horizontal-stretch: 1; text: "EN"; custom_height: 26px; is_primary: root.current_language == 0; is_accent: root.current_language == 0; clicked => { root.set_language(0); } }
+                                        ActionButton { horizontal-stretch: 1; text: "RU"; custom_height: 26px; is_primary: root.current_language == 1; is_accent: root.current_language == 1; clicked => { root.set_language(1); } }
+                                        ActionButton { horizontal-stretch: 1; text: "ZH"; custom_height: 26px; is_primary: root.current_language == 2; is_accent: root.current_language == 2; clicked => { root.set_language(2); } }
+                                        ActionButton { horizontal-stretch: 1; text: "UK"; custom_height: 26px; is_primary: root.current_language == 3; is_accent: root.current_language == 3; clicked => { root.set_language(3); } }
+                                        ActionButton { horizontal-stretch: 1; text: "DE"; custom_height: 26px; is_primary: root.current_language == 4; is_accent: root.current_language == 4; clicked => { root.set_language(4); } }
+                                        ActionButton { horizontal-stretch: 1; text: "FR"; custom_height: 26px; is_primary: root.current_language == 5; is_accent: root.current_language == 5; clicked => { root.set_language(5); } }
+                                        ActionButton { horizontal-stretch: 1; text: "ES"; custom_height: 26px; is_primary: root.current_language == 6; is_accent: root.current_language == 6; clicked => { root.set_language(6); } }
+                                        ActionButton { horizontal-stretch: 1; text: "PT"; custom_height: 26px; is_primary: root.current_language == 7; is_accent: root.current_language == 7; clicked => { root.set_language(7); } }
+                                        ActionButton { horizontal-stretch: 1; text: "JA"; custom_height: 26px; is_primary: root.current_language == 8; is_accent: root.current_language == 8; clicked => { root.set_language(8); } }
+                                        ActionButton { horizontal-stretch: 1; text: "KO"; custom_height: 26px; is_primary: root.current_language == 9; is_accent: root.current_language == 9; clicked => { root.set_language(9); } }
+                                        ActionButton { horizontal-stretch: 1; text: "IT"; custom_height: 26px; is_primary: root.current_language == 10; is_accent: root.current_language == 10; clicked => { root.set_language(10); } }
+                                        ActionButton { horizontal-stretch: 1; text: "PL"; custom_height: 26px; is_primary: root.current_language == 11; is_accent: root.current_language == 11; clicked => { root.set_language(11); } }
+                                        ActionButton { horizontal-stretch: 1; text: "TR"; custom_height: 26px; is_primary: root.current_language == 12; is_accent: root.current_language == 12; clicked => { root.set_language(12); } }
+                                        ActionButton { horizontal-stretch: 1; text: "VI"; custom_height: 26px; is_primary: root.current_language == 13; is_accent: root.current_language == 13; clicked => { root.set_language(13); } }
                                     }
                                 }
 
@@ -572,6 +493,23 @@ export component SettingsPage inherits VerticalLayout {
                                     }
                                 }
 
+                                // Reset Statistics
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.i18n.btn_reset_stats; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: "Clear accumulated token, latency and error statistics"; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    ActionButton {
+                                        text: root.i18n.btn_reset_stats;
+                                        is_primary: false;
+                                        is_danger: true;
+                                        clicked => { root.reset_stats(); }
+                                    }
+                                }
+
                                 HorizontalLayout {
                                     alignment: space-between;
                                     VerticalLayout {
@@ -627,6 +565,26 @@ export component SettingsPage inherits VerticalLayout {
                                             toggled => {
                                                 root.setting_auto_start_proxy = !root.setting_auto_start_proxy;
                                                 root.toggle_auto_start_proxy();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: "Error & Availability Notifications"; font-size: 12px; color: #e4e4e7; }
+                                        Text { text: "Send desktop notifications when accounts fail or all upstream slots are unavailable"; font-size: 11px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.setting_notify_on_errors;
+                                            toggled => {
+                                                root.setting_notify_on_errors = !root.setting_notify_on_errors;
+                                                root.toggle_notify_on_errors();
                                             }
                                         }
                                     }

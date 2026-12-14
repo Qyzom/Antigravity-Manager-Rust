@@ -142,10 +142,16 @@ pub(super) async fn claude_messages(
                 crate::proxy::balancer::RoutingError::ModelNotAvailable { .. } => StatusCode::NOT_FOUND,
                 _ => StatusCode::TOO_MANY_REQUESTS,
             };
-            let (lang, standardized) = {
+            let (lang, standardized, notify_err) = {
                 let c = state.config.read();
-                (c.language.clone(), c.standardized_error_handling)
+                (c.language.clone(), c.standardized_error_handling, c.notify_on_errors)
             };
+            if notify_err && status == StatusCode::SERVICE_UNAVAILABLE {
+                crate::notify_error_throttled(
+                    "AMR Service Unavailable",
+                    &format!("No active upstream accounts available for {}", model),
+                );
+            }
             let raw = format!("{}", e);
             let msg = format_amr_error_message(&raw, status, &lang, standardized);
             state.stats.record_detailed_request(

@@ -163,6 +163,20 @@ pub fn register_settings_callbacks(
         }
     });
 
+    let c_nerr = Arc::clone(&config_arc);
+    let h_nerr = window_handle.clone();
+    main_window.on_toggle_notify_on_errors(move || {
+        let next_val = {
+            let mut cfg = c_nerr.write();
+            cfg.notify_on_errors = !cfg.notify_on_errors;
+            cfg.notify_on_errors
+        };
+        AppConfig::save_in_background(&c_nerr);
+        if let Some(h) = h_nerr.upgrade() {
+            h.set_setting_notify_on_errors(next_val);
+        }
+    });
+
     let c_wadmin = Arc::clone(&config_arc);
     let h_wadmin = window_handle.clone();
     main_window.on_toggle_web_admin_enabled(move || {

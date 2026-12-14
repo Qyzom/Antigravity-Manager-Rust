@@ -230,6 +230,7 @@ impl AppConfig {
         Ok(default_cfg)
     }
 
+    #[cfg(feature = "web-admin")]
     pub(crate) fn admin_session_fingerprint(&self) -> String {
         sha256_hex(format!("{}:{}{}", self.master_api_key.len(), self.master_api_key, self.admin_password_hash).as_bytes())
     }
@@ -253,8 +254,7 @@ impl AppConfig {
                 }
             }
         }
-        let mk = self.master_api_key.trim();
-        !mk.is_empty() && const_time_eq_bytes(trimmed.as_bytes(), mk.as_bytes())
+        false
     }
 
     pub fn apply_env_overrides(&mut self) -> bool {

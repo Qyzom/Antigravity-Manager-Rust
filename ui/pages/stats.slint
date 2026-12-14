@@ -34,50 +34,39 @@ export component StatsPage inherits VerticalLayout {
     in-out property <string> stat_thinking_tokens;
     in-out property <int> stat_time_range_index;
     in-out property <string> total_tokens;
-    callback reset_stats();
 
                     VerticalLayout {
                         alignment: start;
                         spacing: 12px;
 
-                        // Time Range Toolbar & Reset Stats
+                        // Time Range Toolbar
                         HorizontalLayout {
                             spacing: 8px;
-                            alignment: space-between;
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { text: root.i18n.lbl_time_range + ":"; font-size: 11px; font-weight: 700; color: #71717a; vertical-alignment: center; }
-                                ActionButton {
-                                    text: root.i18n.btn_time_today;
-                                    is_primary: root.stat_time_range_index == 0;
-                                    is_accent: root.stat_time_range_index == 0;
-                                    clicked => { root.stat_time_range_index = 0; }
-                                }
-                                ActionButton {
-                                    text: root.i18n.btn_time_7d;
-                                    is_primary: root.stat_time_range_index == 1;
-                                    is_accent: root.stat_time_range_index == 1;
-                                    clicked => { root.stat_time_range_index = 1; }
-                                }
-                                ActionButton {
-                                    text: root.i18n.btn_time_30d;
-                                    is_primary: root.stat_time_range_index == 2;
-                                    is_accent: root.stat_time_range_index == 2;
-                                    clicked => { root.stat_time_range_index = 2; }
-                                }
-                                ActionButton {
-                                    text: root.i18n.btn_time_all;
-                                    is_primary: root.stat_time_range_index == 3;
-                                    is_accent: root.stat_time_range_index == 3;
-                                    clicked => { root.stat_time_range_index = 3; }
-                                }
+                            alignment: start;
+                            Text { text: root.i18n.lbl_time_range + ":"; font-size: 11px; font-weight: 700; color: #71717a; vertical-alignment: center; }
+                            ActionButton {
+                                text: root.i18n.btn_time_today;
+                                is_primary: root.stat_time_range_index == 0;
+                                is_accent: root.stat_time_range_index == 0;
+                                clicked => { root.stat_time_range_index = 0; }
                             }
                             ActionButton {
-                                text: root.i18n.btn_reset_stats;
-                                is_primary: false;
-                                is_danger: false;
-                                is_accent: true;
-                                clicked => { root.reset_stats(); }
+                                text: root.i18n.btn_time_7d;
+                                is_primary: root.stat_time_range_index == 1;
+                                is_accent: root.stat_time_range_index == 1;
+                                clicked => { root.stat_time_range_index = 1; }
+                            }
+                            ActionButton {
+                                text: root.i18n.btn_time_30d;
+                                is_primary: root.stat_time_range_index == 2;
+                                is_accent: root.stat_time_range_index == 2;
+                                clicked => { root.stat_time_range_index = 2; }
+                            }
+                            ActionButton {
+                                text: root.i18n.btn_time_all;
+                                is_primary: root.stat_time_range_index == 3;
+                                is_accent: root.stat_time_range_index == 3;
+                                clicked => { root.stat_time_range_index = 3; }
                             }
                         }
 
@@ -131,6 +120,30 @@ export component StatsPage inherits VerticalLayout {
                                 title: root.i18n.stat_card_peak_lat;
                                 value: root.stat_max_latency;
                                 subtext: root.i18n.stat_sub_peak_lat;
+                            }
+                            StatCard {
+                                title: "Cache Hit Rate";
+                                value: root.stat_cache_hit_rate;
+                                subtext: "KV & Prompt Cache";
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StatCard {
+                                title: "P50 Latency";
+                                value: root.stat_p50_latency;
+                                subtext: "Median response";
+                            }
+                            StatCard {
+                                title: "P95 Latency";
+                                value: root.stat_p95_latency;
+                                subtext: "95th percentile";
+                            }
+                            StatCard {
+                                title: "P99 Latency";
+                                value: root.stat_p99_latency;
+                                subtext: "Tail latency";
                             }
                         }
 

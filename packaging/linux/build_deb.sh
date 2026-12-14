@@ -27,7 +27,7 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: ${ARCH}
-Maintainer: Qyzom <t0lotsmail@gmail.com>
+Maintainer: Qyzom <qyzom@aster.cx>
 Description: AMR (Antigravity Manager Rust)
  Ultra-lightweight AI API proxy, protocol emulator and multi-account quota dispatcher in pure Rust.
 Homepage: https://github.com/Qyzom/Antigravity-Manager-Rust

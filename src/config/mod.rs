@@ -182,6 +182,9 @@ pub struct AppConfig {
     /// Log `/admin/api/*` and `/api/v1/*` requests into Traffic Logs.
     #[serde(default)]
     pub log_web_admin_requests: bool,
+    /// Send desktop/system notifications on upstream unavailability or critical errors.
+    #[serde(default = "default_true")]
+    pub notify_on_errors: bool,
 }
 
 fn default_reasoning_mode_val() -> String {
@@ -346,13 +349,14 @@ impl Default for AppConfig {
             enabled_connectors: Vec::new(),
             default_reasoning_mode: default_reasoning_mode_val(),
             model_allowlist: Vec::new(),
-            auto_start_proxy: false,
+            auto_start_proxy: true,
             request_type_mode: default_request_type_mode(),
             model_routing_rules: Vec::new(),
             web_admin_enabled: false,
             base_url: String::new(),
             admin_password_hash: String::new(),
             log_web_admin_requests: false,
+            notify_on_errors: true,
         }
     }
 }

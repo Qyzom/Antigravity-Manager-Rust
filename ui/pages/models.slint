@@ -11,6 +11,7 @@ import { ScrollView, LineEdit } from "std-widgets.slint";
 export component ModelsPage inherits VerticalLayout {
     in-out property <string> copied_model_id;
     in-out property <bool> group_reasoning_clones;
+    in-out property <bool> hide_unavailable_models;
     in-out property <I18nData> i18n;
     in-out property <bool> mcp_enabled;
     in-out property <int> mcp_search_max_results;
@@ -24,6 +25,7 @@ export component ModelsPage inherits VerticalLayout {
     callback open_mcp_config_dialog();
     callback run_mcp_diagnostic();
     callback set_mcp_search_max_results(int);
+    callback toggle_hide_unavailable_models();
     callback toggle_mcp_enabled();
     callback toggle_model(string);
     callback toggle_reasoning_clones_grouping();
@@ -172,6 +174,21 @@ export component ModelsPage inherits VerticalLayout {
                                     ToggleSwitch {
                                         checked: root.show_experimental_models;
                                         toggled => { root.toggle_show_experimental_models(); }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: #27272a; }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        Text { text: root.i18n.lbl_hide_unavailable_models; font-size: 13px; font-weight: 700; color: #ffffff; }
+                                        Text { text: root.i18n.lbl_hide_unavailable_models_desc; font-size: 11px; color: #71717a; }
+                                    }
+                                    ToggleSwitch {
+                                        checked: root.hide_unavailable_models;
+                                        toggled => { root.toggle_hide_unavailable_models(); }
                                     }
                                 }
                             }

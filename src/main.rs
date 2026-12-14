@@ -440,6 +440,9 @@ fn populate_initial_window_state(
     main_window.set_setting_minimize_tray(cfg.minimize_to_tray);
     main_window.set_setting_autostart(cfg.autostart);
     main_window.set_setting_auto_start_proxy(cfg.auto_start_proxy);
+    main_window.set_setting_notify_on_errors(cfg.notify_on_errors);
+    main_window.set_max_concurrent_per_account(cfg.max_concurrent_per_account as i32);
+    main_window.set_request_type_mode(cfg.request_type_mode.clone().into());
     main_window.set_setting_web_admin_enabled(cfg.web_admin_enabled);
     if cfg.autostart {
         let _ = set_autostart(true);

@@ -157,7 +157,9 @@ export component MainWindow inherits Window {
     in-out property <int> routing_strategy_index: 0;
     in-out property <int> cache_affinity_mode_index: 1;
     in-out property <bool> failover_on_429: true;
+    in-out property <int> max_concurrent_per_account: 0;
     in-out property <int> quota_protection_threshold: 5;
+    in-out property <string> request_type_mode: "agent";
     in-out property <bool> stealth_lock_prod: true;
     in-out property <bool> stealth_cooldown_429: true;
     in-out property <int> stealth_cooldown_duration: 300;
@@ -251,7 +253,8 @@ export component MainWindow inherits Window {
     in-out property <int> cadence_jitter_percent: 15;
     in-out property <bool> setting_minimize_tray: true;
     in-out property <bool> setting_autostart: false;
-    in-out property <bool> setting_auto_start_proxy: false;
+    in-out property <bool> setting_auto_start_proxy: true;
+    in-out property <bool> setting_notify_on_errors: true;
     in-out property <bool> setting_web_admin_enabled: false;
     in-out property <bool> setting_portable_mode: false;
     in-out property <bool> setting_check_updates: true;
@@ -294,7 +297,9 @@ export component MainWindow inherits Window {
     callback toggle_thinking_off_to_low();
     callback toggle_show_experimental_models();
     callback toggle_failover_429();
+    callback set_max_concurrent_per_account(int);
     callback set_quota_protection_threshold(int);
+    callback set_request_type_mode(string);
     callback toggle_stealth_lock_prod();
     callback toggle_stealth_cooldown_429();
     callback set_stealth_cooldown_duration(int);
@@ -327,6 +332,7 @@ export component MainWindow inherits Window {
     callback toggle_minimize_tray();
     callback toggle_autostart();
     callback toggle_auto_start_proxy();
+    callback toggle_notify_on_errors();
     callback toggle_web_admin_enabled();
     callback toggle_portable_mode();
     callback set_language(int);
@@ -545,6 +551,7 @@ export component MainWindow inherits Window {
                     if root.active_tab == 2: ModelsPage {
                         copied_model_id <=> root.copied_model_id;
                         group_reasoning_clones <=> root.group_reasoning_clones;
+                        hide_unavailable_models <=> root.hide_unavailable_models;
                         i18n <=> root.i18n;
                         mcp_enabled <=> root.mcp_enabled;
                         mcp_search_max_results <=> root.mcp_search_max_results;
@@ -558,6 +565,7 @@ export component MainWindow inherits Window {
                         open_mcp_config_dialog() => { root.open_mcp_config_dialog(); }
                         run_mcp_diagnostic() => { root.run_mcp_diagnostic(); }
                         set_mcp_search_max_results(a0) => { root.set_mcp_search_max_results(a0); }
+                        toggle_hide_unavailable_models() => { root.toggle_hide_unavailable_models(); }
                         toggle_mcp_enabled() => { root.toggle_mcp_enabled(); }
                         toggle_model(a0) => { root.toggle_model(a0); }
                         toggle_reasoning_clones_grouping() => { root.toggle_reasoning_clones_grouping(); }
@@ -577,7 +585,9 @@ export component MainWindow inherits Window {
                         proxy_host_input <=> root.proxy_host_input;
                         proxy_port <=> root.proxy_port;
                         proxy_port_input <=> root.proxy_port_input;
+                        max_concurrent_per_account <=> root.max_concurrent_per_account;
                         quota_protection_threshold <=> root.quota_protection_threshold;
+                        request_type_mode <=> root.request_type_mode;
                         routing_strategy_index <=> root.routing_strategy_index;
                         setting_heartbeat_str <=> root.setting_heartbeat_str;
                         setting_timeout_str <=> root.setting_timeout_str;
@@ -591,7 +601,9 @@ export component MainWindow inherits Window {
                         set_proxy_host_str(a0) => { root.set_proxy_host_str(a0); }
                         set_proxy_port_str(a0) => { root.set_proxy_port_str(a0); }
                         set_proxy_timeout_str(a0) => { root.set_proxy_timeout_str(a0); }
+                        set_max_concurrent_per_account(a0) => { root.set_max_concurrent_per_account(a0); }
                         set_quota_protection_threshold(a0) => { root.set_quota_protection_threshold(a0); }
+                        set_request_type_mode(a0) => { root.set_request_type_mode(a0); }
                         set_routing_strategy(a0) => { root.set_routing_strategy(a0); }
                         toggle_billing_emulation() => { root.toggle_billing_emulation(); }
                         toggle_failover_429() => { root.toggle_failover_429(); }
@@ -679,9 +691,9 @@ export component MainWindow inherits Window {
                         stat_thinking_tokens <=> root.stat_thinking_tokens;
                         stat_time_range_index <=> root.stat_time_range_index;
                         total_tokens <=> root.total_tokens;
-                        reset_stats() => { root.reset_stats(); }
                     }
                     if root.active_tab == 7: SettingsPage {
+                        reset_stats() => { root.reset_stats(); }
                         active_account_refresh_mins <=> root.active_account_refresh_mins;
                         cadence_jitter_percent <=> root.cadence_jitter_percent;
                         pool_account_refresh_mins <=> root.pool_account_refresh_mins;
@@ -702,6 +714,7 @@ export component MainWindow inherits Window {
                         quota_show_hundredths <=> root.quota_show_hundredths;
                         quota_view_mode <=> root.quota_view_mode;
                         setting_auto_start_proxy <=> root.setting_auto_start_proxy;
+                        setting_notify_on_errors <=> root.setting_notify_on_errors;
                         setting_web_admin_enabled <=> root.setting_web_admin_enabled;
                         setting_autostart <=> root.setting_autostart;
                         setting_check_updates <=> root.setting_check_updates;
@@ -717,6 +730,7 @@ export component MainWindow inherits Window {
                         set_language(a0) => { root.set_language(a0); }
                         set_quota_view_mode(a0) => { root.set_quota_view_mode(a0); }
                         toggle_auto_start_proxy() => { root.toggle_auto_start_proxy(); }
+                        toggle_notify_on_errors() => { root.toggle_notify_on_errors(); }
                         toggle_web_admin_enabled() => { root.toggle_web_admin_enabled(); }
                         toggle_autostart() => { root.toggle_autostart(); }
                         toggle_check_updates() => { root.toggle_check_updates(); }

@@ -1402,4 +1402,72 @@ mod tests {
         assert_eq!(converted["output_text"], "Hi!");
         assert_eq!(converted["usage"]["total_tokens"], 15);
     }
+
+    #[test]
+    fn test_sonar_grouping_image_gen_preservation_and_admin_password_isolation() {
+        use amr::config::AccountModelStatus;
+
+        assert_eq!(
+            AppConfig::strip_effort_suffix("gemini-4-hydrogen-sonar"),
+            ("gemini-4-hydrogen", Some("sonar"))
+        );
+
+        let mut cfg = AppConfig {
+            show_experimental_models: true,
+            group_reasoning_clones: true,
+            master_api_key: "sk-amr-secret-key".into(),
+            admin_password_hash: AppConfig::hash_admin_password("admin-only-pass"),
+            ..Default::default()
+        };
+
+        assert!(cfg.verify_admin_password("admin-only-pass"));
+        assert!(!cfg.verify_admin_password("sk-amr-secret-key"));
+
+        let acc = UpstreamAccount {
+            id: "acc1".into(),
+            is_active: true,
+            status: "ACTIVE".into(),
+            available_models: vec![
+                AccountModelStatus {
+                    id: "gemini-4-hydrogen".into(),
+                    display_name: "Gemini 4 Hydrogen".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "chat".into(),
+                    is_recommended_agent: true,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-4-hydrogen-sonar".into(),
+                    display_name: "Gemini 4 Hydrogen".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "chat".into(),
+                    is_recommended_agent: false,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-3-pro-image".into(),
+                    display_name: "Gemini 3 Pro Image".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "image".into(),
+                    is_recommended_agent: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        cfg.accounts.push(acc);
+        cfg.rebuild_models_from_accounts();
+
+        assert!(
+            !cfg.models.iter().any(|m| m.id == "gemini-4-hydrogen-sonar"),
+            "sonar variant must be grouped when group_reasoning_clones is enabled"
+        );
+        assert!(
+            cfg.models.iter().any(|m| m.id == "gemini-3-pro-image"),
+            "image generation model must remain in catalog even when curated chat models exist"
+        );
+    }
 }

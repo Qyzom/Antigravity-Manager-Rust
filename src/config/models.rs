@@ -29,6 +29,7 @@ impl AppConfig {
         for (suffix, eff) in [
             ("-thinking", "thinking"),
             ("-tiered", "tiered"),
+            ("-sonar", "sonar"),
             ("-minimal", "minimal"),
             ("-low", "low"),
             ("-medium", "medium"),
@@ -57,7 +58,7 @@ impl AppConfig {
             Some("high") => 5,
             Some("xhigh") => 6,
             Some("max") => 7,
-            Some("thinking") | Some("tiered") => 8,
+            Some("thinking") | Some("tiered") | Some("sonar") => 8,
             Some(_) => 9,
         }
     }
@@ -154,7 +155,8 @@ impl AppConfig {
                 }
                 if has_curated
                     && !am.is_recommended_agent
-                    && (!self.show_experimental_models || am.modality == "image")
+                    && am.modality != "image"
+                    && !self.show_experimental_models
                 {
                     continue;
                 }
@@ -193,7 +195,8 @@ impl AppConfig {
                 }
                 if has_curated
                     && !am.is_recommended_agent
-                    && (!self.show_experimental_models || am.modality == "image")
+                    && am.modality != "image"
+                    && !self.show_experimental_models
                 {
                     continue;
                 }
@@ -203,6 +206,7 @@ impl AppConfig {
                 let should_group = self.group_reasoning_clones
                     && (eff == Some("thinking")
                         || eff == Some("tiered")
+                        || eff == Some("sonar")
                         || base_variants.get(base).is_some_and(|s| s.len() > 1));
 
                 let cid = if should_group {

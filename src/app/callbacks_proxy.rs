@@ -345,6 +345,10 @@ pub fn register_proxy_callbacks(
                             if is_newer_version(tag, env!("CARGO_PKG_VERSION")) {
                                 has_update = true;
                                 *latest_tag_async.write() = Some(tag.to_string());
+                                amr::send_system_notification(
+                                    "AMR Update Available",
+                                    &format!("New version {} is available on GitHub.", tag),
+                                );
                                 format!("{} {}", t.btn_download_update, tag)
                             } else {
                                 format!("{} ({})", current_ver, t.lbl_latest_version)
@@ -404,6 +408,10 @@ pub fn register_proxy_callbacks(
                         if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
                             if is_newer_version(tag, env!("CARGO_PKG_VERSION")) {
                                 *latest_tag_startup.write() = Some(tag.to_string());
+                                amr::send_system_notification(
+                                    "AMR Update Available",
+                                    &format!("New version {} is available on GitHub.", tag),
+                                );
                                 let lang_code = c_startup.read().language.clone();
                                 let t = amr::i18n::get_translations(
                                     amr::i18n::Language::from_str_code(&lang_code),
@@ -474,6 +482,40 @@ pub fn register_proxy_callbacks(
             h.set_diag_is_running(false);
 
             h.set_show_diagnostic_dialog(true);
+        }
+    });
+
+    let c_conc = Arc::clone(&config_arc);
+    let h_conc = window_handle.clone();
+    main_window.on_set_max_concurrent_per_account(move |val| {
+        let clamped = val.max(0) as u32;
+        {
+            let mut cfg = c_conc.write();
+            cfg.max_concurrent_per_account = clamped;
+        }
+        AppConfig::save_in_background(&c_conc);
+        if let Some(h) = h_conc.upgrade() {
+            h.set_max_concurrent_per_account(clamped as i32);
+        }
+    });
+
+    let c_req_type = Arc::clone(&config_arc);
+    let h_req_type = window_handle.clone();
+    main_window.on_set_request_type_mode(move |mode| {
+        let mode_str = mode.to_string();
+        let normalized = match mode_str.as_str() {
+            "standard" => "standard",
+            "none" => "none",
+            _ => "agent",
+        }
+        .to_string();
+        {
+            let mut cfg = c_req_type.write();
+            cfg.request_type_mode = normalized.clone();
+        }
+        AppConfig::save_in_background(&c_req_type);
+        if let Some(h) = h_req_type.upgrade() {
+            h.set_request_type_mode(normalized.into());
         }
     });
 

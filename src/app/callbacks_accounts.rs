@@ -447,13 +447,26 @@ pub fn register_account_callbacks(
                 h.set_info_account_gemini_week_reset(acc.gemini_weekly_reset.clone().into());
                 let lang = Language::from_str_code(&cfg.language);
                 let t = get_translations(lang);
-                let available_models_count = cfg
-                    .models
+                let visible_models: Vec<&amr::config::AccountModelStatus> = acc
+                    .available_models
                     .iter()
-                    .filter(|m| m.is_enabled && !m.is_unavailable())
-                    .count();
+                    .filter(|m| !m.is_internal && !m.id.starts_with("chat_") && !m.id.starts_with("tab_"))
+                    .collect();
+                let account_servable = acc.is_active && acc.status != "ERROR";
+                let active_models_count = if account_servable {
+                    visible_models
+                        .iter()
+                        .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
+                        .count()
+                } else {
+                    0
+                };
+                let total_models_count = visible_models.len();
                 h.set_info_account_models(
-                    format!("{} {}", available_models_count, t.lbl_upstream_models_suffix).into(),
+                    format!("{} {}", active_models_count, t.lbl_upstream_models_suffix).into(),
+                );
+                h.set_info_account_models_summary(
+                    format!("{} / {} models active & healthy", active_models_count, total_models_count).into(),
                 );
                 h.set_info_account_added_at(
                     format_elapsed_time(acc.added_at.unwrap_or(0), lang).into(),
@@ -540,21 +553,6 @@ pub fn register_account_callbacks(
                     }
                 }
 
-                // A banned/disabled account cannot serve any model: report `0 / N`
-                // instead of the cached per-model "healthy" flags.
-                let account_servable = acc.is_active && acc.status != "ERROR";
-                let active_models_count = if account_servable {
-                    acc.available_models
-                        .iter()
-                        .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
-                        .count()
-                } else {
-                    0
-                };
-                let total_models_count = acc.available_models.len();
-                h.set_info_account_models_summary(
-                    format!("{} / {} models active & healthy", active_models_count, total_models_count).into(),
-                );
                 h.set_proxy_test_status("".into());
                 h.set_proxy_test_is_running(false);
 

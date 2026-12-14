@@ -107,8 +107,8 @@ export component AppModals inherits Rectangle {
         }
 
         modal_card1 := Rectangle {
-            width: 680px;
-            height: min(parent.height - 48px, 680px);
+            width: 640px;
+            height: min(parent.height - 48px, modal_inner1.preferred-height);
             background: #141416;
             border-radius: 12px;
             border-width: 1px;
@@ -129,8 +129,8 @@ export component AppModals inherits Rectangle {
                 modal_inner1 := VerticalLayout {
                     alignment: start;
                     padding: 16px;
-                    padding-bottom: 24px;
-                    spacing: 10px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -568,8 +568,8 @@ export component AppModals inherits Rectangle {
         }
 
         modal_card_diag := Rectangle {
-            width: 680px;
-            height: min(parent.height - 48px, 640px);
+            width: 620px;
+            height: min(parent.height - 48px, modal_inner_diag.preferred-height);
             background: #141416;
             border-radius: 12px;
             border-width: 1px;
@@ -581,27 +581,21 @@ export component AppModals inherits Rectangle {
             TouchArea { clicked => { } }
 
             modal_inner_diag := VerticalLayout {
-                padding: 18px;
-                spacing: 12px;
+                padding: 14px;
+                spacing: 8px;
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: root.i18n.diag_dialog_title + ": " + root.diag_model_name; font-size: 14px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
+                    Text { text: root.i18n.diag_dialog_title + ": " + root.diag_model_name; font-size: 13px; font-weight: 800; color: #ffffff; vertical-alignment: center; }
                     ActionButton {
                         text: root.i18n.btn_close;
                         is_primary: false;
-                        custom_height: 26px;
+                        custom_height: 24px;
                         clicked => { root.show_diagnostic_dialog = false; }
                     }
                 }
 
                 Rectangle { height: 1px; background: #27272a; }
-
-                ScrollView {
-                    vertical-stretch: 1;
-                    content-width: self.visible-width;
-                    VerticalLayout {
-                        spacing: 12px;
 
                 // Model Metadata Card
                 Rectangle {
@@ -610,10 +604,10 @@ export component AppModals inherits Rectangle {
                     border-width: 1px;
                     border-color: #27272a;
                     HorizontalLayout {
-                        padding: 10px;
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        spacing: 12px;
+                        padding: 8px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 10px;
                         alignment: space-between;
 
                         HorizontalLayout {
@@ -627,8 +621,8 @@ export component AppModals inherits Rectangle {
                                 HorizontalLayout {
                                     padding-left: 8px;
                                     padding-right: 8px;
-                                    padding-top: 4px;
-                                    padding-bottom: 4px;
+                                    padding-top: 3px;
+                                    padding-bottom: 3px;
                                     Text {
                                         text: root.diag_model_id;
                                         font-family: "monospace";
@@ -663,10 +657,10 @@ export component AppModals inherits Rectangle {
                     border-width: 1px;
                     border-color: #3b82f640;
                     VerticalLayout {
-                        padding: 10px;
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        spacing: 4px;
+                        padding: 8px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 2px;
                         Text { text: root.i18n.lbl_model_notice; font-size: 11px; font-weight: 700; color: #60a5fa; }
                         Text { text: root.diag_model_notice; font-size: 11px; color: #93c5fd; wrap: word-wrap; }
                     }
@@ -679,8 +673,10 @@ export component AppModals inherits Rectangle {
                     border-width: 1px;
                     border-color: #27272a;
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 6px;
+                        padding: 8px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 4px;
                         Text { text: root.i18n.lbl_account_breakdown_header; font-size: 11px; font-weight: 700; color: #ffffff; }
                         Text {
                             text: root.diag_accounts_breakdown != "" ? root.diag_accounts_breakdown : "No accounts currently provide this model.";
@@ -697,11 +693,13 @@ export component AppModals inherits Rectangle {
                     border-radius: 8px;
                     border-width: 1px;
                     border-color: #7f1d1d;
-                    max-height: 160px;
+                    max-height: 120px;
                     clip: true;
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 6px;
+                        padding: 8px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 4px;
                         Text { text: root.i18n.lbl_diag_error; font-size: 11px; font-weight: 700; color: #f87171; }
                         ScrollView {
                             content-width: self.visible-width;
@@ -723,12 +721,12 @@ export component AppModals inherits Rectangle {
                     border-width: 1px;
                     border-color: #27272a;
                     VerticalLayout {
-                        padding: 14px;
-                        spacing: 10px;
+                        padding: 10px;
+                        spacing: 6px;
 
                         HorizontalLayout {
                             alignment: space-between;
-                            spacing: 12px;
+                            spacing: 10px;
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: center;
@@ -749,7 +747,7 @@ export component AppModals inherits Rectangle {
                                     text: root.diag_is_running ? root.i18n.lbl_diag_testing : root.i18n.btn_run_diagnostic;
                                     is_accent: true;
                                     is_disabled: root.diag_is_running;
-                                    custom_height: 32px;
+                                    custom_height: 28px;
                                     clicked => { root.run_model_diagnostic(root.diag_model_id); }
                                 }
                             }
@@ -761,8 +759,6 @@ export component AppModals inherits Rectangle {
                             color: #71717a;
                             wrap: word-wrap;
                         }
-                    }
-                }
                     }
                 }
             }

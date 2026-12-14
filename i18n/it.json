@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "Emulazione SDK & protocollo",
   "lbl_stealth_sec_identity": "Identità client & sistema operativo",
-  "lbl_stealth_sec_backoff": "3. Scala backoff adattiva & Auto-Heal (Anti-429)",
+  "lbl_stealth_sec_backoff": "Scala backoff adattiva & Auto-Heal (Anti-429)",
   "lbl_tag_default": "(Predefinito)",
   "lbl_modal_effort_prefix": "effort: ",
   "about_spec_runtime_val": "Tokio 1.x (Motore asincrono lock-free)",

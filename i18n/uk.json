@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "Емуляція Go SDK та протоколу",
   "lbl_stealth_sec_identity": "Ідентичність клієнта та ОС",
-  "lbl_stealth_sec_backoff": "3. Адаптивний Backoff та авто-відновлення",
+  "lbl_stealth_sec_backoff": "Адаптивний Backoff та авто-відновлення",
   "lbl_tag_default": "(Типово)",
   "lbl_modal_effort_prefix": "рівень: ",
   "about_spec_runtime_val": "Tokio 1.x (Lock-Free Async Engine)",

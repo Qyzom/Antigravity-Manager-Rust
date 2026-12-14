@@ -128,6 +128,10 @@ pub(super) async fn admin_page(State(state): State<AppState>) -> Response {
         header::X_FRAME_OPTIONS,
         HeaderValue::from_static("DENY"),
     );
+    hdrs.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, max-age=0"),
+    );
     resp
 }
 
@@ -160,10 +164,16 @@ pub(super) async fn admin_login(
                 Json(json!({"error": "Configure a non-empty Master API Key before using Web Admin"})),
             ).into_response();
         }
+        if cfg.admin_password_hash.trim().is_empty() {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error": "AMR_ADMIN_PASSWORD is not configured"})),
+            ).into_response();
+        }
         if !cfg.verify_admin_password(&body.password) {
             return (
                 StatusCode::UNAUTHORIZED,
-                Json(json!({"error": "Invalid admin password or Master API Key"})),
+                Json(json!({"error": "Invalid admin password (set via AMR_ADMIN_PASSWORD)"})),
             ).into_response();
         }
         create_session(&cfg)
@@ -260,10 +270,29 @@ pub(super) async fn admin_status(
         })
         .collect();
 
+    let hide_unavail = cfg.effective_hide_unavailable();
     let models: Vec<Value> = cfg
         .models
         .iter()
+        .filter(|m| !hide_unavail || !m.is_unavailable())
         .map(|m| {
+            let mut breakdown = Vec::new();
+            for acc in &cfg.accounts {
+                if let Some(am) = acc.available_models.iter().find(|am| {
+                    let clean = am.id.strip_suffix("-disabled").unwrap_or(&am.id);
+                    let (base, _) = AppConfig::strip_effort_suffix(clean);
+                    am.id == m.id || clean == m.id || (cfg.group_reasoning_clones && base == m.id)
+                }) {
+                    let st = if !acc.is_active {
+                        "disabled".to_string()
+                    } else if am.disabled || am.remaining_fraction <= 0.0 {
+                        "0% (exhausted)".to_string()
+                    } else {
+                        format!("{}% quota", (am.remaining_fraction * 100.0).round() as i32)
+                    };
+                    breakdown.push(format!("{}: {}", acc.name, st));
+                }
+            }
             json!({
                 "id": m.id,
                 "display_name": m.display_name,
@@ -275,6 +304,7 @@ pub(super) async fn admin_status(
                 "quota_percent": m.quota_percent,
                 "notice": m.notice,
                 "available_accounts_count": m.available_accounts_count,
+                "accounts_breakdown": breakdown.join("\n"),
                 "max_tokens": m.max_tokens,
                 "max_output_tokens": m.max_output_tokens,
             })
@@ -343,6 +373,7 @@ pub(super) async fn admin_status(
         "request_timeout_secs": cfg.request_timeout_secs,
         "heartbeat_interval_secs": cfg.heartbeat_interval_secs,
         "model_routing_rules": cfg.model_routing_rules,
+        "group_reasoning_clones": cfg.group_reasoning_clones,
         "show_experimental_models": cfg.show_experimental_models,
         "hide_unavailable_models": cfg.hide_unavailable_models,
         "log_enabled": cfg.log_enabled,
@@ -380,6 +411,11 @@ pub(super) async fn admin_status(
         m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
         m.insert("clear_logs_on_exit".into(), json!(cfg.clear_logs_on_exit));
         m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
+        m.insert("request_type_mode".into(), json!(cfg.request_type_mode));
+        m.insert("notify_on_errors".into(), json!(cfg.notify_on_errors));
+        m.insert("active_account_refresh_mins".into(), json!(cfg.active_account_refresh_mins));
+        m.insert("pool_account_refresh_mins".into(), json!(cfg.pool_account_refresh_mins));
+        m.insert("cadence_jitter_percent".into(), json!(cfg.cadence_jitter_percent));
     }
 
     Json(json!({
@@ -395,6 +431,8 @@ pub(super) async fn admin_status(
             "gemini_weekly": cfg.nearest_gemini_weekly_reset(),
         },
         "master_api_key": cfg.master_api_key,
+        "master_key_from_env": std::env::var("AMR_MASTER_API_KEY").is_ok(),
+        "admin_password_from_env": std::env::var("AMR_ADMIN_PASSWORD").is_ok(),
         "has_admin_password": !cfg.admin_password_hash.is_empty(),
         "memory": mem_str,
         "stats": stats_json,
@@ -421,8 +459,10 @@ pub(super) struct AdminSettingsUpdate {
     pub request_timeout_secs: Option<u64>,
     pub heartbeat_interval_secs: Option<u64>,
     pub model_routing_rules: Option<Vec<(String, String)>>,
+    pub group_reasoning_clones: Option<bool>,
     pub show_experimental_models: Option<bool>,
     pub hide_unavailable_models: Option<bool>,
+    pub notify_on_errors: Option<bool>,
     pub log_enabled: Option<bool>,
     pub mcp_enabled: Option<bool>,
     pub standardized_error_handling: Option<bool>,
@@ -456,6 +496,9 @@ pub(super) struct AdminSettingsUpdate {
     pub dash_show_nearest_reset: Option<bool>,
     pub clear_logs_on_exit: Option<bool>,
     pub log_web_admin_requests: Option<bool>,
+    pub active_account_refresh_mins: Option<u32>,
+    pub pool_account_refresh_mins: Option<u32>,
+    pub cadence_jitter_percent: Option<u8>,
 }
 
 pub(super) async fn admin_update_settings(
@@ -524,12 +567,14 @@ pub(super) async fn admin_update_settings(
             cfg.base_url = base.trim().trim_end_matches('/').to_string();
         }
         if let Some(pw) = body.new_admin_password {
-            let trimmed = pw.trim();
-            if !trimmed.is_empty() {
-                cfg.admin_password_hash = AppConfig::hash_admin_password(trimmed);
+            if std::env::var("AMR_ADMIN_PASSWORD").is_err() {
+                let trimmed = pw.trim();
+                if !trimmed.is_empty() {
+                    cfg.admin_password_hash = AppConfig::hash_admin_password(trimmed);
+                }
             }
         }
-        if body.regenerate_master_key == Some(true) {
+        if body.regenerate_master_key == Some(true) && std::env::var("AMR_MASTER_API_KEY").is_err() {
             cfg.master_api_key = format!(
                 "sk-amr-{}",
                 uuid::Uuid::new_v4().simple()
@@ -564,11 +609,20 @@ pub(super) async fn admin_update_settings(
         if let Some(rules) = body.model_routing_rules {
             cfg.model_routing_rules = rules;
         }
+        if let Some(v) = body.group_reasoning_clones {
+            if cfg.group_reasoning_clones != v {
+                cfg.group_reasoning_clones = v;
+                need_rebuild_models = true;
+            }
+        }
         if let Some(v) = body.show_experimental_models {
             if cfg.show_experimental_models != v {
                 cfg.show_experimental_models = v;
                 need_rebuild_models = true;
             }
+        }
+        if let Some(v) = body.notify_on_errors {
+            cfg.notify_on_errors = v;
         }
         if let Some(v) = body.hide_unavailable_models {
             if cfg.hide_unavailable_models != v {
@@ -682,6 +736,15 @@ pub(super) async fn admin_update_settings(
         }
         if let Some(v) = body.log_web_admin_requests {
             cfg.log_web_admin_requests = v;
+        }
+        if let Some(v) = body.active_account_refresh_mins {
+            cfg.active_account_refresh_mins = v.clamp(1, 1440);
+        }
+        if let Some(v) = body.pool_account_refresh_mins {
+            cfg.pool_account_refresh_mins = v.clamp(1, 1440);
+        }
+        if let Some(v) = body.cadence_jitter_percent {
+            cfg.cadence_jitter_percent = v.min(50);
         }
 
         if need_rebuild_models {
@@ -1140,9 +1203,11 @@ pub(super) async fn admin_api_accounts(State(state): State<AppState>) -> Respons
 
 pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response {
     let cfg = state.config.read().clone();
+    let hide_unavail = cfg.effective_hide_unavailable();
     let models: Vec<Value> = cfg
         .models
         .iter()
+        .filter(|m| !hide_unavail || !m.is_unavailable())
         .map(|m| {
             json!({
                 "id": m.id,
@@ -1202,6 +1267,51 @@ pub(super) async fn admin_api_settings(State(state): State<AppState>) -> Respons
         "mcp_enabled": cfg.mcp_enabled,
     }))
     .into_response()
+}
+
+pub(super) async fn admin_check_updates(State(state): State<AppState>) -> Response {
+    let resp = state
+        .http_client
+        .get("https://api.github.com/repos/Qyzom/Antigravity-Manager-Rust/releases/latest")
+        .header("User-Agent", "AMR-Client")
+        .send()
+        .await;
+    let current = env!("CARGO_PKG_VERSION");
+    match resp {
+        Ok(r) if r.status().is_success() => {
+            if let Ok(json) = r.json::<Value>().await {
+                if let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) {
+                    let norm_tag = tag.trim_start_matches('v');
+                    let parse = |s: &str| -> Vec<u32> {
+                        s.split(|c: char| !c.is_ascii_digit())
+                            .filter(|p| !p.is_empty())
+                            .filter_map(|p| p.parse().ok())
+                            .collect()
+                    };
+                    let has_update = parse(norm_tag) > parse(current);
+                    return Json(json!({
+                        "ok": true,
+                        "current": format!("v{}", current),
+                        "latest": tag,
+                        "has_update": has_update,
+                    }))
+                    .into_response();
+                }
+            }
+            Json(json!({
+                "ok": true,
+                "current": format!("v{}", current),
+                "latest": format!("v{}", current),
+                "has_update": false,
+            }))
+            .into_response()
+        }
+        _ => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({"error": "Failed to reach GitHub releases API"})),
+        )
+            .into_response(),
+    }
 }
 
 #[cfg(test)]

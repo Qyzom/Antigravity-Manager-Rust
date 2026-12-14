@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "SDK & 프로토콜 에뮬레이션",
   "lbl_stealth_sec_identity": "클라이언트 식별자 & 운영 체제",
-  "lbl_stealth_sec_backoff": "3. 적응형 백오프 래더 & 자동 복구 (Anti-429)",
+  "lbl_stealth_sec_backoff": "적응형 백오프 래더 & 자동 복구 (Anti-429)",
   "lbl_tag_default": "(기본값)",
   "lbl_modal_effort_prefix": "effort: ",
   "about_spec_runtime_val": "Tokio 1.x (락프리 비동기 엔진)",

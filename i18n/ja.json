@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "SDK & プロトコルエミュレーション",
   "lbl_stealth_sec_identity": "クライアント識別子 & OS",
-  "lbl_stealth_sec_backoff": "3. 段階的バックオフ & 自動回復 (Anti-429)",
+  "lbl_stealth_sec_backoff": "段階的バックオフ & 自動回復 (Anti-429)",
   "lbl_tag_default": "(デフォルト)",
   "lbl_modal_effort_prefix": "effort: ",
   "about_spec_runtime_val": "Tokio 1.x (ロックフリー非同期エンジン)",

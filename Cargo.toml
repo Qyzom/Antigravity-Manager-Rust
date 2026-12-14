@@ -3,14 +3,15 @@ name = "amr"
 version = "1.4.0"
 edition = "2021"
 default-run = "amr"
-authors = ["Qyzom <t0lotsmail@gmail.com>"]
+authors = ["Qyzom <qyzom@aster.cx>"]
 description = "Ultra-lightweight high-performance AI API proxy & protocol emulator in Rust (Antigravity Manager Rust)"
 license = "MIT"
 repository = "https://github.com/Qyzom/Antigravity-Manager-Rust"
 
 [features]
-default = ["gui", "connectors"]
+default = ["gui", "connectors", "web-admin"]
 connectors = []
+web-admin = []
 gui = [
     "dep:slint",
     "dep:i-slint-backend-winit",

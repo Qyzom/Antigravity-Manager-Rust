@@ -18,11 +18,13 @@ export component ProxyPage inherits VerticalLayout {
     in-out property <string> master_api_key;
     in-out property <string> master_key_status_text;
     in-out property <bool> master_key_visible;
+    in-out property <int> max_concurrent_per_account;
     in-out property <string> proxy_host;
     in-out property <string> proxy_host_input;
     in-out property <int> proxy_port;
     in-out property <string> proxy_port_input;
     in-out property <int> quota_protection_threshold;
+    in-out property <string> request_type_mode;
     in-out property <int> routing_strategy_index;
     in-out property <string> setting_heartbeat_str;
     in-out property <string> setting_timeout_str;
@@ -32,11 +34,13 @@ export component ProxyPage inherits VerticalLayout {
     callback regenerate_master_key();
     callback set_cache_affinity_mode(int);
     callback set_default_reasoning_mode(string);
+    callback set_max_concurrent_per_account(int);
     callback set_proxy_heartbeat_str(string);
     callback set_proxy_host_str(string);
     callback set_proxy_port_str(string);
     callback set_proxy_timeout_str(string);
     callback set_quota_protection_threshold(int);
+    callback set_request_type_mode(string);
     callback set_routing_strategy(int);
     callback toggle_billing_emulation();
     callback toggle_failover_429();
@@ -370,6 +374,87 @@ export component ProxyPage inherits VerticalLayout {
                                         text: root.i18n.lbl_quota_protection_desc;
                                         font-size: 10px;
                                         color: #a1a1aa;
+                                    }
+                                }
+                            }
+
+                            // Concurrency & Upstream Request Type
+                            Rectangle {
+                                background: #18181b;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: #27272a;
+
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text { text: "Per-Account Concurrency Limit"; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton {
+                                                text: "Unlimited";
+                                                is_primary: root.max_concurrent_per_account == 0;
+                                                is_accent: root.max_concurrent_per_account == 0;
+                                                clicked => { root.set_max_concurrent_per_account(0); }
+                                            }
+                                            ActionButton {
+                                                text: "1";
+                                                is_primary: root.max_concurrent_per_account == 1;
+                                                is_accent: root.max_concurrent_per_account == 1;
+                                                clicked => { root.set_max_concurrent_per_account(1); }
+                                            }
+                                            ActionButton {
+                                                text: "2";
+                                                is_primary: root.max_concurrent_per_account == 2;
+                                                is_accent: root.max_concurrent_per_account == 2;
+                                                clicked => { root.set_max_concurrent_per_account(2); }
+                                            }
+                                            ActionButton {
+                                                text: "4";
+                                                is_primary: root.max_concurrent_per_account == 4;
+                                                is_accent: root.max_concurrent_per_account == 4;
+                                                clicked => { root.set_max_concurrent_per_account(4); }
+                                            }
+                                            ActionButton {
+                                                text: "8";
+                                                is_primary: root.max_concurrent_per_account == 8;
+                                                is_accent: root.max_concurrent_per_account == 8;
+                                                clicked => { root.set_max_concurrent_per_account(8); }
+                                            }
+                                        }
+                                        Text { text: "Max parallel upstream requests per account (0 = unlimited)"; font-size: 10px; color: #71717a; }
+                                    }
+
+                                    Rectangle { height: 1px; background: #27272a; }
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text { text: "Upstream Request Type"; font-size: 11px; font-weight: 700; color: #ffffff; }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ActionButton {
+                                                text: "Agent";
+                                                is_primary: root.request_type_mode == "agent";
+                                                is_accent: root.request_type_mode == "agent";
+                                                clicked => { root.set_request_type_mode("agent"); }
+                                            }
+                                            ActionButton {
+                                                text: "Standard";
+                                                is_primary: root.request_type_mode == "standard";
+                                                is_accent: root.request_type_mode == "standard";
+                                                clicked => { root.set_request_type_mode("standard"); }
+                                            }
+                                            ActionButton {
+                                                text: "None";
+                                                is_primary: root.request_type_mode == "none";
+                                                is_accent: root.request_type_mode == "none";
+                                                clicked => { root.set_request_type_mode("none"); }
+                                            }
+                                        }
+                                        Text { text: "Cloud Code Pa requestType header mode for standard inference"; font-size: 10px; color: #71717a; }
                                     }
                                 }
                             }

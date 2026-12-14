@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "Giả lập SDK & Giao thức",
   "lbl_stealth_sec_identity": "Danh tính Client & Hệ điều hành",
-  "lbl_stealth_sec_backoff": "3. Bậc thang Backoff thích ứng & Auto-Heal (Chống 429)",
+  "lbl_stealth_sec_backoff": "Bậc thang Backoff thích ứng & Auto-Heal (Chống 429)",
   "lbl_tag_default": "(Mặc định)",
   "lbl_modal_effort_prefix": "effort: ",
   "about_spec_runtime_val": "Tokio 1.x (Động cơ bất đồng bộ không khóa)",

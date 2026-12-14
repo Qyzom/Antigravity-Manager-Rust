@@ -48,26 +48,16 @@ Standalone, zero-invasion AI API gateway & multi-account quota balancer in pure 
 
 ---
 
-## Comparison vs. Antigravity-Manager (`lbjlaq/Antigravity-Manager`)
+## Overview
 
-| Parameter | Antigravity-Manager-Rust (AMR) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) (Antigravity Tools v5.0.6) |
-| :--- | :--- | :--- |
-| **Scope** | Standalone AI API proxy, multi-account quota balancer, desktop GUI & dedicated headless Docker server | IDE account switcher + local API relay + admin server |
-| **Antigravity integration** | Independent gateway: leaves the original app’s files, credentials, and processes untouched; no IDE installation required | Offers IDE account switching and integration with its local account state ([example](https://github.com/lbjlaq/Antigravity-Manager/issues/3221)) |
-| **License** | `MIT` (permissive, commercial use allowed) | `CC-BY-NC-SA-4.0` (non-commercial, ShareAlike) |
-| **UI & Runtime** | Native `Slint 1.9` desktop UI + dedicated headless `amr-server` with Vanilla HTML/JS Web UI | `Tauri v2` + `React` WebView + Rust backend |
-| **HTTP Server & TLS** | `Axum 0.8` + unified `wreq 6` (BoringSSL) | `Axum 0.7` + mixed `reqwest` (`rustls`) & `rquest 5.1` (BoringSSL) |
-| **Storage &amp; Portability** | 3 separate atomic JSON files (`config.json`, `stats.json`, `thought_cache.json`) + **Portable mode** (`amr.json` next to binary) | Bundled SQLite (`rusqlite 0.32`) + local app config (`~/.antigravity_tools/`) |
-| **Footprint &amp; Binary Size** | Linux `x86_64`: `.rpm` `14.0 MB`, `.deb` `20.0 MB`, `AppImage` `20.4 MB`; Desktop `~22 MB RSS`, Headless `amr-server` `~3.2 MB RSS` | Linux `x86_64`: `.rpm` `48.2 MB`, `AppImage` `116.2 MB`, `antigravity-server` `26.6 MB` (links GTK/WebKit) |
-| **Repository Files** | `130` tracked files (`git ls-files`) | `583` files (`main` branch) |
-| **API Endpoints** | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`) | OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/*`, `/v1/models`), Anthropic (`/v1/messages`), Gemini (`/v1beta/*`), STT (`/v1/audio/transcriptions`), Admin API |
-| **MCP Server** | Built-in `/mcp` & `/v1/mcp` (`google_web_search`, SSRF-hardened `fetch_web_page`) | No built-in MCP server |
-| **Routing & Caching** | `Failover` / `QuotaAware` / `RoundRobin`, tiered routing (`PRO`/`PLUS`/`PRO PROMO`/`FREE`), regex/series routing, per-account HTTP/SOCKS5 `proxy_url`, 403/ToS detector, single-probe guard, KV-cache affinity, configurable `requestType` | Series/regex model router, tiered routing (Ultra/Pro/Plus/Free), sticky sessions, configurable `requestType`, silent Flash downgrade |
-| **Anti-WAF & Resilience** | `align_official_envelope` (`preserve_order`), markdown-safe sanitizer, `thoughtSignature` cache, `retry-after`-aware WAF-429 fold, 100 MiB request body limit | `signature_cache`, `qos_guardian`, automatic `429`/`401` retry & rotation, 100 MB payload limit |
-| **Client Connectors** | 12 built-in auto-updated connectors (BOM/JSONC-safe split API & MCP config) | Built-in sync for CLI/OpenCode/Droid/Hermes/OpenClaw + manual guides |
-| **UI Languages** | 14 (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`, `JA`, `KO`, `IT`, `PL`, `TR`, `VI`) | 12 (`AR`, `EN`, `ES`, `JA`, `KO`, `MY`, `PT`, `RU`, `TR`, `VI`, `ZH`, `ZH-TW`) |
-| **Platforms & Packaging** | Linux (`x86_64`, `ARM64`: AppImage, `.deb`, `.rpm`), Windows (`x86_64`, `ARM64`: portable `.exe`), macOS (`Apple Silicon`, `Intel`: `.dmg`), Docker (`amr-server`) | Windows (`.exe`), macOS (`.dmg`, Homebrew), Linux (`.deb`, `.rpm`, AppImage), Docker / headless `antigravity-server` |
+**Antigravity-Manager-Rust (AMR)** is a standalone, high-performance AI API gateway and multi-account quota balancer written in pure Rust (`Axum 0.8` + `Tokio` + `wreq` BoringSSL + native `Slint 1.9` GUI):
 
+- **Zero-Invasion & Standalone:** Requires no IDE installation and never inspects, accesses, or modifies external Antigravity files, credentials, or processes.
+- **Multi-Protocol Gateway:** Unified OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/audio/transcriptions`), Anthropic (`/v1/messages`), Gemini Native (`/v1beta/*`), and embedded MCP (`/mcp`) endpoints.
+- **Desktop GUI & Pure Headless Server:** Native lightweight desktop app (`amr`, ~22 MB RSS) or stripped headless Docker binary (`amr-server`, ~3.2 MB RSS; see [DOCKER_AND_API.md](DOCKER_AND_API.md)).
+- **Atomic Persistence & Security:** Three atomic JSON stores (`config.json`, `stats.json`, `thought_cache.json`), portable mode (`amr.json`), and strict Master API Key + `AMR_ADMIN_PASSWORD` protection.
+
+---
 
 ## System Requirements
 

@@ -34,8 +34,9 @@ pub fn setup_ui_timer(
     let v_timer = Arc::clone(&cfg_version);
     let states_timer = Arc::clone(&account_update_states);
     let p_running_timer = Arc::clone(&proxy_running);
+    type StatsSyncKey = (i32, u64, u64, u64, u64, u64, u64, u64, u64);
     let mut last_seen_version: u64 = 0;
-    let mut last_stats_key: Option<(i32, u64, u64, u64, u64, u64, u64, u64, u64)> = None;
+    let mut last_stats_key: Option<StatsSyncKey> = None;
     let w_timer = window_handle.clone();
 
     timer.start(

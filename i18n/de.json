@@ -241,7 +241,7 @@
   "lbl_config_files_hint": "config.json, stats.json, logs.jsonl",
   "lbl_stealth_sec_protocol": "Go SDK & Protokoll-Emulation",
   "lbl_stealth_sec_identity": "Client-Identität & Betriebssystem",
-  "lbl_stealth_sec_backoff": "3. Adaptiver Backoff & Auto-Heal (Anti-429)",
+  "lbl_stealth_sec_backoff": "Adaptiver Backoff & Auto-Heal (Anti-429)",
   "lbl_tag_default": "(Standard)",
   "lbl_modal_effort_prefix": "Stufe: ",
   "about_spec_runtime_val": "Tokio 1.x (Lock-Free Async Engine)",
