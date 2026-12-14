@@ -28,7 +28,7 @@
   "btn_enable": "Enable",
   "btn_disable": "Disable",
   "mod_title": "Model Catalog",
-  "mod_subtitle": "Model broadcast permissions, thinking grouping, and Model Context Protocol (MCP)",
+  "mod_subtitle": "Model broadcast permissions and live per-account availability diagnostics",
   "group_reasoning_title": "Group thinking models",
   "group_reasoning_desc": "Merges (low), (medium), (high), (xhigh) reasoning variants into a single base model",
   "btn_test_dialog": "Diagnostics",
