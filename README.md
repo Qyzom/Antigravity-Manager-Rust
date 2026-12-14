@@ -65,8 +65,8 @@ Standalone, zero-invasion, anti-detect AI API gateway & multi-account quota bala
 
 | Mode | OS / Environment | CPU | RAM | Disk Space |
 | :--- | :--- | :--- | :--- | :--- |
-| **Headless / Docker (`amr-server`)** | Linux (`x86_64`, `ARM64`), macOS, Windows, Docker | 1 vCPU+ | ~5–15 MB RSS (64 MB container min) | ~25 MB binary + config/logs |
-| **Desktop GUI (`amr`)** | Linux (X11 / Wayland), Windows 10/11, macOS 11+ | 2 cores+ | ~20–45 MB RSS | ~30 MB binary + config/logs |
+| **Headless / Docker (`amr-server`)** | Linux (`x86_64`, `ARM64`) / Docker | 1 core | ~3–15 MB RSS | ~25 MB binary + config |
+| **Desktop GUI (`amr`)** | Linux (X11 / Wayland), Windows 10/11, macOS 11+ | 1 core+ | ~20–45 MB RSS | ~30 MB binary + config |
 
 ---
 
@@ -77,8 +77,6 @@ AMR runs independently of the original Antigravity application: it does not insp
 For multiple accounts, AMR offers separate per-account proxy settings; using a trusted proxy is recommended when appropriate. There is no evidence that AMR or proxy use is safer than switching accounts in the official application, and neither guarantees privacy or prevents account restrictions. Use is at your own discretion and risk. This project is provided for informational and research purposes.
 
 ## Features
-
-**Antigravity-Manager-Rust (AMR)** is a standalone AI API gateway, multi-account quota balancer, and headless Docker server that exposes Google Antigravity OAuth accounts as OpenAI, Anthropic Claude, Google Gemini, STT, and MCP endpoints. Built in **Rust** with **Axum 0.8**, **BoringSSL (`wreq 6`)**, and a native **Slint 1.9 (`femtovg`)** desktop UI under the **MIT** license, AMR requires zero IDE installation and stores all state in atomic JSON files.
 
 <details>
 <summary><b>Protocol Parity &amp; API Endpoints</b> — OpenAI, Codex CLI, Claude, Gemini, Images, STT, MCP</summary>

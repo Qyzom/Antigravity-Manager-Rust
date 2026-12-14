@@ -4,15 +4,14 @@ This guide covers building and running **AMR (`amr-server`)** in headless server
 
 ---
 
-## 1. Build Modes & Cargo Features
+## 1. Server Build Modes (`amr-server`)
 
-AMR uses Cargo feature flags to isolate desktop-only modules (`gui`, `connectors` — used only by the `amr` desktop binary) from the headless `amr-server`:
+`amr-server` compiles without desktop dependencies (no Slint GUI, system tray, clipboard, or IDE connectors):
 
-| Feature | Default | Scope | Description |
-| :--- | :--- | :--- | :--- |
-| `gui` | Yes | Desktop (`amr`) | Desktop Slint UI, system tray, clipboard, OS notifications |
-| `connectors` | Yes | Desktop (`amr`) | IDE / CLI client config writers (OpenCode, Claude Code, Codex, Cursor, etc.) |
-| `web-admin` | No | Server (`amr-server`) | Embedded Web Admin UI (`/`, `/admin`, `/admin/api/*`) and Management REST API (`/api/v1/*`) |
+| Mode | Cargo Flags | Description |
+| :--- | :--- | :--- |
+| **Pure Headless** | `--no-default-features --bin amr-server` | Core proxy server only (OpenAI, Claude, Gemini, STT, MCP, `/health`); configured via `config.json` & env vars |
+| **Server + Web Admin** | `--no-default-features --features web-admin --bin amr-server` | Adds the modular Web Admin UI (`/`, `/admin`) and Management REST API (`/api/v1/*`) |
 
 ### Build Commands
 
