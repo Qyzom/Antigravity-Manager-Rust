@@ -972,6 +972,14 @@ impl LoadBalancer {
             if let Some(sid) = session_id {
                 if mode != CacheAffinityMode::AggressiveSpread {
                     let mut bindings = self.session_bindings.write();
+                    if bindings.len() >= 10_000 && !bindings.contains_key(sid) {
+                        bindings.retain(|_, (_, last_access)| {
+                            now.duration_since(*last_access).as_secs() < 3600
+                        });
+                        if bindings.len() >= 10_000 {
+                            bindings.clear();
+                        }
+                    }
                     bindings.insert(sid.to_string(), (chosen_acc.id.clone(), now));
                 }
             }

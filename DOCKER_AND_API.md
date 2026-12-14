@@ -93,11 +93,9 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 - `GET /health` — Server liveness & active account count
 - `GET /api/v1/health` — Alias for `/health`
 - `GET /v1/models` — List available models (respects `hide_unavailable_models`, `show_experimental_models`, `group_reasoning_clones`, and includes Image GEN models)
-- `GET /v1/models/{id}` — Retrieve single model metadata
 
 ### OpenAI-Compatible API
 - `POST /v1/chat/completions` — Chat completions (streaming SSE & non-streaming, tool calls, reasoning/thinking)
-- `POST /v1/completions` — Legacy text completions
 - `POST /v1/responses` — OpenAI Responses API (Codex CLI compatible)
 - `POST /v1/images/generations` — Image generation (`gemini-3-pro-image` / image modality models)
 - `POST /v1/audio/transcriptions` — Speech-to-Text (`whisper-1`, `stt-1`, `gemini-3.5-transcribe`, multipart upload)
@@ -105,7 +103,6 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 
 ### Anthropic Claude-Compatible API
 - `POST /v1/messages` — Anthropic Messages API (streaming SSE & non-streaming, `thinking` blocks, tool use)
-- `POST /v1/messages/count_tokens` — Token estimation endpoint
 
 ### Gemini Native API
 - `POST /v1beta/models/{model}:generateContent`
@@ -121,7 +118,7 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 
 ## 4. Management & Web Admin API (`web-admin` feature only)
 
-Available only when compiled with `--features web-admin` (included in `default` features, excluded in `--no-default-features`).
+Available only when compiled with `--features web-admin` (excluded from `default` features and `--no-default-features`).
 
 ### Web UI
 - `GET /` & `GET /admin` — Lightweight Web Admin dashboard (when `web_admin_enabled = true`)

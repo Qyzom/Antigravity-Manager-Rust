@@ -317,11 +317,11 @@ target_model_for_headers,
                     &lang,
                     standardized,
                 );
-                final_err = Some((status, formatted));
                 if (is_429 || is_auth) && failover_enabled {
+                    final_err = Some((status, formatted));
                     continue;
                 }
-                return Err(final_err.unwrap());
+                return Err((status, formatted));
             }
             None => {
                 return Err((

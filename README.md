@@ -115,7 +115,7 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 <br/>
 
 - **Dedicated `amr-server` Binary:** Built with `--no-default-features` (excludes `Slint`, `GTK`, `X11`, `tray-icon`, and desktop `connectors`) — ~3 MB RSS footprint.
-- **Two Server Modes & REST API:** Full native-styled Web UI at `/` (`AMR_WEB_ADMIN=true`) with embedded Docs & API tab, or pure headless API proxy (`AMR_WEB_ADMIN=false` / `--no-web-admin`) alongside full `/api/v1/*` Management & Stats REST API.
+- **Two Server Modes & REST API:** Full native-styled Web UI at `/` (`AMR_WEB_ADMIN=true`) with embedded Docs & API tab, or pure headless API proxy (`AMR_WEB_ADMIN=false`) alongside full `/api/v1/*` Management & Stats REST API.
 - **Reverse Proxy &amp; Auth Ready:** Supports `AMR_BASE_URL` (including subpaths like `https://example.com/amr`), `X-Forwarded-Proto`, salted SHA-256 `AMR_ADMIN_PASSWORD` with `HttpOnly; SameSite=Strict` session cookies, and `master_api_key` enforcement on API routes.
 
 </details>
@@ -125,7 +125,7 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 <br/>
 
 - **Native Slint Desktop App &amp; Portable Mode:** Supports **Portable mode** (`amr.json` next to the executable), system tray, autostart (Linux XDG, Windows Registry, macOS LaunchAgent), live traffic inspector, latency percentiles (`p50`/`p95`/`p99`), and model diagnostics across **14 languages** (`EN`, `RU`, `ZH`, `UK`, `DE`, `FR`, `ES`, `PT`, `JA`, `KO`, `IT`, `PL`, `TR`, `VI`).
-- **12 Auto-Updated Agent Connectors:** Automatically syncs and updates configs on account/model changes for **OpenCode, Claude Code, Codex CLI, Gemini CLI, DeepSeek Harness, Cursor, Cline / Roo Code, OpenClaw, Windsurf, Factory Droid, and Hermes** using BOM/JSONC-safe writers.
+- **15 Auto-Updated Agent Connectors:** Automatically syncs and updates configs on account/model changes for **OpenCode, Claude Code, Codex CLI, Gemini CLI, DeepSeek Harness, Cursor, Cline / Roo Code, OpenClaw, Windsurf, Factory Droid, and Hermes** using BOM/JSONC-safe writers.
 - **Deployment Hardening:** Atomic `NamedTempFile` persistence with `0o600` Unix permissions on `config.json`, strict CSP/`X-Frame-Options` headers on Web UI, and mandatory `master_api_key` on non-loopback bindings.
 
 </details>
