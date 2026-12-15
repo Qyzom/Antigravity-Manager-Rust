@@ -667,10 +667,7 @@ impl LoadBalancer {
 
         let family = ModelFamily::from_model(target_model);
         let target_canon = AppConfig::canonical_catalog_id(target_model);
-        let is_virtual = matches!(
-            target_model,
-            "web-search" | "gemini-3.5-transcribe" | "whisper-1"
-        );
+        let is_virtual = matches!(target_model, "web-search" | "gemini-3.5-transcribe");
 
         let family_has_quota = |a: &UpstreamAccount| -> bool {
             match family {

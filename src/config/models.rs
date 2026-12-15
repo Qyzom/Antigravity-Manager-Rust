@@ -410,7 +410,7 @@ impl AppConfig {
             };
 
             let lower_id = base_id.to_lowercase();
-            let is_stt = lower_id.contains("whisper") || lower_id.contains("transcrib");
+            let is_stt = lower_id.contains("transcrib");
             let is_search = lower_id.contains("web-search") || lower_id.contains("google-search");
             let is_image = crate::proxy::antigravity::is_image_generation_model(&base_id);
 

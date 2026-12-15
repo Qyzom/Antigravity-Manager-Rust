@@ -43,7 +43,7 @@ pub fn configured_request_type_mode() -> Option<&'static str> {
 
 pub fn is_image_generation_model(model: &str) -> bool {
     let lower = model.trim().to_ascii_lowercase();
-    lower.contains("image") || lower.contains("nano-banana") || lower.contains("imagen")
+    lower.contains("image") || lower.contains("nano-banana")
 }
 
 pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
@@ -101,11 +101,10 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
         }
     } else if clean.contains("nano-banana") {
         "gemini-nano-banana-3".to_string()
-    } else if clean.contains("image") || clean.contains("imagen") || clean.contains("dall-e") {
+    } else if clean.contains("image") {
         "gemini-3.1-flash-image".to_string()
     } else if clean.contains("web-search")
         || clean.contains("google-search")
-        || clean.contains("whisper")
         || clean.contains("transcrib")
     {
         "gemini-2.5-flash".to_string()

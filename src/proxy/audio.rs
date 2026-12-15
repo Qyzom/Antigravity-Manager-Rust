@@ -56,9 +56,7 @@ pub fn normalize_audio_mime(fmt: &str) -> &'static str {
 pub(crate) fn pick_dynamic_gemini_model(state: &AppState, modality: &str, requested: Option<&str>) -> String {
     if let Some(req_m) = requested.filter(|s| !s.trim().is_empty()) {
         let lower = req_m.to_lowercase();
-        if lower != "whisper-1"
-            && lower != "stt-1"
-            && lower != "gemini-3.5-transcribe"
+        if lower != "gemini-3.5-transcribe"
             && lower != "web-search"
             && lower != "google-search"
         {
@@ -379,9 +377,7 @@ pub async fn handle_audio_transcriptions(
     State(state): State<AppState>,
     mut multipart: Multipart,
 ) -> Response {
-    if !state.config.read().is_model_enabled("gemini-3.5-transcribe")
-        && !state.config.read().is_model_enabled("whisper-1")
-    {
+    if !state.config.read().is_model_enabled("gemini-3.5-transcribe") {
         return error_response(
             StatusCode::FORBIDDEN,
             "AMR: Model 'gemini-3.5-transcribe' is disabled by administrator in settings.".to_string(),

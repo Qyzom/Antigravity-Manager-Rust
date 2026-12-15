@@ -1829,7 +1829,6 @@ mod tests {
             available_models: Vec::new(),
         };
         assert_eq!(resolve_model("gemini-3.5-transcribe", &acc), "gemini-3.5-transcribe");
-        assert_eq!(resolve_model("whisper-1", &acc), "gemini-3.5-transcribe");
         assert_eq!(resolve_model("web-search", &acc), "web-search");
 
         // Verify native Google Gemini model list builder and payload

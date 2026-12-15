@@ -40,11 +40,7 @@ pub struct OpenAIImageGenerationRequest {
 
 fn map_image_model(requested: Option<&str>) -> String {
     let raw = requested.unwrap_or("gemini-3.1-flash-image").trim();
-    if raw.is_empty()
-        || raw.eq_ignore_ascii_case("dall-e-3")
-        || raw.eq_ignore_ascii_case("dall-e-2")
-        || raw.eq_ignore_ascii_case("gpt-image-1")
-    {
+    if raw.is_empty() {
         return "gemini-3.1-flash-image".to_string();
     }
     normalize_antigravity_upstream_model(raw)

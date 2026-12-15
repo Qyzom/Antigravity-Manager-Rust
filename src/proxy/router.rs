@@ -140,7 +140,7 @@ pub fn resolve_model_with_effort(
         "antigravity" | "google" | "gemini" => {
             if lower.contains("web-search") || lower.contains("google-search") {
                 return ("web-search".to_string(), None);
-            } else if lower.contains("whisper") || lower.contains("transcrib") || lower == "stt-1" {
+            } else if lower.contains("transcrib") {
                 return ("gemini-3.5-transcribe".to_string(), None);
             } else if lower.contains("nano-banana") {
                 if let Some(img) = account.available_models.iter().find(|m| {
@@ -149,7 +149,7 @@ pub fn resolve_model_with_effort(
                     return (img.id.clone(), None);
                 }
                 return ("gemini-nano-banana-3".to_string(), None);
-            } else if lower.contains("image") || lower.contains("imagen") || lower.contains("dall-e") {
+            } else if lower.contains("image") {
                 if let Some(img) = account
                     .available_models
                     .iter()
@@ -297,11 +297,11 @@ pub fn resolve_model_with_effort(
                 }
             } else if lower.contains("nano-banana") {
                 ("gemini-nano-banana-3".to_string(), None)
-            } else if lower.contains("image") || lower.contains("imagen") || lower.contains("dall-e") {
+            } else if lower.contains("image") {
                 ("gemini-3.1-flash-image".to_string(), None)
             } else if lower.contains("web-search") || lower.contains("google-search") {
                 ("web-search".to_string(), None)
-            } else if lower.contains("whisper") || lower.contains("transcrib") || lower == "stt-1" {
+            } else if lower.contains("transcrib") {
                 ("gemini-3.5-transcribe".to_string(), None)
             } else if lower == "gemini-3.8-flash-tiered" || lower.contains("tiered") {
                 ("gemini-3.8-flash-tiered".to_string(), effective_effort)

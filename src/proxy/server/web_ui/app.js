@@ -368,7 +368,7 @@ curl "${b}/v1beta/models/gemini-2.5-pro:generateContent" -H "x-goog-api-key: ${k
   -d '{"contents":[{"parts":[{"text":"Hello"}]}]}'
 
 # Audio STT:
-curl ${b}/v1/audio/transcriptions -H "Authorization: Bearer ${k}" -F file=@audio.mp3 -F model=whisper-1
+curl ${b}/v1/audio/transcriptions -H "Authorization: Bearer ${k}" -F file=@audio.mp3 -F model=gemini-3.5-transcribe
 
 # MCP Server (google_web_search, fetch_web_page):
 curl ${b}/mcp -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\

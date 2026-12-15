@@ -305,7 +305,7 @@ pub(crate) use amr::proxy::server::{configured_ua_for_config, sync_account_quota
 
 pub(crate) fn detect_model_modality(id: &str) -> &'static str {
     let lower = id.to_lowercase();
-    if lower.contains("whisper") || lower.contains("transcrib") || lower == "stt-1" {
+    if lower.contains("transcrib") {
         "stt"
     } else if lower.contains("web-search") || lower.contains("google-search") {
         "search"
