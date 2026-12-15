@@ -97,7 +97,7 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 ### OpenAI-Compatible API
 - `POST /v1/chat/completions` — Chat completions (streaming SSE & non-streaming, tool calls, reasoning/thinking)
 - `POST /v1/responses` — OpenAI Responses API (Codex CLI compatible)
-- `POST /v1/images/generations` — Image generation (`gemini-3-pro-image` / image modality models)
+- `POST /v1/images/generations` — Image generation (`gemini-3.1-flash-image`, `gemini-nano-banana-3` / image modality models)
 - `POST /v1/audio/transcriptions` — Speech-to-Text (`whisper-1`, `stt-1`, `gemini-3.5-transcribe`, multipart upload)
 - `GET /v1/dashboard/billing/subscription` & `GET /v1/dashboard/billing/usage` — Emulated billing endpoints
 

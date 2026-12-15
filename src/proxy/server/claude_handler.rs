@@ -331,7 +331,8 @@ async fn execute_claude_request(
         }
 
         let use_non_stream_generate = !is_streaming
-            && (target_model == "web-search" || target_model.contains("image"));
+            && (target_model == "web-search"
+                || crate::proxy::antigravity::is_image_generation_model(&target_model));
         let endpoints: &[&str] = if use_non_stream_generate {
             if lock_prod {
                 &crate::proxy::antigravity::GENERATE_ENDPOINTS[..1]

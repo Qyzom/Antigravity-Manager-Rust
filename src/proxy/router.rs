@@ -142,11 +142,18 @@ pub fn resolve_model_with_effort(
                 return ("web-search".to_string(), None);
             } else if lower.contains("whisper") || lower.contains("transcrib") || lower == "stt-1" {
                 return ("gemini-3.5-transcribe".to_string(), None);
+            } else if lower.contains("nano-banana") {
+                if let Some(img) = account.available_models.iter().find(|m| {
+                    !m.disabled && m.id.to_ascii_lowercase().contains("nano-banana")
+                }) {
+                    return (img.id.clone(), None);
+                }
+                return ("gemini-nano-banana-3".to_string(), None);
             } else if lower.contains("image") || lower.contains("imagen") || lower.contains("dall-e") {
                 if let Some(img) = account
                     .available_models
                     .iter()
-                    .find(|m| !m.disabled && (m.modality == "image" || m.id.to_lowercase().contains("image")))
+                    .find(|m| !m.disabled && (m.modality == "image" || crate::proxy::antigravity::is_image_generation_model(&m.id)))
                 {
                     return (img.id.clone(), None);
                 }
@@ -288,6 +295,8 @@ pub fn resolve_model_with_effort(
                         Some(ReasoningEffort::Medium),
                     ),
                 }
+            } else if lower.contains("nano-banana") {
+                ("gemini-nano-banana-3".to_string(), None)
             } else if lower.contains("image") || lower.contains("imagen") || lower.contains("dall-e") {
                 ("gemini-3.1-flash-image".to_string(), None)
             } else if lower.contains("web-search") || lower.contains("google-search") {

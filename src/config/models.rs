@@ -155,7 +155,6 @@ impl AppConfig {
                 }
                 if has_curated
                     && !am.is_recommended_agent
-                    && am.modality != "image"
                     && !self.show_experimental_models
                 {
                     continue;
@@ -195,7 +194,6 @@ impl AppConfig {
                 }
                 if has_curated
                     && !am.is_recommended_agent
-                    && am.modality != "image"
                     && !self.show_experimental_models
                 {
                     continue;
@@ -344,35 +342,38 @@ impl AppConfig {
             .collect();
 
         // Append AMR virtual utility endpoints backed by active accounts (Audio STT / Gemini Transcribe)
-        let active_count = self.accounts.iter().filter(|a| a.is_active).count();
-        for (idx, (vid, vname, vprov)) in [
-            ("gemini-3.5-transcribe", "Gemini 3.5 Transcribe (Audio STT)", "google"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let is_enabled = prev_enabled.get(vid).copied().unwrap_or(true);
-            rebuilt.push((
-                usize::MAX - 5 + idx,
-                ModelCatalogItem {
-                    id: vid.to_string(),
-                    display_name: vname.to_string(),
-                    provider: vprov.to_string(),
-                    tier: "PRO".to_string(),
-                    is_enabled,
-                    supports_thinking: false,
-                    availability_status: if active_count > 0 {
-                        "available".to_string()
-                    } else {
-                        "unavailable".to_string()
+        // Treated as experimental models so disabling `show_experimental_models` hides them from the catalog.
+        if self.show_experimental_models {
+            let active_count = self.accounts.iter().filter(|a| a.is_active).count();
+            for (idx, (vid, vname, vprov)) in [
+                ("gemini-3.5-transcribe", "Gemini 3.5 Transcribe (Audio STT)", "google"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let is_enabled = prev_enabled.get(vid).copied().unwrap_or(true);
+                rebuilt.push((
+                    usize::MAX - 5 + idx,
+                    ModelCatalogItem {
+                        id: vid.to_string(),
+                        display_name: vname.to_string(),
+                        provider: vprov.to_string(),
+                        tier: "PRO".to_string(),
+                        is_enabled,
+                        supports_thinking: false,
+                        availability_status: if active_count > 0 {
+                            "available".to_string()
+                        } else {
+                            "unavailable".to_string()
+                        },
+                        quota_percent: if active_count > 0 { 100 } else { 0 },
+                        notice: String::new(),
+                        available_accounts_count: active_count,
+                        max_tokens: 1_048_576,
+                        max_output_tokens: 65_536,
                     },
-                    quota_percent: if active_count > 0 { 100 } else { 0 },
-                    notice: String::new(),
-                    available_accounts_count: active_count,
-                    max_tokens: 1_048_576,
-                    max_output_tokens: 65_536,
-                },
-            ));
+                ));
+            }
         }
 
         rebuilt.sort_by(|a, b| {
@@ -411,6 +412,7 @@ impl AppConfig {
             let lower_id = base_id.to_lowercase();
             let is_stt = lower_id.contains("whisper") || lower_id.contains("transcrib");
             let is_search = lower_id.contains("web-search") || lower_id.contains("google-search");
+            let is_image = crate::proxy::antigravity::is_image_generation_model(&base_id);
 
             let (input_modalities, output_modalities, capabilities, supported_parameters) =
                 if is_stt {
@@ -449,6 +451,23 @@ impl AppConfig {
                             "images": false
                         }),
                         serde_json::json!(["query", "domain", "temperature", "max_tokens", "tools"]),
+                    )
+                } else if is_image {
+                    (
+                        serde_json::json!(["text", "image"]),
+                        serde_json::json!(["image", "text"]),
+                        serde_json::json!({
+                            "chat_completions": true,
+                            "image_generation": true,
+                            "reasoning": false,
+                            "thinking": false,
+                            "reasoning_effort": false,
+                            "reasoningEffort": false,
+                            "thinking_budget": false,
+                            "max_thinking_budget": false,
+                            "images": true
+                        }),
+                        serde_json::json!(["prompt", "size", "aspect_ratio", "quality", "n", "response_format", "image"]),
                     )
                 } else {
                     (

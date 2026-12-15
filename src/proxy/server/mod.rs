@@ -1264,7 +1264,8 @@ async fn gemini_content(
             )
         };
 
-        let is_chat = !target_model.contains("image") && target_model != "web-search";
+        let is_chat = !crate::proxy::antigravity::is_image_generation_model(&target_model)
+            && target_model != "web-search";
         let use_stream_endpoint = is_stream || is_chat;
         let endpoints: &[&str] = if use_stream_endpoint {
             if lock_prod {

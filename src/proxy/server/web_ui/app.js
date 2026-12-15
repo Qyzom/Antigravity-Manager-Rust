@@ -357,7 +357,7 @@ curl ${b}/v1/responses -H "Authorization: Bearer ${k}" -H "Content-Type: applica
   document.getElementById('docCurlImg').textContent =
 `curl ${b}/v1/images/generations \\
   -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\
-  -d '{"model":"gemini-3-pro-image","prompt":"minimalist dark server rack","size":"1024x1024","response_format":"b64_json"}'`;
+  -d '{"model":"gemini-3.1-flash-image","prompt":"minimalist dark server rack","size":"1024x1024","response_format":"b64_json"}'`;
   document.getElementById('docCurlCl').textContent =
 `curl ${b}/v1/messages \\
   -H "x-api-key: ${k}" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \\

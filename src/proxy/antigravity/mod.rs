@@ -41,6 +41,11 @@ pub fn configured_request_type_mode() -> Option<&'static str> {
     }
 }
 
+pub fn is_image_generation_model(model: &str) -> bool {
+    let lower = model.trim().to_ascii_lowercase();
+    lower.contains("image") || lower.contains("nano-banana") || lower.contains("imagen")
+}
+
 pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     let lower = requested.trim().to_lowercase();
     let clean = lower
@@ -94,6 +99,8 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
         } else {
             "gemini-4-argon".to_string()
         }
+    } else if clean.contains("nano-banana") {
+        "gemini-nano-banana-3".to_string()
     } else if clean.contains("image") || clean.contains("imagen") || clean.contains("dall-e") {
         "gemini-3.1-flash-image".to_string()
     } else if clean.contains("web-search")
@@ -672,7 +679,7 @@ pub async fn fetch_account_models_and_quota_with_ua(
                                 .or_else(|| entry.tag_description.filter(|s| !s.is_empty()));
 
                             let is_image_gen = image_gen_set.contains(clean_id.as_str())
-                                || clean_id.to_lowercase().contains("image");
+                                || is_image_generation_model(&clean_id);
                             let modality = if is_image_gen {
                                 "image".to_string()
                             } else if web_search_set.contains(clean_id.as_str()) {
@@ -1024,7 +1031,8 @@ pub fn build_antigravity_payload_with_meta(
 ) -> Value {
     let upstream_model = normalize_antigravity_upstream_model(target_model);
     let lower_target = target_model.to_lowercase();
-    let is_image_request = lower_target.contains("image") || upstream_model.contains("image");
+    let is_image_request =
+        is_image_generation_model(&lower_target) || is_image_generation_model(&upstream_model);
     let is_web_search_model =
         lower_target.contains("web-search") || lower_target.contains("google-search");
     let mut contents: Vec<Value> = Vec::new();
@@ -1520,7 +1528,8 @@ pub fn build_antigravity_payload_from_claude_with_meta(
 ) -> Value {
     let upstream_model = normalize_antigravity_upstream_model(target_model);
     let lower_target = target_model.to_lowercase();
-    let is_image_request = lower_target.contains("image") || upstream_model.contains("image");
+    let is_image_request =
+        is_image_generation_model(&lower_target) || is_image_generation_model(&upstream_model);
     let is_web_search_model =
         lower_target.contains("web-search") || lower_target.contains("google-search");
     let mut contents: Vec<Value> = Vec::new();

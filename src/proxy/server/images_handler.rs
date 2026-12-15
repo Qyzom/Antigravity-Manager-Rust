@@ -39,13 +39,13 @@ pub struct OpenAIImageGenerationRequest {
 }
 
 fn map_image_model(requested: Option<&str>) -> String {
-    let raw = requested.unwrap_or("gemini-3-pro-image").trim();
+    let raw = requested.unwrap_or("gemini-3.1-flash-image").trim();
     if raw.is_empty()
         || raw.eq_ignore_ascii_case("dall-e-3")
         || raw.eq_ignore_ascii_case("dall-e-2")
         || raw.eq_ignore_ascii_case("gpt-image-1")
     {
-        return "gemini-3-pro-image".to_string();
+        return "gemini-3.1-flash-image".to_string();
     }
     normalize_antigravity_upstream_model(raw)
 }
@@ -233,7 +233,7 @@ pub(super) async fn images_generations(
             .into_response();
     }
 
-    let raw_requested = req.model.as_deref().unwrap_or("gemini-3-pro-image");
+    let raw_requested = req.model.as_deref().unwrap_or("gemini-3.1-flash-image");
     let requested_model = map_image_model(Some(raw_requested));
 
     if !state.config.read().is_model_enabled(&requested_model) {

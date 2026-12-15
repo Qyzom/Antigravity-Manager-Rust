@@ -1577,6 +1577,7 @@ mod tests {
         };
 
         assert_eq!(resolve_model("gemini-3.1-flash-image", &account), "gemini-3.1-flash-image");
+        assert_eq!(resolve_model("gemini-nano-banana-3", &account), "gemini-nano-banana-3");
 
         // Verify image generation payload conforms to official Antigravity schema:
         // requestType: "image_gen", no thinkingConfig, no systemInstruction, no tools
@@ -1608,6 +1609,13 @@ mod tests {
         assert!(payload["request"].get("thinkingConfig").is_none());
         assert!(payload["request"].get("systemInstruction").is_none());
         assert!(payload["request"].get("tools").is_none());
+
+        let banana_payload = build_antigravity_payload(&img_req, "gemini-nano-banana-3", Some("test-proj"), None);
+        assert_eq!(banana_payload["model"], "gemini-nano-banana-3");
+        assert_eq!(banana_payload["requestType"], "image_gen");
+        assert!(banana_payload["request"].get("thinkingConfig").is_none());
+        assert!(banana_payload["request"].get("systemInstruction").is_none());
+        assert!(banana_payload["request"].get("tools").is_none());
     }
 
     #[test]

@@ -1416,8 +1416,17 @@ mod tests {
                     ..Default::default()
                 },
                 AccountModelStatus {
-                    id: "gemini-3-pro-image".into(),
-                    display_name: "Gemini 3 Pro Image".into(),
+                    id: "gemini-3.1-flash-image".into(),
+                    display_name: "Gemini 3.1 Flash Image".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "image".into(),
+                    is_recommended_agent: false,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-nano-banana-3".into(),
+                    display_name: "Nano Banana 3".into(),
                     provider: "gemini".into(),
                     remaining_fraction: 1.0,
                     modality: "image".into(),
@@ -1435,8 +1444,19 @@ mod tests {
             "sonar variant must be grouped when group_reasoning_clones is enabled"
         );
         assert!(
-            cfg.models.iter().any(|m| m.id == "gemini-3-pro-image"),
-            "image generation model must remain in catalog even when curated chat models exist"
+            cfg.models.iter().any(|m| m.id == "gemini-3.1-flash-image")
+                && cfg.models.iter().any(|m| m.id == "gemini-nano-banana-3")
+                && cfg.models.iter().any(|m| m.id == "gemini-3.5-transcribe"),
+            "image and STT models must appear when show_experimental_models is true"
+        );
+
+        cfg.show_experimental_models = false;
+        cfg.rebuild_models_from_accounts();
+        assert!(
+            !cfg.models.iter().any(|m| m.id == "gemini-3.1-flash-image")
+                && !cfg.models.iter().any(|m| m.id == "gemini-nano-banana-3")
+                && !cfg.models.iter().any(|m| m.id == "gemini-3.5-transcribe"),
+            "image and STT models must be hidden when show_experimental_models is false"
         );
     }
 }
