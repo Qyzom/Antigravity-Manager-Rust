@@ -267,12 +267,36 @@ pub(super) async fn admin_status(
         .iter()
         .map(|a| {
             let is_active_sel = cfg.active_account_id.as_deref() == Some(a.id.as_str());
+            let (h_stage, _, rem_opt) = state.balancer.get_health_status(&a.id);
+            let live_status = if !a.is_active || a.status == "ERROR" || a.status == "DISABLED" {
+                a.status.clone()
+            } else {
+                match h_stage {
+                    crate::proxy::balancer::HealthStage::Healthy => a.status.clone(),
+                    crate::proxy::balancer::HealthStage::SoftPause => {
+                        format!("PAUSE ({}s)", rem_opt.unwrap_or(3))
+                    }
+                    crate::proxy::balancer::HealthStage::Backoff => {
+                        format!("BACKOFF ({}s)", rem_opt.unwrap_or(15))
+                    }
+                    crate::proxy::balancer::HealthStage::Cooldown => {
+                        format!("COOLDOWN ({}s)", rem_opt.unwrap_or(60))
+                    }
+                    crate::proxy::balancer::HealthStage::Quarantine => {
+                        format!("QUARANTINE ({}s)", rem_opt.unwrap_or(300))
+                    }
+                    crate::proxy::balancer::HealthStage::Probing => "PROBING (1 TRY)".to_string(),
+                }
+            };
             json!({
                 "id": a.id,
                 "name": a.name,
                 "provider": a.provider,
                 "tier": a.tier,
-                "status": a.status,
+                "status": live_status,
+                "raw_status": a.status,
+                "cooldown_remaining_secs": rem_opt.unwrap_or(0),
+                "proxy_url": a.proxy_url,
                 "is_active": a.is_active,
                 "is_selected": is_active_sel,
                 "claude_percent": a.claude_percent,
@@ -330,11 +354,19 @@ pub(super) async fn admin_status(
         })
         .collect();
 
+    let max_logs = cfg.max_log_entries.max(50);
+    let logs_ver = state
+        .stats
+        .logs_version
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let stats_ver = state
+        .stats
+        .stats_version
+        .load(std::sync::atomic::Ordering::Relaxed);
     let logs: Vec<Value> = state
         .stats
-        .get_recent_logs()
+        .get_recent_log_summaries(max_logs)
         .into_iter()
-        .take(100)
         .map(|l| {
             json!({
                 "id": l.id,
@@ -344,15 +376,10 @@ pub(super) async fn admin_status(
                 "model": l.model,
                 "status": l.status,
                 "tokens": l.tokens,
-                "prompt_tokens": l.prompt_tokens,
-                "completion_tokens": l.completion_tokens,
-                "thinking_tokens": l.thinking_tokens,
                 "latency_ms": l.latency_ms,
                 "account": l.account,
                 "reasoning_effort": l.reasoning_effort,
                 "error_message": l.error_msg,
-                "request_body": l.request_body,
-                "response_body": l.response_body,
             })
         })
         .collect();
@@ -436,10 +463,15 @@ pub(super) async fn admin_status(
         m.insert("active_account_refresh_mins".into(), json!(cfg.active_account_refresh_mins));
         m.insert("pool_account_refresh_mins".into(), json!(cfg.pool_account_refresh_mins));
         m.insert("cadence_jitter_percent".into(), json!(cfg.cadence_jitter_percent));
+        m.insert("animate_ui_numbers".into(), json!(cfg.animate_ui_numbers));
+        m.insert("max_log_entries".into(), json!(cfg.max_log_entries));
     }
 
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
+        "cfg_version": state.cfg_version.load(std::sync::atomic::Ordering::Relaxed),
+        "stats_version": stats_ver,
+        "logs_version": logs_ver,
         "host": cfg.host,
         "port": cfg.port,
         "base_url": cfg.base_url,
@@ -520,6 +552,8 @@ pub(super) struct AdminSettingsUpdate {
     pub active_account_refresh_mins: Option<u32>,
     pub pool_account_refresh_mins: Option<u32>,
     pub cadence_jitter_percent: Option<u8>,
+    pub animate_ui_numbers: Option<bool>,
+    pub max_log_entries: Option<usize>,
 }
 
 pub(super) async fn admin_update_settings(
@@ -748,6 +782,27 @@ pub(super) async fn admin_update_settings(
         if let Some(v) = body.cadence_jitter_percent {
             cfg.cadence_jitter_percent = v.min(50);
         }
+        if let Some(v) = body.animate_ui_numbers {
+            cfg.animate_ui_numbers = v;
+        }
+        if let Some(v) = body.max_log_entries {
+            let clamped = v.clamp(10, 500);
+            cfg.max_log_entries = clamped;
+            state
+                .stats
+                .max_log_capacity
+                .store(clamped, std::sync::atomic::Ordering::Relaxed);
+            {
+                let mut logs = state.stats.recent_logs.write();
+                while logs.len() > clamped {
+                    logs.pop_back();
+                }
+            }
+            state
+                .stats
+                .logs_version
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
 
         if need_rebuild_models {
             cfg.rebuild_models_from_accounts();
@@ -814,6 +869,12 @@ pub(super) async fn admin_refresh_account(
     Path(id): Path<String>,
 ) -> Response {
     let ok = sync_account_quota_and_models(&state, &id, true, true).await;
+    if ok {
+        let health = super::run_account_health_check(&state, &id).await;
+        if health.0 {
+            state.balancer.reset_health(&id);
+        }
+    }
     Json(json!({"ok": ok})).into_response()
 }
 
@@ -829,9 +890,232 @@ pub(super) async fn admin_refresh_all_accounts(State(state): State<AppState>) ->
     for id in ids {
         if sync_account_quota_and_models(&state, &id, true, false).await {
             refreshed += 1;
+            let health = super::run_account_health_check(&state, &id).await;
+            if health.0 {
+                state.balancer.reset_health(&id);
+            }
         }
     }
     Json(json!({"ok": true, "refreshed": refreshed})).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct AdminAddAccountRequest {
+    pub token: String,
+    pub proxy_url: Option<String>,
+}
+
+pub(super) async fn admin_add_account(
+    State(state): State<AppState>,
+    Json(body): Json<AdminAddAccountRequest>,
+) -> Response {
+    let token = body.token.trim().to_string();
+    if token.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"ok": false, "error": "Token is required"})),
+        )
+            .into_response();
+    }
+    let proxy_opt = body
+        .proxy_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let new_id = format!("acc-{}", uuid::Uuid::new_v4().simple());
+    let (ua, tls_prof, web_enabled) = {
+        let cfg = state.config.read();
+        (
+            super::configured_ua_for_config(&cfg),
+            cfg.spoof_tls_profile.clone(),
+            cfg.web_admin_enabled,
+        )
+    };
+    if !web_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let profile_idx = super::resolve_tls_profile_idx(&tls_prof, &new_id);
+    let http_client = match super::build_gfe_wreq_client(profile_idx, proxy_opt.as_deref()) {
+        Ok(client) => client,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"ok": false, "error": format!("Invalid proxy configuration: {}", e)})),
+            )
+                .into_response();
+        }
+    };
+
+    let mut access_token = token.clone();
+    let mut refresh_token_opt = None;
+    if token.starts_with("1//") {
+        refresh_token_opt = Some(token.clone());
+        match crate::proxy::antigravity::refresh_token_with_ua(&http_client, &token, Some(&ua))
+            .await
+        {
+            Ok(tok_res) => {
+                access_token = tok_res.access_token;
+                if tok_res.refresh_token.is_some() {
+                    refresh_token_opt = tok_res.refresh_token;
+                }
+            }
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({"ok": false, "error": format!("Token exchange failed: {}", e)})),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    let user_info_res =
+        crate::proxy::antigravity::fetch_user_info_with_ua(&http_client, &access_token, Some(&ua))
+            .await;
+    let (project_id, tier) = crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
+        &http_client,
+        &access_token,
+        Some(&ua),
+    )
+    .await;
+    let quota_res = crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
+        &http_client,
+        &access_token,
+        project_id.as_deref(),
+        Some(&ua),
+    )
+    .await;
+
+    let is_direct_key = access_token.starts_with("sk-");
+    if !is_direct_key && user_info_res.is_err() && quota_res.is_err() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"ok": false, "error": "Invalid or expired token"})),
+        )
+            .into_response();
+    }
+
+    let email = match user_info_res {
+        Ok(info) => info.email,
+        Err(_) => {
+            if access_token.starts_with("sk-ant") {
+                "anthropic.direct@api".to_string()
+            } else if access_token.starts_with("sk-") {
+                "openai.direct@api".to_string()
+            } else {
+                format!(
+                    "account-{}@antigravity",
+                    &uuid::Uuid::new_v4().simple().to_string()[..6]
+                )
+            }
+        }
+    };
+
+    let (acc_models, _fetched_models, quota_used, quota_limit, quota_reset, detailed_quota) =
+        match quota_res {
+            Ok(res) => (res.0, Some(res.1), res.2, res.3, res.4, res.5),
+            Err(_) => {
+                let det = crate::proxy::antigravity::fetch_user_quota_summary_with_ua(
+                    &http_client,
+                    &access_token,
+                    Some(&ua),
+                )
+                .await;
+                (Vec::new(), None, 0, 100_000, "in 4h 00m".to_string(), det)
+            }
+        };
+
+    let tier = crate::proxy::antigravity::refine_tier_from_models(
+        tier.as_deref().unwrap_or("UNKNOWN"),
+        &acc_models,
+        detailed_quota.claude_percent,
+    );
+
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let new_acc = UpstreamAccount {
+        id: new_id.clone(),
+        name: email.clone(),
+        provider: "antigravity".to_string(),
+        base_url: "https://api.anthropic.com".to_string(),
+        api_key: access_token,
+        fingerprint: "Google Antigravity Client (1.107.0)".to_string(),
+        tier,
+        quota_used,
+        quota_limit,
+        quota_reset,
+        claude_percent: detailed_quota.claude_percent,
+        claude_reset: detailed_quota.claude_reset,
+        claude_weekly_percent: detailed_quota.claude_weekly_percent,
+        claude_weekly_reset: detailed_quota.claude_weekly_reset,
+        gemini_percent: detailed_quota.gemini_percent,
+        gemini_reset: detailed_quota.gemini_reset,
+        gemini_weekly_percent: detailed_quota.gemini_weekly_percent,
+        gemini_weekly_reset: detailed_quota.gemini_weekly_reset,
+        status: "ACTIVE".to_string(),
+        error_message: None,
+        refresh_token: refresh_token_opt,
+        project_id,
+        is_active: true,
+        added_at: Some(now_ts),
+        device_profile: Some(DeviceProfile::generate()),
+        proxy_url: proxy_opt,
+        available_models: acc_models,
+    };
+
+    {
+        let mut cfg = state.config.write();
+        cfg.accounts.push(new_acc);
+        if cfg.active_account_id.is_none() {
+            cfg.active_account_id = Some(new_id.clone());
+        }
+        cfg.rebuild_models_from_accounts();
+    }
+    AppConfig::save_async(&state.config).await;
+    state
+        .cfg_version
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let _ = super::run_account_health_check(&state, &new_id).await;
+
+    Json(json!({"ok": true, "id": new_id, "email": email})).into_response()
+}
+
+pub(super) async fn admin_log_details(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    if !state.config.read().web_admin_enabled {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match state.stats.get_log_by_id(&id) {
+        Some(l) => Json(json!({
+            "id": l.id,
+            "time": l.time,
+            "method": l.method,
+            "path": l.path,
+            "model": l.model,
+            "status": l.status,
+            "tokens": l.tokens,
+            "prompt_tokens": l.prompt_tokens,
+            "completion_tokens": l.completion_tokens,
+            "thinking_tokens": l.thinking_tokens,
+            "latency_ms": l.latency_ms,
+            "account": l.account,
+            "reasoning_effort": l.reasoning_effort,
+            "request_headers": l.request_headers,
+            "request_body": l.request_body,
+            "response_body": l.response_body,
+            "error_message": l.error_msg,
+        }))
+        .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 pub(super) async fn admin_delete_account(

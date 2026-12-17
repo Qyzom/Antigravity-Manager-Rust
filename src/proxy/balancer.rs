@@ -133,6 +133,9 @@ pub struct LoadBalancer {
     session_bindings: Arc<RwLock<HashMap<String, (String, Instant)>>>,
     /// Cooldown tracker: account_id -> cooldown_expiry
     account_cooldowns: Arc<RwLock<HashMap<String, Instant>>>,
+    /// Explicit quota exhaustion lockouts: "account_id" or "account_id:model" -> (unlock_instant, reason)
+    /// Never bypassed by Probing or capped at 300s; cleared when expected reset elapses or on manual refresh.
+    quota_lockouts: Arc<RwLock<HashMap<String, (Instant, String)>>>,
     /// Account health and adaptive exponential backoff tracker: account_id -> AccountHealthRecord
     account_health: Arc<RwLock<HashMap<String, AccountHealthRecord>>>,
     /// Single-probe guard for Probing accounts to prevent thundering herd on cooldown expiry
@@ -160,6 +163,7 @@ impl LoadBalancer {
         Self {
             session_bindings: Arc::new(RwLock::new(HashMap::new())),
             account_cooldowns: Arc::new(RwLock::new(HashMap::new())),
+            quota_lockouts: Arc::new(RwLock::new(HashMap::new())),
             account_health: Arc::new(RwLock::new(HashMap::new())),
             probing_in_flight: Arc::new(RwLock::new(HashMap::new())),
             account_semaphores: Arc::new(RwLock::new(HashMap::new())),
@@ -475,20 +479,188 @@ impl LoadBalancer {
         }
         let mut cds = self.account_cooldowns.write();
         cds.remove(account_id);
+        self.clear_quota_lockouts_for_account(account_id);
         self.probing_in_flight.write().remove(account_id);
         log::info!(
-            "[LoadBalancer] Health manually reset for account {}. Cooldown cleared.",
+            "[LoadBalancer] Health manually reset for account {}. Cooldown & quota lockouts cleared.",
             account_id
         );
+    }
+
+    /// Clear explicit quota lockouts for an account (e.g. on manual refresh).
+    pub fn clear_quota_lockouts_for_account(&self, account_id: &str) {
+        let prefix = format!("{}:", account_id);
+        let mut lockouts = self.quota_lockouts.write();
+        lockouts.retain(|k, _| k != account_id && !k.starts_with(&prefix));
+    }
+
+    /// Reconcile quota lockouts after an upstream quota sync:
+    /// removes model-level lockouts for models that now report `remaining_fraction > 0.0`,
+    /// and removes the account-level lockout if any non-disabled model has quota > 0.
+    pub fn reconcile_synced_account_models(
+        &self,
+        account_id: &str,
+        models: &[crate::config::AccountModelStatus],
+    ) {
+        let prefix = format!("{}:", account_id);
+        let any_available = models
+            .iter()
+            .any(|m| !m.disabled && m.remaining_fraction > 0.0);
+        let available_canons: std::collections::HashSet<String> = models
+            .iter()
+            .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
+            .map(|m| AppConfig::canonical_catalog_id(&m.id).to_ascii_lowercase())
+            .collect();
+
+        let mut lockouts = self.quota_lockouts.write();
+        lockouts.retain(|k, _| {
+            if k == account_id {
+                return !any_available;
+            }
+            if let Some(model_canon) = k.strip_prefix(&prefix) {
+                return !available_canons.contains(&model_canon.to_ascii_lowercase());
+            }
+            true
+        });
+    }
+
+    /// Returns remaining seconds if this account (or specific model on this account) has an active
+    /// explicit quota lockout that has not reached its expected reset time yet.
+    pub fn get_quota_lockout_remaining_secs(
+        &self,
+        account_id: &str,
+        model: Option<&str>,
+    ) -> Option<u64> {
+        let now = Instant::now();
+        let lockouts = self.quota_lockouts.read();
+        let mut max_rem: Option<u64> = None;
+
+        if let Some((until, _)) = lockouts.get(account_id) {
+            if *until > now {
+                max_rem = Some(until.duration_since(now).as_secs().max(1));
+            }
+        }
+        if let Some(m) = model {
+            let canon = AppConfig::canonical_catalog_id(m);
+            let key = format!("{}:{}", account_id, canon);
+            if let Some((until, _)) = lockouts.get(&key) {
+                if *until > now {
+                    let rem = until.duration_since(now).as_secs().max(1);
+                    max_rem = Some(max_rem.map_or(rem, |prev| prev.max(rem)));
+                }
+            }
+        }
+        max_rem
+    }
+
+    /// Returns true if the account has an account-wide active quota lockout (used to pause
+    /// automatic background syncs until the expected reset time, while manual sync still works).
+    pub fn is_account_quota_locked(&self, account_id: &str) -> bool {
+        self.get_quota_lockout_remaining_secs(account_id, None)
+            .is_some()
+    }
+
+    /// Record explicit quota exhaustion until `reset_secs` without capping at 300s and without
+    /// entering early `Probing` before the expected reset time passes.
+    pub fn record_quota_exhausted(
+        &self,
+        account_id: &str,
+        model: Option<&str>,
+        reset_secs: u64,
+        reason: Option<&str>,
+    ) {
+        let now = Instant::now();
+        let effective_secs = reset_secs.max(10);
+        let expiry = now + std::time::Duration::from_secs(effective_secs);
+        let reason_str = reason
+            .unwrap_or("Quota exhausted until upstream reset")
+            .to_string();
+
+        let key = match model {
+            Some(m) if !m.trim().is_empty() => {
+                format!("{}:{}", account_id, AppConfig::canonical_catalog_id(m))
+            }
+            _ => account_id.to_string(),
+        };
+
+        {
+            let mut lockouts = self.quota_lockouts.write();
+            let keep_existing = lockouts
+                .get(&key)
+                .is_some_and(|(existing_until, _)| *existing_until > expiry);
+            if !keep_existing {
+                lockouts.insert(key.clone(), (expiry, reason_str.clone()));
+            }
+        }
+
+        // Update health record so UI shows accurate countdown and stage without early probing.
+        {
+            let mut health_map = self.account_health.write();
+            let record = health_map.entry(account_id.to_string()).or_default();
+            record.total_failures += 1;
+            record.failure_count = record.failure_count.max(3);
+            record.last_failure_time = Some(now);
+            record.last_status_code = Some(429);
+            record.last_failure_reason = Some(reason_str.clone());
+            record.stage = if effective_secs > 90 {
+                HealthStage::Quarantine
+            } else {
+                HealthStage::Cooldown
+            };
+            if record.cooldown_until.is_none_or(|prev| prev < expiry) {
+                record.cooldown_until = Some(expiry);
+            }
+        }
+
+        if model.is_none() {
+            let mut cds = self.account_cooldowns.write();
+            if cds.get(account_id).is_none_or(|prev| *prev < expiry) {
+                cds.insert(account_id.to_string(), expiry);
+            }
+        }
+
+        self.clear_session_bindings(account_id);
+        self.probing_in_flight.write().remove(account_id);
+        self.failover_rotations.fetch_add(1, Ordering::Relaxed);
+        log::warn!(
+            "[LoadBalancer] Quota exhausted lock set on '{}' for {}s - {}",
+            key,
+            effective_secs,
+            reason_str
+        );
+    }
+
+    /// Detect whether an upstream 429 body signals real quota bucket exhaustion (vs short RPM burst).
+    pub fn is_quota_exhaustion_body(body: &str) -> bool {
+        let lower = body.to_ascii_lowercase();
+        lower.contains("quota_exhausted")
+            || lower.contains("quotaresetdelay")
+            || lower.contains("quotaresettimestamp")
+            || lower.contains("insufficient_g1_credits")
+            || lower.contains("insufficient_credits")
+            || lower.contains("insufficient_quota")
+            || lower.contains("individual quota reached")
+            || lower.contains("exceeded your current quota")
+            || lower.contains("quota exceeded")
     }
 
     /// Record successful response on an account.
     /// Auto-heals the account: resets the failure count and restores to Healthy stage.
     pub fn record_success(&self, account_id: &str) {
+        let now = Instant::now();
+        let has_active_quota_lock = {
+            let lockouts = self.quota_lockouts.read();
+            let prefix = format!("{}:", account_id);
+            lockouts
+                .iter()
+                .any(|(k, (until, _))| (k == account_id || k.starts_with(&prefix)) && *until > now)
+        };
         let mut health_map = self.account_health.write();
         if let Some(record) = health_map.get_mut(account_id) {
             record.total_successes += 1;
-            if record.failure_count > 0 || record.stage != HealthStage::Healthy {
+            if !has_active_quota_lock
+                && (record.failure_count > 0 || record.stage != HealthStage::Healthy)
+            {
                 log::info!(
                     "[LoadBalancer] Auto-Heal triggered for account {}: trial probe succeeded! Resetting failure counter (was {}) to 0. Restored to Healthy.",
                     account_id, record.failure_count
@@ -500,8 +672,10 @@ impl LoadBalancer {
                 record.last_status_code = None;
             }
         }
-        let mut cds = self.account_cooldowns.write();
-        cds.remove(account_id);
+        if !has_active_quota_lock {
+            let mut cds = self.account_cooldowns.write();
+            cds.remove(account_id);
+        }
         self.probing_in_flight.write().remove(account_id);
     }
 
@@ -519,17 +693,40 @@ impl LoadBalancer {
     /// Retrieve live health status of an account: (HealthStage, failure_count, remaining_cooldown_secs)
     pub fn get_health_status(&self, account_id: &str) -> (HealthStage, u32, Option<u64>) {
         let now = Instant::now();
+        let quota_rem = self.get_quota_lockout_remaining_secs(account_id, None);
         let health_map = self.account_health.read();
         if let Some(record) = health_map.get(account_id) {
-            if let Some(until) = record.cooldown_until {
-                if until > now {
-                    let remaining = until.duration_since(now).as_secs();
-                    return (record.stage, record.failure_count, Some(remaining));
-                } else if record.failure_count > 0 {
-                    // Timer has expired: account is in Probing stage (ready for 1 trial request)
-                    return (HealthStage::Probing, record.failure_count, None);
-                }
+            let cd_rem = record
+                .cooldown_until
+                .and_then(|until| (until > now).then(|| until.duration_since(now).as_secs()));
+            let effective_rem = match (cd_rem, quota_rem) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+            if let Some(remaining) = effective_rem {
+                let stage = if quota_rem.is_some() && record.stage == HealthStage::Healthy {
+                    if remaining > 90 {
+                        HealthStage::Quarantine
+                    } else {
+                        HealthStage::Cooldown
+                    }
+                } else {
+                    record.stage
+                };
+                return (stage, record.failure_count.max(1), Some(remaining));
+            } else if record.failure_count > 0 {
+                // Timer has expired: account is in Probing stage (ready for 1 trial request)
+                return (HealthStage::Probing, record.failure_count, None);
             }
+        } else if let Some(remaining) = quota_rem {
+            let stage = if remaining > 90 {
+                HealthStage::Quarantine
+            } else {
+                HealthStage::Cooldown
+            };
+            return (stage, 1, Some(remaining));
         }
         (HealthStage::Healthy, 0, None)
     }
@@ -537,18 +734,29 @@ impl LoadBalancer {
     /// Retrieve comprehensive health details for UI modals and diagnostics
     pub fn get_detailed_health(&self, account_id: &str) -> DetailedHealthStatus {
         let now = Instant::now();
+        let quota_rem = self.get_quota_lockout_remaining_secs(account_id, None);
         let health_map = self.account_health.read();
         if let Some(record) = health_map.get(account_id) {
-            let remaining = record.cooldown_until.and_then(|until| {
+            let cd_rem = record.cooldown_until.and_then(|until| {
                 if until > now {
                     Some(until.duration_since(now).as_secs().max(1))
                 } else {
                     None
                 }
             });
+            let remaining = match (cd_rem, quota_rem) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
             let is_cooling = remaining.is_some();
             let effective_stage = if is_cooling {
-                record.stage
+                if record.stage == HealthStage::Healthy {
+                    HealthStage::Cooldown
+                } else {
+                    record.stage
+                }
             } else if record.failure_count > 0 {
                 HealthStage::Probing
             } else {
@@ -588,29 +796,123 @@ impl LoadBalancer {
         }
     }
 
-    /// Extract short retry delay (in seconds) from upstream 429 error bodies
-    /// (e.g. "retryDelay": "4s", "reset after 3s", "retry in 5s").
+    fn parse_duration_expr_secs(s: &str) -> Option<u64> {
+        let trimmed = s.trim_start_matches([' ', '"', ':', '=']);
+        // Support compound Google duration strings like "58h24m53s", "3h 12m", "42s", "500ms", or bare numbers
+        let mut total_secs: f64 = 0.0;
+        let mut matched_unit = false;
+        let mut chars = trimmed.chars().peekable();
+        while let Some(&c) = chars.peek() {
+            if c.is_ascii_whitespace() {
+                chars.next();
+                continue;
+            }
+            if !c.is_ascii_digit() && c != '.' {
+                break;
+            }
+            let mut num_str = String::new();
+            while let Some(&d) = chars.peek() {
+                if d.is_ascii_digit() || d == '.' {
+                    num_str.push(d);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            let val: f64 = num_str.parse().ok()?;
+            while matches!(chars.peek(), Some(w) if w.is_ascii_whitespace()) {
+                chars.next();
+            }
+            let mut unit = String::new();
+            while let Some(&u) = chars.peek() {
+                if u.is_ascii_alphabetic() {
+                    unit.push(u.to_ascii_lowercase());
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            match unit.as_str() {
+                "d" | "day" | "days" => {
+                    total_secs += val * 86400.0;
+                    matched_unit = true;
+                }
+                "h" | "hr" | "hrs" | "hour" | "hours" => {
+                    total_secs += val * 3600.0;
+                    matched_unit = true;
+                }
+                "m" | "min" | "mins" | "minute" | "minutes" => {
+                    total_secs += val * 60.0;
+                    matched_unit = true;
+                }
+                "s" | "sec" | "secs" | "second" | "seconds" => {
+                    total_secs += val;
+                    matched_unit = true;
+                }
+                "ms" => {
+                    total_secs += val / 1000.0;
+                    matched_unit = true;
+                }
+                "" => {
+                    if !matched_unit {
+                        total_secs += val;
+                    }
+                    break;
+                }
+                _ => break,
+            }
+        }
+        if total_secs > 0.0 {
+            Some(total_secs.ceil() as u64)
+        } else {
+            None
+        }
+    }
+
+    /// Extract retry/reset delay (in seconds) from upstream 429 error bodies,
+    /// supporting Google `quotaResetDelay` ("58h24m53s"), `quotaResetTimeStamp` / `resetTime` (RFC3339),
+    /// `retryDelay`, and natural-language reset messages.
     pub fn parse_retry_delay_secs(body: &str) -> Option<u64> {
         let lower = body.to_lowercase();
+
+        // 1. Check RFC3339 timestamp fields first (most authoritative for quota resets)
+        for ts_marker in [
+            "\"quotaresettimestamp\":",
+            "\"resettime\":",
+            "\"reset_time\":",
+        ] {
+            if let Some(pos) = lower.find(ts_marker) {
+                let rest = body[pos + ts_marker.len()..].trim_start_matches([' ', '"', ':']);
+                let ts_str: String = rest
+                    .chars()
+                    .take_while(|c| !matches!(c, '"' | ',' | '}' | ']' | ' ' | '\n'))
+                    .collect();
+                if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(&ts_str) {
+                    let delta = dt.timestamp() - chrono::Utc::now().timestamp();
+                    if delta > 0 {
+                        return Some(delta as u64);
+                    }
+                }
+            }
+        }
+
+        // 2. Check duration fields and text markers
         for marker in [
+            "\"quotaresetdelay\":",
             "\"retrydelay\":",
             "\"retry_delay\":",
+            "\"retry_after\":",
             "reset after ",
+            "resets in ",
+            "quota will reset in ",
             "retry after ",
             "retry in ",
             "try again in ",
         ] {
             if let Some(pos) = lower.find(marker) {
                 let rest = &lower[pos + marker.len()..];
-                let trimmed = rest.trim_start_matches([' ', '"', ':']);
-                let num_str: String = trimmed
-                    .chars()
-                    .take_while(|c| c.is_ascii_digit() || *c == '.')
-                    .collect();
-                if let Ok(val) = num_str.parse::<f64>() {
-                    if val > 0.0 {
-                        return Some(val.ceil() as u64);
-                    }
+                if let Some(secs) = Self::parse_duration_expr_secs(rest) {
+                    return Some(secs);
                 }
             }
         }
@@ -747,16 +1049,30 @@ impl LoadBalancer {
 
         let model_eligible = quota_eligible;
 
-        // 2. Evaluate Account Health & Probing Eligibility
+        // 2. Evaluate Account Health, Explicit Quota Lockouts & Probing Eligibility
         let (healthy_zero_fail, probing_accounts, min_cd_secs) = {
             let health_map = self.account_health.read();
             let cds = self.account_cooldowns.read();
+            let quota_locks = self.quota_lockouts.read();
             let mut zero_fail = Vec::new();
             let mut probing = Vec::new();
             let mut min_wait: Option<u64> = None;
 
             for acc in model_eligible {
                 if !acc.is_active {
+                    continue;
+                }
+                // Check explicit quota exhaustion lockout (account-wide or model-specific):
+                // Never bypassed by Probing until expected reset time passes or manually refreshed.
+                let model_lock_key = format!("{}:{}", acc.id, target_canon);
+                let active_quota_wait = [acc.id.as_str(), model_lock_key.as_str()]
+                    .into_iter()
+                    .filter_map(|k| quota_locks.get(k))
+                    .filter(|(exp, _)| *exp > now)
+                    .map(|(exp, _)| (*exp - now).as_secs().max(1))
+                    .max();
+                if let Some(rem) = active_quota_wait {
+                    min_wait = Some(min_wait.map_or(rem, |w| w.min(rem)));
                     continue;
                 }
                 // Check if account is currently cooling down in ladder

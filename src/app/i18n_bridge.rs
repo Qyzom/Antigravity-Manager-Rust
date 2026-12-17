@@ -374,6 +374,10 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_web_admin_desc: t.lbl_web_admin_desc.into(),
         lbl_request_type_mode: t.lbl_request_type_mode.into(),
         lbl_request_type_mode_desc: t.lbl_request_type_mode_desc.into(),
+        lbl_animate_ui_numbers: t.lbl_animate_ui_numbers.into(),
+        lbl_animate_ui_numbers_desc: t.lbl_animate_ui_numbers_desc.into(),
+        btn_adding_token: t.btn_adding_token.into(),
+        btn_add_failed: t.btn_add_failed.into(),
     };
     let cur_upd = ui.get_github_update_status();
     if cur_upd.is_empty()

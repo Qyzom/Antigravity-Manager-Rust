@@ -380,5 +380,9 @@
   "lbl_web_admin": "Panel Web Admin Headless (/admin)",
   "lbl_web_admin_desc": "Włącz lekki panel webowy pod /admin (wymaga Master API Key)",
   "lbl_request_type_mode": "Tryb requestType upstream",
-  "lbl_request_type_mode_desc": "agent (domyślnie) | standard (limit 1x) | none (pomiń)"
+  "lbl_request_type_mode_desc": "agent (domyślnie) | standard (limit 1x) | none (pomiń)",
+  "lbl_animate_ui_numbers": "Animacja liczb",
+  "lbl_animate_ui_numbers_desc": "Animuj skokowo zmieniające się liczby w statystykach, limitach i cooldownach",
+  "btn_adding_token": "Dodawanie",
+  "btn_add_failed": "Błąd"
 }

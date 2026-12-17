@@ -40,6 +40,7 @@ export component MainWindow inherits Window {
     // Visual Preferences
     in-out property <bool> quota_show_hundredths: false;
     in-out property <bool> hide_sidebar_brand: false;
+    in-out property <bool> animate_ui_numbers: true;
 
     // Dashboard Overview Metrics
     in-out property <string> total_requests: "0";
@@ -77,6 +78,9 @@ export component MainWindow inherits Window {
     // Account Form
     in-out property <string> new_acc_token: "";
     in-out property <string> new_acc_proxy: "";
+    in-out property <bool> acc_adding_in_progress: false;
+    in-out property <bool> acc_add_failed: false;
+    in-out property <int> acc_add_anim_tick: 0;
 
     // Modal 1: Account Info Modal
     in-out property <bool> show_account_info: false;
@@ -348,6 +352,7 @@ export component MainWindow inherits Window {
     callback set_proxy_timeout_str(string);
     callback set_proxy_heartbeat_str(string);
     callback toggle_hide_brand();
+    callback toggle_animate_ui_numbers();
     callback copy_master_key();
     callback regenerate_master_key();
     callback run_mcp_diagnostic();
@@ -543,6 +548,9 @@ export component MainWindow inherits Window {
                         i18n <=> root.i18n;
                         new_acc_proxy <=> root.new_acc_proxy;
                         new_acc_token <=> root.new_acc_token;
+                        acc_adding_in_progress <=> root.acc_adding_in_progress;
+                        acc_add_failed <=> root.acc_add_failed;
+                        acc_add_anim_tick <=> root.acc_add_anim_tick;
                         quota_view_mode <=> root.quota_view_mode;
                         add_account() => { root.add_account(); }
                         add_account_browser_oauth() => { root.add_account_browser_oauth(); }
@@ -707,6 +715,7 @@ export component MainWindow inherits Window {
                         github_checking_update <=> root.github_checking_update;
                         github_update_status <=> root.github_update_status;
                         hide_sidebar_brand <=> root.hide_sidebar_brand;
+                        animate_ui_numbers <=> root.animate_ui_numbers;
                         i18n <=> root.i18n;
                         quota_show_hundredths <=> root.quota_show_hundredths;
                         quota_view_mode <=> root.quota_view_mode;
@@ -742,6 +751,7 @@ export component MainWindow inherits Window {
                         toggle_dash_show_metrics() => { root.toggle_dash_show_metrics(); }
                         toggle_dash_show_nearest_reset() => { root.toggle_dash_show_nearest_reset(); }
                         toggle_hide_brand() => { root.toggle_hide_brand(); }
+                        toggle_animate_ui_numbers() => { root.toggle_animate_ui_numbers(); }
                         toggle_minimize_tray() => { root.toggle_minimize_tray(); }
                         toggle_portable_mode() => { root.toggle_portable_mode(); }
                         toggle_quota_show_hundredths() => { root.toggle_quota_show_hundredths(); }

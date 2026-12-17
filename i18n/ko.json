@@ -380,5 +380,9 @@
   "lbl_web_admin": "헤드리스 웹 관리 UI (/admin)",
   "lbl_web_admin_desc": "/admin에서 경량 웹 대시보드 활성화 (Master API Key 필요)",
   "lbl_request_type_mode": "업스트림 requestType 모드",
-  "lbl_request_type_mode_desc": "agent (기본값) | standard (1배 할당량) | none (생략)"
+  "lbl_request_type_mode_desc": "agent (기본값) | standard (1배 할당량) | none (생략)",
+  "lbl_animate_ui_numbers": "숫자 애니메이션",
+  "lbl_animate_ui_numbers_desc": "통계, 할당량 및 쿨다운의 변경되는 숫자를 단계적으로 애니메이션",
+  "btn_adding_token": "추가 중",
+  "btn_add_failed": "실패"
 }

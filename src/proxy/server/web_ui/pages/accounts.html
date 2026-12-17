@@ -9,12 +9,17 @@
   </div>
 
   <div class="card">
-    <div class="between">
+    <div class="between" style="margin-bottom:12px">
       <div>
         <div style="font-size:13px;font-weight:700;color:#ffffff">Connect Google Account</div>
-        <div class="page-sub">Authenticate via Google OAuth (works both locally and behind reverse proxy)</div>
+        <div class="page-sub">Authenticate via Google OAuth or paste a Refresh / Access Token</div>
       </div>
-      <button class="btn accent" onclick="openOAuthModal()">Browser Login (OAuth)</button>
+      <button id="btnBrowserOAuth" class="btn accent" onclick="openOAuthModal()">Browser Login (OAuth)</button>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:nowrap">
+      <input id="accNewToken" type="text" placeholder="Paste Refresh Token (1//...) or Access Token" style="flex:5" oninput="resetAddAccountBtn()" />
+      <input id="accNewProxy" type="text" placeholder="Proxy URL (optional)" style="flex:3" oninput="resetAddAccountBtn()" />
+      <button id="btnAddToken" class="btn primary" style="min-width:140px" onclick="addAccountByToken()">Add Token</button>
     </div>
   </div>
 

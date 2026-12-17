@@ -380,5 +380,9 @@
   "lbl_web_admin": "无头 Web 管理界面 (/admin)",
   "lbl_web_admin_desc": "在 /admin 启用轻量级网页管理面板（需要 Master API Key）",
   "lbl_request_type_mode": "上游 requestType 模式",
-  "lbl_request_type_mode_desc": "agent（默认）| standard（1x 配额）| none（省略）"
+  "lbl_request_type_mode_desc": "agent（默认）| standard（1x 配额）| none（省略）",
+  "lbl_animate_ui_numbers": "数字跳变动画",
+  "lbl_animate_ui_numbers_desc": "在统计、配额和冷却倒计时中以步进动画更新数字",
+  "btn_adding_token": "添加中",
+  "btn_add_failed": "失败"
 }

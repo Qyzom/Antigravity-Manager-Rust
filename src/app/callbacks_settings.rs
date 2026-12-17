@@ -74,6 +74,23 @@ pub fn register_settings_callbacks(
         }
     });
 
+    // Toggle stepped number animations callback
+    let c_anim = Arc::clone(&config_arc);
+    let h_anim = window_handle.clone();
+    let v_anim = Arc::clone(&cfg_version);
+    main_window.on_toggle_animate_ui_numbers(move || {
+        let next_val = {
+            let mut cfg = c_anim.write();
+            cfg.animate_ui_numbers = !cfg.animate_ui_numbers;
+            cfg.animate_ui_numbers
+        };
+        AppConfig::save_in_background(&c_anim);
+        if let Some(h) = h_anim.upgrade() {
+            h.set_animate_ui_numbers(next_val);
+        }
+        v_anim.fetch_add(1, Ordering::SeqCst);
+    });
+
     // Set routing strategy callback
     let c_strat = Arc::clone(&config_arc);
     let h_strat = window_handle.clone();

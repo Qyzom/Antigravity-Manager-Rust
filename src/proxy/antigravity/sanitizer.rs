@@ -124,8 +124,14 @@ pub fn is_quota_or_capacity_429(body: &str) -> bool {
     upper.contains("QUOTA_EXHAUSTED")
         || upper.contains("MODEL_CAPACITY_EXHAUSTED")
         || upper.contains("INSUFFICIENT_QUOTA")
+        || upper.contains("INSUFFICIENT_G1_CREDITS")
+        || upper.contains("INSUFFICIENT_CREDITS")
         || upper.contains("RESETTIME")
         || upper.contains("RETRYDELAY")
+        || upper.contains("QUOTARESETDELAY")
+        || upper.contains("QUOTARESETTIMESTAMP")
+        || upper.contains("INDIVIDUAL QUOTA REACHED")
+        || upper.contains("EXCEEDED YOUR CURRENT QUOTA")
 }
 
 /// Sanitizes `systemInstruction` and `contents` text parts inside an Antigravity payload.

@@ -380,5 +380,9 @@
   "lbl_web_admin": "Interfaccia Web Admin Headless (/admin)",
   "lbl_web_admin_desc": "Abilita dashboard web leggera su /admin (richiede Master API Key)",
   "lbl_request_type_mode": "Modalità requestType upstream",
-  "lbl_request_type_mode_desc": "agent (predefinito) | standard (quota 1x) | none (ometti)"
+  "lbl_request_type_mode_desc": "agent (predefinito) | standard (quota 1x) | none (ometti)",
+  "lbl_animate_ui_numbers": "Animazione numeri",
+  "lbl_animate_ui_numbers_desc": "Anima a scatti i numeri in statistiche, quote e cooldown",
+  "btn_adding_token": "Aggiunta",
+  "btn_add_failed": "Fallito"
 }

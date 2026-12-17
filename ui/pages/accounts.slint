@@ -14,6 +14,9 @@ export component AccountsPage inherits VerticalLayout {
     in-out property <I18nData> i18n;
     in-out property <string> new_acc_proxy;
     in-out property <string> new_acc_token;
+    in-out property <bool> acc_adding_in_progress;
+    in-out property <bool> acc_add_failed;
+    in-out property <int> acc_add_anim_tick;
     in-out property <string> quota_view_mode;
     callback add_account();
     callback add_account_browser_oauth();
@@ -47,6 +50,7 @@ export component AccountsPage inherits VerticalLayout {
                                     ActionButton {
                                         text: root.i18n.btn_login_oauth;
                                         is_accent: true;
+                                        is_disabled: root.acc_adding_in_progress;
                                         clicked => { root.add_account_browser_oauth(); }
                                     }
                                 }
@@ -56,21 +60,48 @@ export component AccountsPage inherits VerticalLayout {
                                     LineEdit {
                                         placeholder-text: root.i18n.acc_placeholder;
                                         text <=> root.new_acc_token;
+                                        enabled: !root.acc_adding_in_progress;
                                         horizontal-stretch: 5;
                                         min-width: 140px;
+                                        edited => { root.acc_add_failed = false; }
                                     }
                                     LineEdit {
                                         placeholder-text: root.i18n.lbl_modal_proxy_placeholder;
                                         text <=> root.new_acc_proxy;
+                                        enabled: !root.acc_adding_in_progress;
                                         horizontal-stretch: 3;
                                         min-width: 120px;
+                                        edited => { root.acc_add_failed = false; }
                                     }
-                                    ActionButton {
-                                        text: root.i18n.btn_add_token;
-                                        is_primary: true;
+                                    Rectangle {
                                         min-width: 140px;
+                                        height: 32px;
                                         horizontal-stretch: 0;
-                                        clicked => { root.add_account(); }
+                                        border-radius: 6px;
+                                        clip: true;
+
+                                        ActionButton {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            text: root.acc_adding_in_progress
+                                                ? (root.i18n.btn_adding_token + (root.acc_add_anim_tick == 0 ? "." : (root.acc_add_anim_tick == 1 ? ".." : "...")))
+                                                : (root.acc_add_failed ? root.i18n.btn_add_failed : root.i18n.btn_add_token);
+                                            is_primary: !root.acc_add_failed && !root.acc_adding_in_progress;
+                                            is_danger: root.acc_add_failed && !root.acc_adding_in_progress;
+                                            is_accent: root.acc_adding_in_progress;
+                                            is_disabled: root.acc_adding_in_progress;
+                                            clicked => { root.add_account(); }
+                                        }
+
+                                        if root.acc_adding_in_progress: Rectangle {
+                                            y: parent.height - 3px;
+                                            x: root.acc_add_anim_tick == 0 ? 4px : (root.acc_add_anim_tick == 1 ? parent.width * 0.35 : parent.width * 0.65);
+                                            width: parent.width * 0.32;
+                                            height: 2px;
+                                            border-radius: 1px;
+                                            background: #4ade80;
+                                            animate x { duration: 180ms; easing: ease-in-out; }
+                                        }
                                     }
                                 }
                             }

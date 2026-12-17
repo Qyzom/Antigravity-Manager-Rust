@@ -1459,4 +1459,106 @@ mod tests {
             "image and STT models must be hidden when show_experimental_models is false"
         );
     }
+
+    #[test]
+    fn test_quota_exhaustion_lockout_and_duration_parsing() {
+        use amr::config::AccountModelStatus;
+        use amr::proxy::balancer::{LoadBalancer, RoutingError};
+
+        let body_long = r#"{"error":{"details":[{"reason":"QUOTA_EXHAUSTED","metadata":{"quotaResetDelay":"4h12m30s"}}]}}"#;
+        assert!(LoadBalancer::is_quota_exhaustion_body(body_long));
+        assert_eq!(
+            LoadBalancer::parse_retry_delay_secs(body_long),
+            Some(4 * 3600 + 12 * 60 + 30)
+        );
+        assert_eq!(
+            LoadBalancer::parse_retry_delay_secs("Rate limit exceeded. Try again in 2m 30s"),
+            Some(150)
+        );
+
+        let future_ts = (chrono::Utc::now() + chrono::Duration::seconds(7200))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let body_ts = format!(
+            r#"{{"error":{{"details":[{{"metadata":{{"quotaResetTimeStamp":"{}"}}}}]}}}}"#,
+            future_ts
+        );
+        let parsed_ts = LoadBalancer::parse_retry_delay_secs(&body_ts).unwrap();
+        assert!((7195..=7205).contains(&parsed_ts));
+
+        let lb = LoadBalancer::new();
+        let mut cfg = AppConfig::default();
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc-q1".into(),
+            name: "q1@example.com".into(),
+            api_key: "ya29.test".into(),
+            is_active: true,
+            status: "ACTIVE".into(),
+            gemini_percent: 50,
+            gemini_weekly_percent: 50,
+            available_models: vec![AccountModelStatus {
+                id: "gemini-4-hydrogen-high".into(),
+                display_name: "Gemini 4 Hydrogen".into(),
+                provider: "gemini".into(),
+                remaining_fraction: 0.5,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        lb.record_quota_exhausted("acc-q1", Some("gemini-4-hydrogen"), 3600, Some("4h reset"));
+        let rem = lb
+            .get_quota_lockout_remaining_secs("acc-q1", Some("gemini-4-hydrogen"))
+            .unwrap();
+        assert!(rem > 300, "Quota lockout must NOT be capped at 300s (got {})", rem);
+
+        // Automatic routing must skip the quota-locked account
+        let err = lb
+            .select_account(&cfg, "gemini-4-hydrogen", None)
+            .unwrap_err();
+        assert!(matches!(err, RoutingError::AllCoolingDown { .. }));
+
+        // Manual reconciliation clears lockout when upstream reports quota > 0
+        lb.reconcile_synced_account_models("acc-q1", &cfg.accounts[0].available_models);
+        assert!(lb
+            .get_quota_lockout_remaining_secs("acc-q1", Some("gemini-4-hydrogen"))
+            .is_none());
+        let selected = lb.select_account(&cfg, "gemini-4-hydrogen", None).unwrap();
+        assert_eq!(selected.id, "acc-q1");
+    }
+
+    #[test]
+    fn test_stats_log_summaries_and_versions() {
+        use amr::proxy::stats::ProxyStats;
+        use std::sync::atomic::Ordering;
+
+        let stats = ProxyStats::new();
+        let v_log_0 = stats.logs_version.load(Ordering::Relaxed);
+        let v_stat_0 = stats.stats_version.load(Ordering::Relaxed);
+
+        stats.record_detailed_request(
+            "POST",
+            "/v1/chat/completions",
+            "gemini-4-hydrogen",
+            200,
+            150,
+            42,
+            "acc-1",
+            "high",
+            "Content-Type: application/json",
+            "{\"big\":\"req\"}",
+            "{\"big\":\"resp\"}",
+            None,
+        );
+
+        assert!(stats.logs_version.load(Ordering::Relaxed) > v_log_0);
+        assert!(stats.stats_version.load(Ordering::Relaxed) > v_stat_0);
+
+        let summaries = stats.get_recent_log_summaries(10);
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].model, "gemini-4-hydrogen");
+
+        let full = stats.get_log_by_id(&summaries[0].id).unwrap();
+        assert_eq!(full.request_body, "{\"big\":\"req\"}");
+        assert_eq!(full.response_body, "{\"big\":\"resp\"}");
+    }
 }

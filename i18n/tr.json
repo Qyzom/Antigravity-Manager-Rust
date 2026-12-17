@@ -380,5 +380,9 @@
   "lbl_web_admin": "Headless Web Yönetici Arayüzü (/admin)",
   "lbl_web_admin_desc": "/admin üzerinde hafif web panosunu etkinleştir (Master API Key gerekir)",
   "lbl_request_type_mode": "Upstream requestType Modu",
-  "lbl_request_type_mode_desc": "agent (varsayılan) | standard (1x kota) | none (atla)"
+  "lbl_request_type_mode_desc": "agent (varsayılan) | standard (1x kota) | none (atla)",
+  "lbl_animate_ui_numbers": "Sayı Animasyonu",
+  "lbl_animate_ui_numbers_desc": "İstatistik, kota ve bekleme sürelerindeki değişen sayıları adımlı canlandır",
+  "btn_adding_token": "Ekleniyor",
+  "btn_add_failed": "Başarısız"
 }

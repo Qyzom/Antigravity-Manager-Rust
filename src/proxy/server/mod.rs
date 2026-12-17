@@ -187,6 +187,130 @@ pub(crate) fn mark_account_auth_error(
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Marks matching model(s) on an account as 0% quota until `reset_secs` in `AppConfig`
+/// so both the balancer and UI immediately reflect upstream quota exhaustion without
+/// routing new automatic requests there before the expected reset time.
+pub(crate) fn mark_model_quota_exhausted_in_config(
+    state: &AppState,
+    account_id: &str,
+    target_model: Option<&str>,
+    reset_secs: u64,
+) {
+    let reset_iso = (chrono::Utc::now() + chrono::Duration::seconds(reset_secs as i64))
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let mut updated = false;
+    {
+        let mut cfg = state.config.write();
+        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account_id) {
+            if let Some(m_id) = target_model {
+                let canon = AppConfig::canonical_catalog_id(m_id);
+                for am in &mut acc.available_models {
+                    let am_canon = AppConfig::canonical_catalog_id(&am.id);
+                    if am.id.eq_ignore_ascii_case(m_id) || am_canon.eq_ignore_ascii_case(&canon) {
+                        am.remaining_fraction = 0.0;
+                        am.reset_time = Some(reset_iso.clone());
+                        updated = true;
+                    }
+                }
+            }
+            if updated {
+                cfg.rebuild_models_from_accounts();
+            }
+        }
+    }
+    if updated {
+        AppConfig::save_in_background(&state.config);
+        state
+            .cfg_version
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Unified upstream failure handler across OpenAI / Claude / Gemini / Images / Audio handlers.
+/// Returns `true` if the failure was classified as an auth/credential block (`401`/`403`/`ToS`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_upstream_failure_and_lockout(
+    state: &AppState,
+    account: &crate::config::UpstreamAccount,
+    target_model: Option<&str>,
+    status: StatusCode,
+    err_text: &str,
+    error_msg: &str,
+    initial_is_auth: bool,
+    is_non_retryable_auth: bool,
+    cooldown_429: bool,
+    cooldown_secs: u64,
+    cooldown_jitter: u8,
+    auto_rotate_fp: bool,
+) -> bool {
+    let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
+    let mut is_auth_error = initial_is_auth;
+
+    if is_429 && cooldown_429 {
+        let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(err_text);
+        if crate::proxy::balancer::LoadBalancer::is_quota_exhaustion_body(err_text) {
+            let lock_secs = retry_hint.unwrap_or_else(|| cooldown_secs.max(300));
+            state.balancer.record_quota_exhausted(
+                &account.id,
+                target_model,
+                lock_secs,
+                Some(&format!("HTTP 429: {}", error_msg)),
+            );
+            mark_model_quota_exhausted_in_config(state, &account.id, target_model, lock_secs);
+        } else {
+            state.balancer.record_rate_limit_hit(
+                &account.id,
+                429,
+                cooldown_secs,
+                cooldown_jitter,
+                Some(&format!("HTTP 429: {}", error_msg)),
+                retry_hint,
+            );
+        }
+        if auto_rotate_fp {
+            {
+                let mut cfg = state.config.write();
+                if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
+                    acc.device_profile = Some(crate::config::DeviceProfile::generate());
+                }
+            }
+            AppConfig::save_in_background(&state.config);
+        }
+    } else if is_auth_error || is_non_retryable_auth {
+        is_auth_error = true;
+        state.balancer.clear_session_bindings(&account.id);
+        state.balancer.update_failure_reason(
+            &account.id,
+            status.as_u16(),
+            &format!("HTTP {}: Auth failed ({})", status.as_u16(), error_msg),
+        );
+    } else if status.is_server_error() {
+        let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(err_text);
+        let effective_hint = if status == StatusCode::SERVICE_UNAVAILABLE {
+            Some(parsed_hint.unwrap_or(30).max(30))
+        } else {
+            parsed_hint
+        };
+        state.balancer.record_rate_limit_hit(
+            &account.id,
+            status.as_u16(),
+            cooldown_secs,
+            cooldown_jitter,
+            Some(&format!("HTTP {}: {}", status.as_u16(), error_msg)),
+            effective_hint,
+        );
+    }
+
+    if is_auth_error
+        || error_msg.contains("invalid_grant")
+        || error_msg.contains("PERMISSION_DENIED")
+    {
+        mark_account_auth_error(state, account, status, error_msg);
+    }
+
+    is_auth_error
+}
+
 /// Parses either a direct JSON upstream response or a sequence of SSE `data:` chunks into a
 /// single merged Antigravity `Value` so non-streaming mappers preserve all `parts`, `functionCall`s,
 /// `thoughtSignature`s, and final `usageMetadata`.
@@ -606,11 +730,13 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/admin/api/accounts/{id}/toggle", post(admin_ui::admin_toggle_account))
         .route("/admin/api/accounts/{id}/refresh", post(admin_ui::admin_refresh_account))
         .route("/admin/api/accounts/{id}/delete", post(admin_ui::admin_delete_account))
+        .route("/admin/api/accounts/add", post(admin_ui::admin_add_account))
         .route("/admin/api/accounts/refresh-all", post(admin_ui::admin_refresh_all_accounts))
         .route("/admin/api/oauth/start", post(admin_ui::admin_oauth_start))
         .route("/admin/api/oauth/complete", post(admin_ui::admin_oauth_complete))
         .route("/admin/api/models/{id}/toggle", post(admin_ui::admin_toggle_model))
         .route("/admin/api/models/{id}/diagnose", post(admin_ui::admin_diagnose_model))
+        .route("/admin/api/logs/{id}", get(admin_ui::admin_log_details))
         .route("/admin/api/logs/clear", post(admin_ui::admin_clear_logs))
         .route("/admin/api/stats/reset", post(admin_ui::admin_reset_stats))
         .route("/admin/api/check-updates", post(admin_ui::admin_check_updates))
@@ -1329,32 +1455,20 @@ async fn gemini_content(
                         last_status = StatusCode::TOO_MANY_REQUESTS;
                         last_err = format!("HTTP 429: {}", clean);
                         hit_429 = true;
-                        if cooldown_429 {
-                            let retry_hint =
-                                crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(
-                                    &err_body,
-                                );
-                            state.balancer.record_rate_limit_hit(
-                                &account.id,
-                                429,
-                                cooldown_secs,
-                                cooldown_jitter,
-                                Some(&last_err),
-                                retry_hint,
-                            );
-                        }
-                        if auto_rotate_fp {
-                            {
-                                let mut cfg = state.config.write();
-                                if let Some(acc) =
-                                    cfg.accounts.iter_mut().find(|a| a.id == account.id)
-                                {
-                                    acc.device_profile =
-                                        Some(crate::config::DeviceProfile::generate());
-                                }
-                            }
-                            AppConfig::save_in_background(&state.config);
-                        }
+                        record_upstream_failure_and_lockout(
+                            &state,
+                            &account,
+                            Some(&target_model),
+                            StatusCode::TOO_MANY_REQUESTS,
+                            &err_body,
+                            &clean,
+                            false,
+                            false,
+                            cooldown_429,
+                            cooldown_secs,
+                            cooldown_jitter,
+                            auto_rotate_fp,
+                        );
                         break;
                     } else if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
                         state.balancer.clear_probing(&account.id);
@@ -1412,17 +1526,21 @@ async fn gemini_content(
                                         last_err = format!("HTTP {}: {}", rs.as_u16(), err_b);
                                         if rs == StatusCode::TOO_MANY_REQUESTS {
                                             hit_429 = true;
-                                            if cooldown_429 {
-                                                let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_b);
-                                                state.balancer.record_rate_limit_hit(
-                                                    &account.id,
-                                                    429,
-                                                    cooldown_secs,
-                                                    cooldown_jitter,
-                                                    Some(&last_err),
-                                                    retry_hint,
-                                                );
-                                            }
+                                            let clean = crate::proxy::antigravity::extract_clean_error_message(&err_b);
+                                            record_upstream_failure_and_lockout(
+                                                &state,
+                                                &account,
+                                                Some(&target_model),
+                                                rs,
+                                                &err_b,
+                                                &clean,
+                                                false,
+                                                false,
+                                                cooldown_429,
+                                                cooldown_secs,
+                                                cooldown_jitter,
+                                                auto_rotate_fp,
+                                            );
                                             break;
                                         } else if rs == StatusCode::UNAUTHORIZED
                                             || rs == StatusCode::FORBIDDEN

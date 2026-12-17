@@ -2,12 +2,58 @@ let DATA = null;
 let CURRENT_TAB = 'dashboard';
 let STAT_RANGE = 0;
 let DIRTY = false;
+let LAST_LOGS_VER = null;
+let LAST_ACC_SIG = '';
+let LAST_MODELS_SIG = '';
+let ADDING_ACCOUNT = false;
+let ADD_FAIL_TIMER = null;
+const ANIM_CACHE = new Map();
 const SEG = {
   pStrat: 0, pCache: 1, pProt: 5, pConc: 0, pRt: 'agent',
   sRtMode: 'agent', sClaudeMax: 64000, sPlatform: 'AUTO',
   gActRef: 2, gPoolRef: 15, gJitter: 15, gLang: 'en', gQView: 'both',
   gNotifyThr: 20, gNotifyScope: 'active'
 };
+
+function animEnabled() {
+  return !DATA || !DATA.settings || DATA.settings.animate_ui_numbers !== false;
+}
+
+function animateNumber(key, el, target, formatter) {
+  if (!el) return;
+  const numTarget = Number(target) || 0;
+  const prev = ANIM_CACHE.get(key);
+  if (prev === undefined || !animEnabled()) {
+    if (prev && prev.timer) clearInterval(prev.timer);
+    ANIM_CACHE.set(key, { val: numTarget, target: numTarget, timer: null });
+    el.textContent = formatter(numTarget);
+    return;
+  }
+  if (Math.abs(prev.target - numTarget) < 1e-6) {
+    if (!prev.timer) el.textContent = formatter(numTarget);
+    return;
+  }
+  if (prev.timer) clearInterval(prev.timer);
+  const startVal = prev.val;
+  let step = 0;
+  const totalSteps = 7;
+  const state = { val: startVal, target: numTarget, timer: null };
+  state.timer = setInterval(() => {
+    step += 1;
+    if (step >= totalSteps) {
+      clearInterval(state.timer);
+      state.timer = null;
+      state.val = numTarget;
+      el.textContent = formatter(numTarget);
+      return;
+    }
+    const t = step / totalSteps;
+    const eased = 1 - (1 - t) * (1 - t);
+    state.val = startVal + (numTarget - startVal) * eased;
+    el.textContent = formatter(state.val);
+  }, 55);
+  ANIM_CACHE.set(key, state);
+}
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -176,7 +222,7 @@ function renderAll() {
   document.getElementById('dashNearestCard').classList.toggle('hidden', cfg.dash_show_nearest_reset === false);
 
   // Dashboard
-  document.getElementById('dReqs').textContent = s.all_requests.toLocaleString();
+  animateNumber('dReqs', document.getElementById('dReqs'), s.all_requests, v => Math.round(v).toLocaleString());
   document.getElementById('dMem').textContent = DATA.memory;
   document.getElementById('dPort').textContent = 'ONLINE (' + DATA.port + ')';
   document.getElementById('dBaseSub').textContent = DATA.effective_base_url;
@@ -190,14 +236,14 @@ function renderAll() {
   const gmReset = DATA.nearest_resets.gemini;
 
   document.getElementById('dCl5hReset').textContent = '5h Reset: ' + clReset;
-  document.getElementById('dCl5hLbl').textContent = `5-Hour Rolling: ${quotaFormat(clAvg)}% Available`;
   document.getElementById('dCl5hLbl').className = 'q-lbl-' + pctClass(clAvg);
+  animateNumber('dCl5hLbl', document.getElementById('dCl5hLbl'), clAvg, v => `5-Hour Rolling: ${quotaFormat(v)}% Available`);
   document.getElementById('dCl5hBar').className = 'prog ' + pctClass(clAvg);
   document.getElementById('dCl5hBar').firstElementChild.style.width = clAvg + '%';
 
   document.getElementById('dGm5hReset').textContent = '5h Reset: ' + gmReset;
-  document.getElementById('dGm5hLbl').textContent = `5-Hour Rolling: ${quotaFormat(gmAvg)}% Available`;
   document.getElementById('dGm5hLbl').className = 'q-lbl-' + pctClass(gmAvg);
+  animateNumber('dGm5hLbl', document.getElementById('dGm5hLbl'), gmAvg, v => `5-Hour Rolling: ${quotaFormat(v)}% Available`);
   document.getElementById('dGm5hBar').className = 'prog ' + pctClass(gmAvg);
   document.getElementById('dGm5hBar').firstElementChild.style.width = gmAvg + '%';
 
@@ -206,44 +252,72 @@ function renderAll() {
     document.getElementById('d' + prefix + '5hWindow').classList.toggle('hidden', quotaMode === 'weekly');
     document.getElementById('d' + prefix + '5hReset').classList.toggle('hidden', quotaMode === 'weekly');
     document.getElementById('d' + prefix + 'WeekWindow').classList.toggle('hidden', quotaMode === '5hour');
-    document.getElementById('d' + prefix + 'WeekLbl').textContent = `Weekly: ${quotaFormat(weekly)}% Available`;
-    document.getElementById('d' + prefix + 'WeekLbl').className = 'q-lbl-' + pctClass(weekly);
+    const lblEl = document.getElementById('d' + prefix + 'WeekLbl');
+    lblEl.className = 'q-lbl-' + pctClass(weekly);
+    animateNumber('d' + prefix + 'WeekLbl', lblEl, weekly, v => `Weekly: ${quotaFormat(v)}% Available`);
     const bar = document.getElementById('d' + prefix + 'WeekBar');
     bar.className = 'prog ' + pctClass(weekly);
     bar.firstElementChild.style.width = weekly + '%';
     document.getElementById('d' + prefix + 'WeekReset').textContent = 'Resets ' + DATA.nearest_resets[field + '_weekly'];
   }
 
-  document.getElementById('dPoolBadge').textContent = `Account Pool: ${activeAccs.length} active`;
+  animateNumber('dPoolBadge', document.getElementById('dPoolBadge'), activeAccs.length, v => `Account Pool: ${Math.round(v)} active`);
   document.getElementById('dNearCl').textContent = clReset;
   document.getElementById('dNearGm').textContent = gmReset;
 
-  // Accounts
-  document.getElementById('accPoolHeader').textContent = `CONNECTED ACCOUNTS (POOL) — ${activeAccs.length} ACTIVE`;
-  document.getElementById('accList').innerHTML = DATA.accounts.length === 0
-    ? '<div class="card" style="color:var(--dim)">No accounts connected yet. Click "Browser Login (OAuth)" above.</div>'
-    : DATA.accounts.map(a => `
-      <div class="card">
-        <div class="between" style="margin-bottom:10px">
-          <div class="row">
-            <strong style="font-size:13px;color:#ffffff">${esc(a.name)}</strong>
-            <span class="badge ${a.tier==='PRO PROMO'?'warn':(a.tier==='PRO'||a.tier==='PLUS'?'ok':'')}">${esc(a.tier)}</span>
-            <span class="badge ${a.status==='ACTIVE'?'ok':a.status==='ERROR'?'err':'warn'}">${esc(a.status)}</span>
-            ${a.error_message ? `<span style="color:var(--red);font-size:11px">${esc(a.error_message)}</span>` : ''}
+  // Accounts (diffed to avoid wiping DOM needlessly and animate quota/cooldown numbers)
+  animateNumber('accPoolHeader', document.getElementById('accPoolHeader'), activeAccs.length, v => `CONNECTED ACCOUNTS (POOL) — ${Math.round(v)} ACTIVE`);
+  const accSig = JSON.stringify({
+    qMode: quotaMode,
+    hund: !!cfg.quota_show_hundredths,
+    accs: DATA.accounts.map(a => [a.id, a.name, a.tier, a.status, a.is_active, a.error_message, a.proxy_url, a.claude_percent, a.claude_weekly_percent, a.gemini_percent, a.gemini_weekly_percent, a.claude_reset, a.gemini_reset])
+  });
+  if (accSig !== LAST_ACC_SIG) {
+    LAST_ACC_SIG = accSig;
+    document.getElementById('accList').innerHTML = DATA.accounts.length === 0
+      ? '<div class="card" style="color:var(--dim)">No accounts connected yet. Click "Browser Login (OAuth)" or paste a token above.</div>'
+      : DATA.accounts.map(a => {
+        const badgeCls = a.raw_status === 'ACTIVE' && a.status === 'ACTIVE' ? 'ok' : (a.status === 'ERROR' ? 'err' : 'warn');
+        return `
+        <div class="card">
+          <div class="between" style="margin-bottom:10px">
+            <div class="row">
+              <strong style="font-size:13px;color:#ffffff">${esc(a.name)}</strong>
+              <span class="badge ${a.tier==='PRO PROMO'?'warn':(a.tier==='PRO'||a.tier==='PLUS'?'ok':'')}">${esc(a.tier)}</span>
+              <span class="badge ${badgeCls}" id="accSt_${esc(a.id)}">${esc(a.status)}</span>
+              ${a.proxy_url ? `<span class="badge warn">Proxy: ${esc(a.proxy_url)}</span>` : ''}
+              ${a.error_message ? `<span style="color:var(--red);font-size:11px">${esc(a.error_message)}</span>` : ''}
+            </div>
+            <div class="row">
+              <button class="btn sm primary" data-id="${encodeURIComponent(a.id)}" onclick="runBtn(this, '...', () => refreshAccount(decodeURIComponent(this.dataset.id)))">Update</button>
+              <button class="btn sm" data-id="${encodeURIComponent(a.id)}" onclick="toggleAccount(decodeURIComponent(this.dataset.id))">${a.is_active?'Disable':'Enable'}</button>
+              <button class="btn sm danger" data-id="${encodeURIComponent(a.id)}" onclick="deleteAccount(decodeURIComponent(this.dataset.id))">Delete</button>
+            </div>
           </div>
-          <div class="row">
-            <button class="btn sm primary" data-id="${encodeURIComponent(a.id)}" onclick="runBtn(this, '...', () => refreshAccount(decodeURIComponent(this.dataset.id)))">Update</button>
-            <button class="btn sm" data-id="${encodeURIComponent(a.id)}" onclick="toggleAccount(decodeURIComponent(this.dataset.id))">${a.is_active?'Disable':'Enable'}</button>
-            <button class="btn sm danger" data-id="${encodeURIComponent(a.id)}" onclick="deleteAccount(decodeURIComponent(this.dataset.id))">Delete</button>
-          </div>
-        </div>
-        ${[['Claude', 'claude'], ['Gemini', 'gemini']].map(([label, field]) =>
-          [['5h', '', quotaMode !== 'weekly'], ['Weekly', '_weekly', quotaMode !== '5hour']].filter(([, , visible]) => visible).map(([window, suffix]) => {
-            const pct = a[field + suffix + '_percent'];
-            const reset = a[field + suffix + '_reset'];
-            return `<div style="margin-bottom:8px"><div class="between"><span class="q-lbl-${pctClass(pct)}">${label} ${window}: ${quotaFormat(pct)}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(reset)}</span></div><div class="prog ${pctClass(pct)}"><div style="width:${pct}%"></div></div></div>`;
-          }).join('')).join('')}
-      </div>`).join('');
+          ${[['Claude', 'claude'], ['Gemini', 'gemini']].map(([label, field]) =>
+            [['5h', '', quotaMode !== 'weekly'], ['Weekly', '_weekly', quotaMode !== '5hour']].filter(([, , visible]) => visible).map(([window, suffix]) => {
+              const pct = a[field + suffix + '_percent'];
+              const reset = a[field + suffix + '_reset'];
+              const qId = `accQ_${a.id}_${field}${suffix}`;
+              return `<div style="margin-bottom:8px"><div class="between"><span id="${esc(qId)}" class="q-lbl-${pctClass(pct)}">${label} ${window}: ${quotaFormat(pct)}% Available</span><span style="font-size:10px;color:var(--dim)">Resets ${esc(reset)}</span></div><div class="prog ${pctClass(pct)}"><div style="width:${pct}%"></div></div></div>`;
+            }).join('')).join('')}
+        </div>`;
+      }).join('');
+    for (const a of DATA.accounts) {
+      if (a.cooldown_remaining_secs > 0) {
+        const prefix = String(a.status).split(' ')[0];
+        animateNumber('accSt_' + a.id, document.getElementById('accSt_' + a.id), a.cooldown_remaining_secs, v => `${prefix} (${Math.round(v)}s)`);
+      }
+      for (const [label, field] of [['Claude', 'claude'], ['Gemini', 'gemini']]) {
+        for (const [window, suffix, vis] of [['5h', '', quotaMode !== 'weekly'], ['Weekly', '_weekly', quotaMode !== '5hour']]) {
+          if (!vis) continue;
+          const pct = a[field + suffix + '_percent'];
+          const qId = `accQ_${a.id}_${field}${suffix}`;
+          animateNumber(qId, document.getElementById(qId), pct, v => `${label} ${window}: ${quotaFormat(v)}% Available`);
+        }
+      }
+    }
+  }
 
   // Models & Proxy catalog toggles
   document.getElementById('mcpUrlDesc').textContent = 'URL: ' + DATA.effective_base_url + '/mcp';
@@ -251,7 +325,11 @@ function renderAll() {
   document.getElementById('mGroupThink').checked = !!cfg.group_reasoning_clones;
   document.getElementById('mShowExp').checked = !!cfg.show_experimental_models;
   document.getElementById('mHideUnavail').checked = !!cfg.hide_unavailable_models;
-  renderModels();
+  const modSig = JSON.stringify(DATA.models.map(m => [m.id, m.is_enabled, m.availability_status, m.quota_percent]));
+  if (modSig !== LAST_MODELS_SIG) {
+    LAST_MODELS_SIG = modSig;
+    renderModels();
+  }
 
   // Proxy
   document.getElementById('pPort').value = DATA.port;
@@ -281,6 +359,7 @@ function renderAll() {
   document.getElementById('sConc').value = cfg.max_concurrent_per_account;
   document.getElementById('sPacing').value = cfg.request_pacing_ms;
   document.getElementById('sCdSecs').value = cfg.cooldown_duration_secs;
+  document.getElementById('sCdJitter').value = cfg.cooldown_jitter_percent ?? 15;
   document.getElementById('sLockProd').checked = !!cfg.lock_production_endpoints;
   document.getElementById('sCd429').checked = !!cfg.cooldown_on_429;
   document.getElementById('sRotFp').checked = !!cfg.auto_rotate_fp_on_limit;
@@ -291,56 +370,63 @@ function renderAll() {
   document.getElementById('sBeta').checked = !!cfg.spoof_anthropic_beta;
   document.getElementById('sThinkOff').checked = !!cfg.thinking_off_to_low;
 
-  // Logs
-  document.getElementById('logList').innerHTML = DATA.logs.map((l, idx) => `
-    <div class="log-row" onclick="openLog(${idx})">
-      <div class="mono" style="color:var(--dim)">${esc(l.time)}</div>
-      <div><strong>${esc(l.method)}</strong></div>
-      <div class="mono ellip" style="color:var(--text-soft)">${esc(l.path)}</div>
-      <div class="mono ellip" style="color:var(--muted)">${esc(l.model)}</div>
-      <div style="font-weight:700;color:${l.status===200?'var(--green)':'var(--red)'}">${l.status===200?'200 OK':l.status}</div>
-      <div style="color:var(--muted)">${l.tokens}</div>
-      <div style="color:var(--dim)">${l.latency_ms}ms</div>
-    </div>`).join('') || '<div style="color:var(--dim);padding:8px 0">No logs recorded yet</div>';
+  // Logs (diffed by logs_version & max_log_entries for instant rendering)
+  const logCap = cfg.max_log_entries || 100;
+  document.querySelectorAll('#logCapGroup .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === String(logCap)));
+  const logsVer = DATA.logs_version ?? DATA.logs.length;
+  if (logsVer !== LAST_LOGS_VER) {
+    LAST_LOGS_VER = logsVer;
+    document.getElementById('logList').innerHTML = DATA.logs.map(l => `
+      <div class="log-row" data-id="${encodeURIComponent(l.id)}" onclick="openLog(decodeURIComponent(this.dataset.id))">
+        <div class="mono" style="color:var(--dim)">${esc(l.time)}</div>
+        <div><strong>${esc(l.method)}</strong></div>
+        <div class="mono ellip" style="color:var(--text-soft)">${esc(l.path)}</div>
+        <div class="mono ellip" style="color:var(--muted)">${esc(l.model)}</div>
+        <div style="font-weight:700;color:${l.status===200?'var(--green)':'var(--red)'}">${l.status===200?'200 OK':l.status}</div>
+        <div style="color:var(--muted)">${l.tokens}</div>
+        <div style="color:var(--dim)">${l.latency_ms}ms</div>
+      </div>`).join('') || '<div style="color:var(--dim);padding:8px 0">No logs recorded yet</div>';
+  }
 
-  // Stats
-  document.getElementById('stPrompt').textContent = s.prompt_tokens.toLocaleString();
-  document.getElementById('stComp').textContent = s.completion_tokens.toLocaleString();
-  document.getElementById('stThink').textContent = s.thinking_tokens.toLocaleString();
-  document.getElementById('stTotTok').textContent = s.total_tokens.toLocaleString();
-  document.getElementById('stAvgLat').textContent = s.avg_latency_ms + ' ms';
+  // Stats (stepped number animations)
+  animateNumber('stPrompt', document.getElementById('stPrompt'), s.prompt_tokens, v => Math.round(v).toLocaleString());
+  animateNumber('stComp', document.getElementById('stComp'), s.completion_tokens, v => Math.round(v).toLocaleString());
+  animateNumber('stThink', document.getElementById('stThink'), s.thinking_tokens, v => Math.round(v).toLocaleString());
+  animateNumber('stTotTok', document.getElementById('stTotTok'), s.total_tokens, v => Math.round(v).toLocaleString());
+  animateNumber('stAvgLat', document.getElementById('stAvgLat'), s.avg_latency_ms, v => Math.round(v) + ' ms');
   const succRate = s.total_requests > 0 ? (s.successful_requests / s.total_requests) * 100 : 0;
   const errRate = s.total_requests > 0 ? (s.error_requests / s.total_requests) * 100 : 0;
-  document.getElementById('stSucc').textContent = succRate.toFixed(1) + '%';
-  document.getElementById('stSuccTop').textContent = succRate.toFixed(1) + '%';
-  document.getElementById('stSucc2').textContent = succRate.toFixed(1) + '%';
+  animateNumber('stSucc', document.getElementById('stSucc'), succRate, v => v.toFixed(1) + '%');
+  animateNumber('stSuccTop', document.getElementById('stSuccTop'), succRate, v => v.toFixed(1) + '%');
+  animateNumber('stSucc2', document.getElementById('stSucc2'), succRate, v => v.toFixed(1) + '%');
   document.getElementById('stSuccBar').style.width = succRate.toFixed(1) + '%';
-  document.getElementById('stErr').textContent = s.error_requests.toLocaleString();
-  document.getElementById('stErrPct').textContent = `${errRate.toFixed(1)}% (${s.error_requests})`;
+  animateNumber('stErr', document.getElementById('stErr'), s.error_requests, v => Math.round(v).toLocaleString());
+  animateNumber('stErrPct', document.getElementById('stErrPct'), errRate, v => `${v.toFixed(1)}% (${s.error_requests})`);
   document.getElementById('stErrBar').style.width = errRate.toFixed(1) + '%';
-  document.getElementById('stMax').textContent = s.max_latency_ms + ' ms';
+  animateNumber('stMax', document.getElementById('stMax'), s.max_latency_ms, v => Math.round(v) + ' ms');
 
   const tokSum = s.prompt_tokens + s.completion_tokens + s.thinking_tokens;
   const pPct = tokSum > 0 ? Math.round((s.prompt_tokens / tokSum) * 100) : 0;
   const cPct = tokSum > 0 ? Math.round((s.completion_tokens / tokSum) * 100) : 0;
   const tPct = tokSum > 0 ? Math.max(0, 100 - pPct - cPct) : 0;
-  document.getElementById('stTokBadge').textContent = s.total_tokens.toLocaleString() + ' TOKENS';
-  document.getElementById('stPromptPct').textContent = `${pPct}% (${s.prompt_tokens.toLocaleString()})`;
+  animateNumber('stTokBadge', document.getElementById('stTokBadge'), s.total_tokens, v => Math.round(v).toLocaleString() + ' TOKENS');
+  animateNumber('stPromptPct', document.getElementById('stPromptPct'), pPct, v => `${Math.round(v)}% (${s.prompt_tokens.toLocaleString()})`);
   document.getElementById('stPromptBar').style.width = pPct + '%';
-  document.getElementById('stCompPct').textContent = `${cPct}% (${s.completion_tokens.toLocaleString()})`;
+  animateNumber('stCompPct', document.getElementById('stCompPct'), cPct, v => `${Math.round(v)}% (${s.completion_tokens.toLocaleString()})`);
   document.getElementById('stCompBar').style.width = cPct + '%';
-  document.getElementById('stThinkPct').textContent = `${tPct}% (${s.thinking_tokens.toLocaleString()})`;
+  animateNumber('stThinkPct', document.getElementById('stThinkPct'), tPct, v => `${Math.round(v)}% (${s.thinking_tokens.toLocaleString()})`);
   document.getElementById('stThinkBar').style.width = tPct + '%';
 
-  document.getElementById('stMcpSummary').textContent = `${s.mcp_total} (${s.mcp_search} / ${s.mcp_fetch})`;
-  document.getElementById('stClPct').textContent = s.claude_pct + '%';
+  animateNumber('stMcpSummary', document.getElementById('stMcpSummary'), s.mcp_total, v => `${Math.round(v)} (${s.mcp_search} / ${s.mcp_fetch})`);
+  animateNumber('stCatRef', document.getElementById('stCatRef'), s.catalog_refreshes || 0, v => String(Math.round(v)));
+  animateNumber('stClPct', document.getElementById('stClPct'), s.claude_pct, v => Math.round(v) + '%');
   document.getElementById('stClBar').style.width = s.claude_pct + '%';
-  document.getElementById('stGmPct').textContent = s.gemini_pct + '%';
+  animateNumber('stGmPct', document.getElementById('stGmPct'), s.gemini_pct, v => Math.round(v) + '%');
   document.getElementById('stGmBar').style.width = s.gemini_pct + '%';
-  document.getElementById('stCache').textContent = Number(s.cache_hit_rate).toFixed(1) + '%';
-  document.getElementById('stP50').textContent = s.p50_latency_ms + ' ms';
-  document.getElementById('stP95').textContent = s.p95_latency_ms + ' ms';
-  document.getElementById('stP99').textContent = s.p99_latency_ms + ' ms';
+  animateNumber('stCache', document.getElementById('stCache'), Number(s.cache_hit_rate), v => v.toFixed(1) + '%');
+  animateNumber('stP50', document.getElementById('stP50'), s.p50_latency_ms, v => Math.round(v) + ' ms');
+  animateNumber('stP95', document.getElementById('stP95'), s.p95_latency_ms, v => Math.round(v) + ' ms');
+  animateNumber('stP99', document.getElementById('stP99'), s.p99_latency_ms, v => Math.round(v) + ' ms');
 
   // Docs & API examples
   const b = DATA.effective_base_url;
@@ -399,6 +485,7 @@ PATCH  ${b}/api/v1/settings                # Update settings JSON`;
   setSeg('gQView', cfg.quota_view_mode || 'both', false);
   document.getElementById('gHundredths').checked = !!cfg.quota_show_hundredths;
   document.getElementById('gHideBrand').checked = !!cfg.hide_sidebar_brand;
+  document.getElementById('gAnimateNums').checked = cfg.animate_ui_numbers !== false;
   document.getElementById('gShowLogs').checked = cfg.show_logs_tab !== false;
   document.getElementById('gShowStats').checked = cfg.show_stats_tab !== false;
   document.getElementById('gNotifyUpd').checked = cfg.notify_on_updates !== false;
@@ -442,6 +529,7 @@ async function deleteAccount(id) { if (!confirm('Delete this account?')) return;
 async function refreshAllAccounts() { try { await apiPost('admin/api/accounts/refresh-all'); await loadStatus(); } catch (e) { alert(e.message); } }
 
 async function openOAuthModal() {
+  if (ADDING_ACCOUNT) return;
   try {
     const r = await apiPost('admin/api/oauth/start');
     document.getElementById('oauthUrlBox').value = r.auth_url;
@@ -449,6 +537,68 @@ async function openOAuthModal() {
     document.getElementById('oauthCallbackInput').value = '';
     document.getElementById('oauthModal').classList.remove('hidden');
   } catch (e) { alert(e.message); }
+}
+
+function resetAddAccountBtn() {
+  if (ADDING_ACCOUNT) return;
+  if (ADD_FAIL_TIMER) { clearTimeout(ADD_FAIL_TIMER); ADD_FAIL_TIMER = null; }
+  const btn = document.getElementById('btnAddToken');
+  if (btn) {
+    btn.className = 'btn primary';
+    btn.textContent = 'Add Token';
+    btn.disabled = false;
+  }
+}
+
+async function addAccountByToken() {
+  if (ADDING_ACCOUNT) return;
+  const tokEl = document.getElementById('accNewToken');
+  const proxEl = document.getElementById('accNewProxy');
+  const oauthBtn = document.getElementById('btnBrowserOAuth');
+  const addBtn = document.getElementById('btnAddToken');
+  const token = (tokEl?.value || '').trim();
+  if (!token) return;
+  const proxyUrl = (proxEl?.value || '').trim();
+
+  if (ADD_FAIL_TIMER) { clearTimeout(ADD_FAIL_TIMER); ADD_FAIL_TIMER = null; }
+  ADDING_ACCOUNT = true;
+  if (tokEl) tokEl.disabled = true;
+  if (proxEl) proxEl.disabled = true;
+  if (oauthBtn) oauthBtn.disabled = true;
+  if (addBtn) {
+    addBtn.disabled = true;
+    addBtn.className = 'btn accent loading';
+    addBtn.textContent = 'Adding...';
+  }
+
+  try {
+    await apiPost('admin/api/accounts/add', { token, proxy_url: proxyUrl || null });
+    if (tokEl) tokEl.value = '';
+    if (proxEl) proxEl.value = '';
+    if (addBtn) {
+      addBtn.className = 'btn primary';
+      addBtn.textContent = 'Add Token';
+    }
+    await loadStatus();
+  } catch (_) {
+    if (addBtn) {
+      addBtn.className = 'btn danger';
+      addBtn.textContent = 'Failed';
+      ADD_FAIL_TIMER = setTimeout(() => {
+        ADD_FAIL_TIMER = null;
+        if (!ADDING_ACCOUNT) {
+          addBtn.className = 'btn primary';
+          addBtn.textContent = 'Add Token';
+        }
+      }, 3500);
+    }
+  } finally {
+    ADDING_ACCOUNT = false;
+    if (tokEl) tokEl.disabled = false;
+    if (proxEl) proxEl.disabled = false;
+    if (oauthBtn) oauthBtn.disabled = false;
+    if (addBtn) addBtn.disabled = false;
+  }
 }
 async function completeOAuth() {
   const cb = document.getElementById('oauthCallbackInput').value.trim();
@@ -552,6 +702,7 @@ async function saveSpoofingSettings() {
       max_concurrent_per_account: Number(document.getElementById('sConc').value),
       request_pacing_ms: Number(document.getElementById('sPacing').value),
       cooldown_duration_secs: Number(document.getElementById('sCdSecs').value),
+      cooldown_jitter_percent: Number(document.getElementById('sCdJitter').value),
       spoof_claude_max_tokens: Number(SEG.sClaudeMax),
       lock_production_endpoints: document.getElementById('sLockProd').checked,
       cooldown_on_429: document.getElementById('sCd429').checked,
@@ -581,6 +732,7 @@ async function saveGeneralSettings() {
       cadence_jitter_percent: Number(SEG.gJitter ?? 15),
       quota_show_hundredths: document.getElementById('gHundredths').checked,
       hide_sidebar_brand: document.getElementById('gHideBrand').checked,
+      animate_ui_numbers: document.getElementById('gAnimateNums').checked,
       show_logs_tab: document.getElementById('gShowLogs').checked,
       show_stats_tab: document.getElementById('gShowStats').checked,
       notify_on_updates: document.getElementById('gNotifyUpd').checked,
@@ -599,8 +751,8 @@ async function saveGeneralSettings() {
   } catch (e) { alert(e.message); }
 }
 
-function openLog(idx) {
-  const l = DATA?.logs?.[idx];
+async function openLog(id) {
+  const l = DATA?.logs?.find(x => x.id === id);
   if (!l) return;
   document.getElementById('logModalTitle').textContent = `${l.method} ${l.path} (${l.status})`;
   document.getElementById('logModalMeta').textContent = `Model: ${l.model} | Account: ${l.account} | Tokens: ${l.tokens} | Latency: ${l.latency_ms} ms`;
@@ -611,9 +763,24 @@ function openLog(idx) {
   } else {
     errWrap.classList.add('hidden');
   }
-  document.getElementById('logModalReq').textContent = l.request_body || '(empty)';
-  document.getElementById('logModalResp').textContent = l.response_body || '(empty)';
+  document.getElementById('logModalReq').textContent = 'Loading...';
+  document.getElementById('logModalResp').textContent = 'Loading...';
   document.getElementById('logModal').classList.remove('hidden');
+  try {
+    const r = await fetch('admin/api/logs/' + encodeURIComponent(id));
+    if (r.ok) {
+      const full = await r.json();
+      document.getElementById('logModalReq').textContent = full.request_body || '(empty)';
+      document.getElementById('logModalResp').textContent = full.response_body || '(empty)';
+      return;
+    }
+  } catch (_) {}
+  document.getElementById('logModalReq').textContent = '(unavailable)';
+  document.getElementById('logModalResp').textContent = '(unavailable)';
+}
+
+async function setMaxLogs(n) {
+  try { await apiPost('admin/api/settings', { max_log_entries: Number(n) }); await loadStatus(); } catch (e) { alert(e.message); }
 }
 
 async function clearLogs() { try { await apiPost('admin/api/logs/clear'); await loadStatus(); } catch (e) { alert(e.message); } }
@@ -639,3 +806,8 @@ async function checkUpdates() {
 }
 
 loadStatus();
+setInterval(() => {
+  if (document.visibilityState === 'visible' && DATA && !DIRTY && !document.getElementById('appView').classList.contains('hidden')) {
+    loadStatus();
+  }
+}, 2500);

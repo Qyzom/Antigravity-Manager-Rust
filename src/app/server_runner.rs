@@ -195,7 +195,9 @@ pub fn spawn_background_tasks(
                 };
 
                 if let Some(id) = active_acc_id {
-                    sync_account_quota_and_models(&bg_state, &id, false, false).await;
+                    if !bg_balancer.is_account_quota_locked(&id) {
+                        sync_account_quota_and_models(&bg_state, &id, false, false).await;
+                    }
                 }
             }
 
@@ -224,6 +226,9 @@ pub fn spawn_background_tasks(
                 };
 
                 for (idx, id) in pool_account_ids.into_iter().enumerate() {
+                    if bg_balancer.is_account_quota_locked(&id) {
+                        continue;
+                    }
                     if idx > 0 {
                         tokio::time::sleep(Duration::from_millis(AppConfig::random_delay_ms(
                             250, 750,

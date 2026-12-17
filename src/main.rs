@@ -394,6 +394,7 @@ fn populate_initial_window_state(
     main_window.set_quota_show_hundredths(cfg.quota_show_hundredths);
     main_window.set_quota_view_mode(cfg.quota_view_mode.clone().into());
     main_window.set_hide_sidebar_brand(cfg.hide_sidebar_brand);
+    main_window.set_animate_ui_numbers(cfg.animate_ui_numbers);
     main_window.set_show_logs_tab(cfg.show_logs_tab);
     main_window.set_show_stats_tab(cfg.show_stats_tab);
     main_window.set_show_connectors_tab(cfg.show_connectors_tab);

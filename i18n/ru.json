@@ -380,5 +380,9 @@
   "lbl_web_admin": "Веб-админка (/admin)",
   "lbl_web_admin_desc": "Включить лёгкую веб-панель на /admin (требует Master API Key)",
   "lbl_request_type_mode": "Режим requestType",
-  "lbl_request_type_mode_desc": "agent (по умолч.) | standard (1x квота) | none (не отправлять)"
+  "lbl_request_type_mode_desc": "agent (по умолч.) | standard (1x квота) | none (не отправлять)",
+  "lbl_animate_ui_numbers": "Анимация обновления цифр",
+  "lbl_animate_ui_numbers_desc": "Плавный рывковый пересчёт цифр в статистике, квотах и кулдаунах",
+  "btn_adding_token": "Добавление",
+  "btn_add_failed": "Ошибка"
 }

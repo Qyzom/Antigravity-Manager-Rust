@@ -139,6 +139,9 @@ pub async fn sync_account_quota_and_models(
                         &acc.available_models,
                         detailed_quota.claude_percent,
                     );
+                    app_state
+                        .balancer
+                        .reconcile_synced_account_models(acc_id, &acc.available_models);
                 }
                 cfg.rebuild_models_from_accounts();
             }

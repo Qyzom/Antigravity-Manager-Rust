@@ -380,5 +380,9 @@
   "lbl_web_admin": "Giao diện Web Admin Headless (/admin)",
   "lbl_web_admin_desc": "Bật bảng điều khiển web nhẹ tại /admin (yêu cầu Master API Key)",
   "lbl_request_type_mode": "Chế độ requestType Upstream",
-  "lbl_request_type_mode_desc": "agent (mặc định) | standard (hạn mức 1x) | none (bỏ qua)"
+  "lbl_request_type_mode_desc": "agent (mặc định) | standard (hạn mức 1x) | none (bỏ qua)",
+  "lbl_animate_ui_numbers": "Hiệu ứng nhảy số",
+  "lbl_animate_ui_numbers_desc": "Tạo hiệu ứng nhảy số theo từng bước trong thống kê, hạn mức và thời gian chờ",
+  "btn_adding_token": "Đang thêm",
+  "btn_add_failed": "Thất bại"
 }

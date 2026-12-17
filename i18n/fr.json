@@ -380,5 +380,9 @@
   "lbl_web_admin": "Interface Web Admin (/admin)",
   "lbl_web_admin_desc": "Activer le tableau de bord web léger sur /admin (requiert Master API Key)",
   "lbl_request_type_mode": "Mode requestType en amont",
-  "lbl_request_type_mode_desc": "agent (défaut) | standard (quota 1x) | none (omettre)"
+  "lbl_request_type_mode_desc": "agent (défaut) | standard (quota 1x) | none (omettre)",
+  "lbl_animate_ui_numbers": "Animation des chiffres",
+  "lbl_animate_ui_numbers_desc": "Animer par paliers les chiffres des statistiques, quotas et délais",
+  "btn_adding_token": "Ajout",
+  "btn_add_failed": "Échec"
 }

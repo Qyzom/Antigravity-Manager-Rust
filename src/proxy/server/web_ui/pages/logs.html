@@ -8,7 +8,18 @@
   </div>
   <div class="card between">
     <div class="page-sub" style="margin:0">Live HTTP request &amp; response log buffer</div>
-    <button class="btn primary" onclick="runBtn(this, 'Clearing...', clearLogs)">Clear Logs</button>
+    <div class="row" style="gap:12px">
+      <div class="row" style="gap:6px">
+        <span class="stat-sub">Max Logs:</span>
+        <div class="seg-group" id="logCapGroup">
+          <button type="button" class="seg-btn" style="min-width:46px" data-val="50" onclick="setMaxLogs(50)">50</button>
+          <button type="button" class="seg-btn" style="min-width:46px" data-val="100" onclick="setMaxLogs(100)">100</button>
+          <button type="button" class="seg-btn" style="min-width:46px" data-val="250" onclick="setMaxLogs(250)">250</button>
+          <button type="button" class="seg-btn" style="min-width:46px" data-val="500" onclick="setMaxLogs(500)">500</button>
+        </div>
+      </div>
+      <button class="btn primary" onclick="runBtn(this, 'Clearing...', clearLogs)">Clear Logs</button>
+    </div>
   </div>
   <div class="card">
     <div class="log-row" style="background:transparent;cursor:default;color:var(--dim);font-size:10px;font-weight:700;text-transform:uppercase">

@@ -6,7 +6,7 @@ import {
     ConnectorItemData
 } from "../types.slint";
 import { ActionButton, ToggleSwitch, StatCard, Badge } from "../components/common.slint";
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView, LineEdit, ListView } from "std-widgets.slint";
 
 export component LogsPage inherits VerticalLayout {
     in-out property <I18nData> i18n;
@@ -110,33 +110,43 @@ export component LogsPage inherits VerticalLayout {
                                     Text { text: root.i18n.lbl_col_latency; width: 65px; font-size: 10px; font-weight: 700; color: #71717a; }
                                 }
 
-                                for log in root.log_entries: Rectangle {
-                                    height: 32px;
-                                    border-radius: 6px;
-                                    background: #121214;
+                                ListView {
+                                    height: 510px;
+                                    for log in root.log_entries: Rectangle {
+                                        height: 36px;
+                                        background: transparent;
 
-                                    HorizontalLayout {
-                                        padding-left: 8px;
-                                        padding-right: 8px;
-                                        Text { text: log.time; width: 70px; font-size: 11px; color: #71717a; vertical-alignment: center; }
-                                        Text { text: log.method; width: 60px; font-size: 11px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
-                                        Text { text: log.path; horizontal-stretch: 1; min-width: 0px; overflow: elide; font-size: 11px; color: #d4d4d8; vertical-alignment: center; }
-                                        Text { text: log.model; width: 160px; overflow: elide; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
-                                        Text {
-                                            text: log.status == 200 ? "200 OK" : (log.status + "");
-                                            width: 75px;
-                                            font-size: 11px;
-                                            font-weight: 700;
-                                            color: log.status == 200 ? #4ade80 : #f87171;
-                                            vertical-alignment: center;
+                                        Rectangle {
+                                            y: 2px;
+                                            height: 32px;
+                                            width: parent.width;
+                                            border-radius: 6px;
+                                            background: #121214;
+
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 8px;
+                                                Text { text: log.time; width: 70px; font-size: 11px; color: #71717a; vertical-alignment: center; }
+                                                Text { text: log.method; width: 60px; font-size: 11px; font-weight: 700; color: #ffffff; vertical-alignment: center; }
+                                                Text { text: log.path; horizontal-stretch: 1; min-width: 0px; overflow: elide; font-size: 11px; color: #d4d4d8; vertical-alignment: center; }
+                                                Text { text: log.model; width: 160px; overflow: elide; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
+                                                Text {
+                                                    text: log.status == 200 ? "200 OK" : (log.status + "");
+                                                    width: 75px;
+                                                    font-size: 11px;
+                                                    font-weight: 700;
+                                                    color: log.status == 200 ? #4ade80 : #f87171;
+                                                    vertical-alignment: center;
+                                                }
+                                                Text { text: log.tokens + ""; width: 60px; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
+                                                Text { text: log.latency_ms + "ms"; width: 65px; font-size: 11px; color: #71717a; vertical-alignment: center; }
+                                            }
+
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open_log_details(log.id); }
+                                            }
                                         }
-                                        Text { text: log.tokens + ""; width: 60px; font-size: 11px; color: #a1a1aa; vertical-alignment: center; }
-                                        Text { text: log.latency_ms + "ms"; width: 65px; font-size: 11px; color: #71717a; vertical-alignment: center; }
-                                    }
-
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.open_log_details(log.id); }
                                     }
                                 }
                             }

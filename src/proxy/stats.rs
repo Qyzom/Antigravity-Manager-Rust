@@ -56,6 +56,22 @@ pub struct LogItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LogSummary {
+    pub id: String,
+    pub time: String,
+    pub timestamp_ms: i64,
+    pub method: String,
+    pub path: String,
+    pub model: String,
+    pub status: u16,
+    pub tokens: u64,
+    pub latency_ms: u64,
+    pub account: String,
+    pub reasoning_effort: String,
+    pub error_msg: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StatSample {
     pub ts: i64,
     pub ok: bool,
@@ -121,9 +137,14 @@ pub struct ProxyStats {
     pub catalog_refreshes: AtomicU64,
     pub logging_enabled: AtomicBool,
     pub max_log_capacity: AtomicUsize,
+    pub logs_version: AtomicU64,
+    pub stats_version: AtomicU64,
     pub recent_logs: RwLock<VecDeque<LogItem>>,
     pub history: RwLock<VecDeque<StatSample>>,
+    range_cache: RwLock<[Option<CachedRangeEntry>; 4]>,
 }
+
+type CachedRangeEntry = (u64, u64, usize, i64, i64, i64, TimeRangeStats);
 
 impl Default for ProxyStats {
     fn default() -> Self {
@@ -153,8 +174,11 @@ impl ProxyStats {
             catalog_refreshes: AtomicU64::new(0),
             logging_enabled: AtomicBool::new(true),
             max_log_capacity: AtomicUsize::new(100),
+            logs_version: AtomicU64::new(1),
+            stats_version: AtomicU64::new(1),
             recent_logs: RwLock::new(VecDeque::with_capacity(500)),
             history: RwLock::new(VecDeque::with_capacity(5000)),
+            range_cache: RwLock::new([None, None, None, None]),
         };
 
         // Try load previous stats from stats.json
@@ -299,6 +323,8 @@ impl ProxyStats {
         self.total_latency_ms.store(0, Ordering::Relaxed);
         self.max_latency_ms.store(0, Ordering::Relaxed);
         self.history.write().clear();
+        self.stats_version.fetch_add(1, Ordering::Relaxed);
+        *self.range_cache.write() = [None, None, None, None];
         self.force_save_persistent_stats();
     }
 
@@ -311,6 +337,7 @@ impl ProxyStats {
                     latest.t = thinking_tokens;
                 }
             }
+            self.stats_version.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -481,6 +508,7 @@ impl ProxyStats {
                 fam,
             });
         }
+        self.stats_version.fetch_add(1, Ordering::Relaxed);
 
         // Atomically persist stats to stats.json so recent requests are never lost on exit
         self.save_persistent_stats();
@@ -542,6 +570,7 @@ impl ProxyStats {
                 }
                 logs.push_front(item);
             }
+            self.logs_version.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -571,6 +600,32 @@ impl ProxyStats {
     pub fn get_recent_logs(&self) -> Vec<LogItem> {
         let logs = self.recent_logs.read();
         logs.iter().cloned().collect()
+    }
+
+    pub fn get_recent_log_summaries(&self, limit: usize) -> Vec<LogSummary> {
+        let logs = self.recent_logs.read();
+        logs.iter()
+            .take(limit)
+            .map(|l| LogSummary {
+                id: l.id.clone(),
+                time: l.time.clone(),
+                timestamp_ms: l.timestamp_ms,
+                method: l.method.clone(),
+                path: l.path.clone(),
+                model: l.model.clone(),
+                status: l.status,
+                tokens: l.tokens,
+                latency_ms: l.latency_ms,
+                account: l.account.clone(),
+                reasoning_effort: l.reasoning_effort.clone(),
+                error_msg: l.error_msg.clone(),
+            })
+            .collect()
+    }
+
+    pub fn get_log_by_id(&self, id: &str) -> Option<LogItem> {
+        let logs = self.recent_logs.read();
+        logs.iter().find(|l| l.id == id).cloned()
     }
 
     /// Returns real latency percentiles (p50, p95, p99) in milliseconds computed from recent requests
@@ -614,6 +669,7 @@ impl ProxyStats {
             let mut logs = self.recent_logs.write();
             logs.clear();
         }
+        self.logs_version.fetch_add(1, Ordering::Relaxed);
         let log_path = Self::logs_file_path();
         let _ = std::fs::remove_file(log_path);
     }
@@ -621,6 +677,56 @@ impl ProxyStats {
     /// Computes statistics filtered by time range:
     /// 0 = Today (last 24h), 1 = 7 Days, 2 = 30 Days, 3 = All Time.
     pub fn get_stats_for_range(&self, range_index: i32, balancer_hit_rate: f64) -> TimeRangeStats {
+        let slot = range_index.clamp(0, 3) as usize;
+        let cur_ver = self.stats_version.load(Ordering::Relaxed);
+        let hit_bits = balancer_hit_rate.to_bits();
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let (hist_len, front_ts, back_ts) = {
+            let hist = self.history.read();
+            (
+                hist.len(),
+                hist.front().map(|s| s.ts).unwrap_or(0),
+                hist.back().map(|s| s.ts).unwrap_or(0),
+            )
+        };
+        {
+            let cache = self.range_cache.read();
+            if let Some((ver, bits, len, fts, bts, cached_at, ref res)) = cache[slot] {
+                let ttl_ok = slot == 3 || now_ms.saturating_sub(cached_at) < 2000;
+                if ver == cur_ver
+                    && bits == hit_bits
+                    && len == hist_len
+                    && fts == front_ts
+                    && bts == back_ts
+                    && ttl_ok
+                {
+                    return res.clone();
+                }
+            }
+        }
+
+        let computed = self.compute_stats_for_range(range_index, balancer_hit_rate, now_ms);
+        {
+            let mut cache = self.range_cache.write();
+            cache[slot] = Some((
+                cur_ver,
+                hit_bits,
+                hist_len,
+                front_ts,
+                back_ts,
+                now_ms,
+                computed.clone(),
+            ));
+        }
+        computed
+    }
+
+    fn compute_stats_for_range(
+        &self,
+        range_index: i32,
+        balancer_hit_rate: f64,
+        now_ms: i64,
+    ) -> TimeRangeStats {
         if range_index >= 3 {
             let (reqs, success, errors, prompt, comp, think, avg_lat, max_lat) =
                 self.get_detailed_stats();
@@ -670,7 +776,6 @@ impl ProxyStats {
             };
         }
 
-        let now_ms = chrono::Utc::now().timestamp_millis();
         let window_ms: i64 = match range_index {
             0 => 24 * 3600 * 1000,
             1 => 7 * 24 * 3600 * 1000,

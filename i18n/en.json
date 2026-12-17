@@ -380,5 +380,9 @@
   "lbl_web_admin": "Headless Web Admin UI (/admin)",
   "lbl_web_admin_desc": "Enable lightweight web dashboard at /admin (requires Master API Key)",
   "lbl_request_type_mode": "Upstream requestType Mode",
-  "lbl_request_type_mode_desc": "agent (default) | standard (1x quota) | none (omit)"
+  "lbl_request_type_mode_desc": "agent (default) | standard (1x quota) | none (omit)",
+  "lbl_animate_ui_numbers": "Stepped Number Animations",
+  "lbl_animate_ui_numbers_desc": "Animate changing numbers in statistics, quotas, and cooldowns",
+  "btn_adding_token": "Adding",
+  "btn_add_failed": "Failed"
 }

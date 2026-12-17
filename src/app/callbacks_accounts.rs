@@ -31,6 +31,9 @@ pub fn register_account_callbacks(
     let s_add = Arc::clone(&shared_app_state);
     main_window.on_add_account(move || {
         if let Some(h) = h_add.upgrade() {
+            if h.get_acc_adding_in_progress() {
+                return;
+            }
             let token = h.get_new_acc_token().to_string().trim().to_string();
             if token.is_empty() {
                 return;
@@ -42,12 +45,34 @@ pub fn register_account_callbacks(
                 Some(proxy_input)
             };
 
-            h.set_new_acc_token("".into());
-            h.set_new_acc_proxy("".into());
+            h.set_acc_adding_in_progress(true);
+            h.set_acc_add_failed(false);
+            h.set_acc_add_anim_tick(0);
 
             let c_clone = Arc::clone(&c_add);
             let v_clone = Arc::clone(&v_add);
             let state_add = Arc::clone(&s_add);
+            let h_res = h_add.clone();
+
+            let mark_failed = |h_weak: slint::Weak<MainWindow>| {
+                let h_reset = h_weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = h_weak.upgrade() {
+                        w.set_acc_adding_in_progress(false);
+                        w.set_acc_add_failed(true);
+                    }
+                });
+                tokio::spawn(async move {
+                    tokio::time::sleep(tokio::time::Duration::from_millis(3500)).await;
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = h_reset.upgrade() {
+                            if !w.get_acc_adding_in_progress() {
+                                w.set_acc_add_failed(false);
+                            }
+                        }
+                    });
+                });
+            };
 
             tokio::spawn(async move {
                 let new_id = format!("acc-{}", uuid::Uuid::new_v4().simple());
@@ -59,11 +84,11 @@ pub fn register_account_callbacks(
                 let http_client = match amr::proxy::server::build_gfe_wreq_client(
                     profile_idx,
                     proxy_opt.as_deref(),
-                )
-                {
+                ) {
                     Ok(client) => client,
                     Err(_) => {
                         log::warn!("Invalid account proxy configuration");
+                        mark_failed(h_res);
                         return;
                     }
                 };
@@ -72,23 +97,48 @@ pub fn register_account_callbacks(
 
                 if token.starts_with("1//") {
                     refresh_token_opt = Some(token.clone());
-                    if let Ok(tok_res) =
-                        antigravity::refresh_token_with_ua(&http_client, &token, Some(&ua)).await
-                    {
-                        access_token = tok_res.access_token;
-                        if tok_res.refresh_token.is_some() {
-                            refresh_token_opt = tok_res.refresh_token;
+                    match antigravity::refresh_token_with_ua(&http_client, &token, Some(&ua)).await {
+                        Ok(tok_res) => {
+                            access_token = tok_res.access_token;
+                            if tok_res.refresh_token.is_some() {
+                                refresh_token_opt = tok_res.refresh_token;
+                            }
+                        }
+                        Err(e) => {
+                            log::warn!("Manual refresh token exchange failed: {}", e);
+                            mark_failed(h_res);
+                            return;
                         }
                     }
                 }
 
-                let email = match antigravity::fetch_user_info_with_ua(
+                let user_info_res =
+                    antigravity::fetch_user_info_with_ua(&http_client, &access_token, Some(&ua))
+                        .await;
+
+                let (project_id, tier) = antigravity::fetch_project_and_optional_tier_with_ua(
                     &http_client,
                     &access_token,
                     Some(&ua),
                 )
-                .await
-                {
+                .await;
+
+                let quota_res = antigravity::fetch_account_models_and_quota_with_ua(
+                    &http_client,
+                    &access_token,
+                    project_id.as_deref(),
+                    Some(&ua),
+                )
+                .await;
+
+                let is_direct_key = access_token.starts_with("sk-");
+                if !is_direct_key && user_info_res.is_err() && quota_res.is_err() {
+                    log::warn!("Manual token validation failed: userinfo and quota both failed");
+                    mark_failed(h_res);
+                    return;
+                }
+
+                let email = match user_info_res {
                     Ok(info) => info.email,
                     Err(_) => {
                         if access_token.starts_with("sk-ant") {
@@ -104,22 +154,8 @@ pub fn register_account_callbacks(
                     }
                 };
 
-                let (project_id, tier) = antigravity::fetch_project_and_optional_tier_with_ua(
-                    &http_client,
-                    &access_token,
-                    Some(&ua),
-                )
-                .await;
-
                 let (acc_models, _fetched_models, quota_used, quota_limit, quota_reset, detailed_quota) =
-                    match antigravity::fetch_account_models_and_quota_with_ua(
-                        &http_client,
-                        &access_token,
-                        project_id.as_deref(),
-                        Some(&ua),
-                    )
-                    .await
-                    {
+                    match quota_res {
                         Ok(res) => (res.0, Some(res.1), res.2, res.3, res.4, res.5),
                         Err(_) => {
                             let det = antigravity::fetch_user_quota_summary_with_ua(
@@ -178,10 +214,18 @@ pub fn register_account_callbacks(
                     let mut cfg = c_clone.write();
                     cfg.accounts.push(new_acc);
                     cfg.rebuild_models_from_accounts();
-                    let _ = cfg.save();
                 }
+                AppConfig::save_async(&c_clone).await;
 
                 v_clone.fetch_add(1, Ordering::SeqCst);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = h_res.upgrade() {
+                        w.set_new_acc_token("".into());
+                        w.set_new_acc_proxy("".into());
+                        w.set_acc_adding_in_progress(false);
+                        w.set_acc_add_failed(false);
+                    }
+                });
                 let _ = amr::proxy::server::run_account_health_check(&state_add, &new_acc_id).await;
             });
         }
@@ -370,6 +414,9 @@ pub fn register_account_callbacks(
                 amr::proxy::server::run_account_health_check(&state_clone, &id_str)
             );
             let success = sync_ok && health.0;
+            if success {
+                state_clone.balancer.reset_health(&id_str);
+            }
 
             let current_lang = Language::from_str_code(&c_clone.read().language);
             let result_str = if success {

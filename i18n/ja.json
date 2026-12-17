@@ -380,5 +380,9 @@
   "lbl_web_admin": "ヘッドレス Web 管理画面 (/admin)",
   "lbl_web_admin_desc": "/admin で軽量 Web ダッシュボードを有効化 (Master API Key が必要)",
   "lbl_request_type_mode": "アップストリーム requestType モード",
-  "lbl_request_type_mode_desc": "agent (既定) | standard (1倍クォータ) | none (省略)"
+  "lbl_request_type_mode_desc": "agent (既定) | standard (1倍クォータ) | none (省略)",
+  "lbl_animate_ui_numbers": "数値アニメーション",
+  "lbl_animate_ui_numbers_desc": "統計・クォータ・クールダウンの数値変化をステップアニメーションで表示",
+  "btn_adding_token": "追加中",
+  "btn_add_failed": "失敗"
 }

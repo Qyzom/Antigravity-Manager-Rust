@@ -172,6 +172,31 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #52525b
 .btn.danger { background: #451010; border-color: #991b1b; color: #fca5a5; }
 .btn.danger:hover:not(:disabled) { background: #7f1d1d; }
 .btn.sm { height: 26px; padding: 0 10px; font-size: 11px; }
+.btn.loading {
+  position: relative;
+  overflow: hidden;
+}
+.btn.loading::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid rgba(9, 9, 11, 0.25);
+  border-top-color: #09090b;
+  animation: amrSpin 0.65s linear infinite;
+}
+.btn.loading::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 38%;
+  background: var(--green);
+  animation: amrBar 0.9s ease-in-out infinite;
+}
+@keyframes amrSpin { to { transform: rotate(360deg); } }
+@keyframes amrBar { 0% { left: -38%; } 100% { left: 100%; } }
 
 .seg-group { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg-btn {

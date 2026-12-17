@@ -380,5 +380,9 @@
   "lbl_web_admin": "Headless Web-Admin (/admin)",
   "lbl_web_admin_desc": "Leichtgewichtiges Web-Dashboard unter /admin aktivieren (erfordert Master API Key)",
   "lbl_request_type_mode": "Upstream requestType-Modus",
-  "lbl_request_type_mode_desc": "agent (Standard) | standard (1x Kontingent) | none (weglassen)"
+  "lbl_request_type_mode_desc": "agent (Standard) | standard (1x Kontingent) | none (weglassen)",
+  "lbl_animate_ui_numbers": "Zahlen-Animation",
+  "lbl_animate_ui_numbers_desc": "Ändernde Zahlen in Statistiken, Kontingenten und Cooldowns animieren",
+  "btn_adding_token": "Hinzufügen",
+  "btn_add_failed": "Fehlgeschlagen"
 }

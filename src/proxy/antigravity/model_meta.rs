@@ -97,6 +97,12 @@ const BUILTIN_CATALOG: &[(&str, &str, Option<i32>, Option<u32>)] = &[
         Some(65_536),
     ),
     (
+        "gemini-4-carbon",
+        "MODEL_PLACEHOLDER_M670",
+        Some(2),
+        Some(262_144),
+    ),
+    (
         "gemini-4-hydrogen-high",
         "MODEL_PLACEHOLDER_M525",
         Some(3),
@@ -136,6 +142,12 @@ const BUILTIN_CATALOG: &[(&str, &str, Option<i32>, Option<u32>)] = &[
         "gemini-4-hydrogen-xhigh",
         "MODEL_PLACEHOLDER_M528",
         Some(100),
+        Some(262_144),
+    ),
+    (
+        "gemini-4-neon",
+        "MODEL_PLACEHOLDER_M536",
+        Some(2),
         Some(262_144),
     ),
     (

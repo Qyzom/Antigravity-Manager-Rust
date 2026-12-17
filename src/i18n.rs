@@ -485,6 +485,10 @@ pub struct TranslationBundle {
     pub lbl_web_admin_desc: String,
     pub lbl_request_type_mode: String,
     pub lbl_request_type_mode_desc: String,
+    pub lbl_animate_ui_numbers: String,
+    pub lbl_animate_ui_numbers_desc: String,
+    pub btn_adding_token: String,
+    pub btn_add_failed: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {

@@ -380,5 +380,9 @@
   "lbl_web_admin": "Painel Web Admin (/admin)",
   "lbl_web_admin_desc": "Ativar painel web leve em /admin (requer Master API Key)",
   "lbl_request_type_mode": "Modo requestType upstream",
-  "lbl_request_type_mode_desc": "agent (padrão) | standard (cota 1x) | none (omitir)"
+  "lbl_request_type_mode_desc": "agent (padrão) | standard (cota 1x) | none (omitir)",
+  "lbl_animate_ui_numbers": "Animação de números",
+  "lbl_animate_ui_numbers_desc": "Animar em etapas os números em estatísticas, cotas e cooldowns",
+  "btn_adding_token": "Adicionando",
+  "btn_add_failed": "Falhou"
 }

@@ -102,15 +102,22 @@ pub fn register_proxy_callbacks(
     let c_max_logs = Arc::clone(&config_arc);
     let h_max_logs = window_handle.clone();
     main_window.on_set_max_logs(move |count| {
-        let cnt = count as usize;
+        let cnt = (count as usize).max(10);
         s_max_logs.max_log_capacity.store(cnt, Ordering::Relaxed);
+        {
+            let mut logs = s_max_logs.recent_logs.write();
+            while logs.len() > cnt {
+                logs.pop_back();
+            }
+        }
+        s_max_logs.logs_version.fetch_add(1, Ordering::Relaxed);
         {
             let mut cfg = c_max_logs.write();
             cfg.max_log_entries = cnt;
-            let _ = cfg.save();
         }
+        AppConfig::save_in_background(&c_max_logs);
         if let Some(h) = h_max_logs.upgrade() {
-            h.set_max_log_capacity(count);
+            h.set_max_log_capacity(cnt as i32);
         }
     });
 

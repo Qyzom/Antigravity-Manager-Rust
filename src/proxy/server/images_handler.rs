@@ -551,28 +551,21 @@ pub(super) async fn images_generations(
                             Json(json!({"error": {"message": friendly, "type": "auth_error", "code": status.as_u16()}})),
                         )
                             .into_response();
-                    } else if status == StatusCode::TOO_MANY_REQUESTS {
-                        let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&text);
-                        state
-                            .balancer
-                            .record_rate_limit_hit(&account.id, 429, 300, 15, None, Some(parsed_hint.unwrap_or(60)));
-                        last_status = status;
-                        last_err = text;
-                        break;
-                    } else if status.is_server_error() {
-                        let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&text);
-                        let effective_hint = if status == StatusCode::SERVICE_UNAVAILABLE {
-                            Some(parsed_hint.unwrap_or(30).max(30))
-                        } else {
-                            parsed_hint
-                        };
-                        state.balancer.record_rate_limit_hit(
-                            &account.id,
-                            status.as_u16(),
+                    } else if status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+                        let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
+                        crate::proxy::server::record_upstream_failure_and_lockout(
+                            &state,
+                            &account,
+                            Some(&upstream_model),
+                            status,
+                            &text,
+                            &clean,
+                            false,
+                            false,
+                            true,
                             300,
                             15,
-                            Some(&text),
-                            effective_hint,
+                            false,
                         );
                         last_status = status;
                         last_err = text;

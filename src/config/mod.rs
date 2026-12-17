@@ -190,6 +190,9 @@ pub struct AppConfig {
     /// Scope for low quota warning: `"active"` (working account) or `"overall"` (pool 5h & weekly).
     #[serde(default = "default_notify_quota_scope")]
     pub notify_quota_scope: String,
+    /// Enable stepped counter animations for changing stats, quotas, and cooldowns (default: true).
+    #[serde(default = "default_true")]
+    pub animate_ui_numbers: bool,
 }
 
 fn default_notify_quota_threshold() -> u8 {
@@ -371,6 +374,7 @@ impl Default for AppConfig {
             notify_on_low_quota: false,
             notify_quota_threshold: default_notify_quota_threshold(),
             notify_quota_scope: default_notify_quota_scope(),
+            animate_ui_numbers: true,
         }
     }
 }

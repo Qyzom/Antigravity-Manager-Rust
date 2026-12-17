@@ -538,57 +538,20 @@ platform_str,
                 Some(&error_msg),
             );
 
-            if is_429 && cooldown_429 {
-                let retry_hint =
-                    crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_text);
-                state.balancer.record_rate_limit_hit(
-                    &account.id,
-                    429,
-                    cooldown_secs,
-                    cooldown_jitter,
-                    Some(&format!("HTTP 429: {}", error_msg)),
-                    retry_hint,
-                );
-                if auto_rotate_fp {
-                    {
-                        let mut cfg = state.config.write();
-                        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
-                            acc.device_profile = Some(crate::config::DeviceProfile::generate());
-                        }
-                    }
-                    crate::config::AppConfig::save_in_background(&state.config);
-                }
-            } else if is_auth_error || is_non_retryable_auth_block(status, &err_text) {
-                is_auth_error = true;
-                state.balancer.clear_session_bindings(&account.id);
-                state.balancer.update_failure_reason(
-                    &account.id,
-                    status.as_u16(),
-                    &format!("HTTP {}: Auth failed ({})", status.as_u16(), error_msg),
-                );
-            } else if status.is_server_error() {
-                let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_text);
-                let effective_hint = if status == StatusCode::SERVICE_UNAVAILABLE {
-                    Some(parsed_hint.unwrap_or(30).max(30))
-                } else {
-                    parsed_hint
-                };
-                state.balancer.record_rate_limit_hit(
-                    &account.id,
-                    status.as_u16(),
-                    cooldown_secs,
-                    cooldown_jitter,
-                    Some(&format!("HTTP {}: {}", status.as_u16(), error_msg)),
-                    effective_hint,
-                );
-            }
-
-            if is_auth_error
-                || error_msg.contains("invalid_grant")
-                || error_msg.contains("PERMISSION_DENIED")
-            {
-                crate::proxy::server::mark_account_auth_error(state, account, status, &error_msg);
-            }
+            is_auth_error = crate::proxy::server::record_upstream_failure_and_lockout(
+                state,
+                account,
+                Some(requested_model),
+                status,
+                &err_text,
+                &error_msg,
+                is_auth_error,
+                is_non_retryable_auth_block(status, &err_text),
+                cooldown_429,
+                cooldown_secs,
+                cooldown_jitter,
+                auto_rotate_fp,
+            );
 
             let return_status = if is_auth_error {
                 StatusCode::BAD_GATEWAY
@@ -787,7 +750,7 @@ platform_str,
 
         let status = res.status();
         let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
-        let is_auth_error = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
+        let mut is_auth_error = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
         let (cooldown_429, cooldown_secs, cooldown_jitter) = {
             let cfg = state.config.read();
             (
@@ -819,40 +782,20 @@ platform_str,
                 Some(&error_msg),
             );
 
-            if is_429 && cooldown_429 {
-                let retry_hint =
-                    crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_text);
-                state.balancer.record_rate_limit_hit(
-                    &account.id,
-                    429,
-                    cooldown_secs,
-                    cooldown_jitter,
-                    Some(&format!("HTTP 429: {}", error_msg)),
-                    retry_hint,
-                );
-            } else if is_auth_error {
-                state.balancer.clear_session_bindings(&account.id);
-                state.balancer.update_failure_reason(
-                    &account.id,
-                    status.as_u16(),
-                    &format!("HTTP {}: Auth failed ({})", status.as_u16(), error_msg),
-                );
-            } else if status.is_server_error() {
-                state.balancer.record_failure_with_reason(
-                    &account.id,
-                    status.as_u16(),
-                    cooldown_secs,
-                    cooldown_jitter,
-                    Some(&format!("HTTP {}: {}", status.as_u16(), error_msg)),
-                );
-            }
-
-            if is_auth_error
-                || error_msg.contains("invalid_grant")
-                || error_msg.contains("PERMISSION_DENIED")
-            {
-                crate::proxy::server::mark_account_auth_error(state, account, status, &error_msg);
-            }
+            is_auth_error = crate::proxy::server::record_upstream_failure_and_lockout(
+                state,
+                account,
+                Some(requested_model),
+                status,
+                &err_text,
+                &error_msg,
+                is_auth_error,
+                false,
+                cooldown_429,
+                cooldown_secs,
+                cooldown_jitter,
+                false,
+            );
 
             let return_status = if is_auth_error {
                 StatusCode::BAD_GATEWAY
@@ -1084,22 +1027,31 @@ platform_str,
             let lat = start_time.elapsed().as_millis() as u64;
             if status.is_success() {
                 state.balancer.record_success(&account.id);
-            } else if is_429 || status.is_server_error() {
-                let cfg = state.config.read();
-                if !is_429 || cfg.cooldown_on_429 {
-                    let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&text);
-                    state.balancer.record_rate_limit_hit(
-                        &account.id,
-                        status.as_u16(),
+            } else {
+                let (cd_429, cd_secs, cd_jit, rot_fp) = {
+                    let cfg = state.config.read();
+                    (
+                        cfg.cooldown_on_429,
                         cfg.cooldown_duration_secs,
                         cfg.cooldown_jitter_percent,
-                        Some(&format!("HTTP {}", status.as_u16())),
-                        retry_hint,
-                    );
-                }
-            } else if is_auth {
+                        cfg.auto_rotate_fp_on_limit,
+                    )
+                };
                 let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
-                crate::proxy::server::mark_account_auth_error(state, account, status, &clean);
+                crate::proxy::server::record_upstream_failure_and_lockout(
+                    state,
+                    account,
+                    Some(requested_model),
+                    status,
+                    &text,
+                    &clean,
+                    is_auth,
+                    false,
+                    cd_429,
+                    cd_secs,
+                    cd_jit,
+                    rot_fp,
+                );
             }
             let (total, input, output, cached) = if status.is_success() {
                 direct_usage(&text, false)

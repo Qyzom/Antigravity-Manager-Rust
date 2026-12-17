@@ -286,28 +286,20 @@ target_model_for_headers,
                 let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
                 let is_auth = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
 
-                if is_auth {
-                    crate::proxy::server::mark_account_auth_error(state, &account, status, &clean_msg);
-                } else if is_429 && cooldown_429 {
-                    let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&raw_err);
-                    state.balancer.record_rate_limit_hit(
-                        &account.id,
-                        429,
-                        cooldown_secs,
-                        cooldown_jitter,
-                        Some(&format!("HTTP 429: {}", clean_msg)),
-                        retry_hint,
-                    );
-                    if auto_rotate_fp {
-                        {
-                            let mut cfg = state.config.write();
-                            if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
-                                acc.device_profile = Some(crate::config::DeviceProfile::generate());
-                            }
-                        }
-                        crate::config::AppConfig::save_in_background(&state.config);
-                    }
-                }
+                crate::proxy::server::record_upstream_failure_and_lockout(
+                    state,
+                    &account,
+                    Some("gemini-3.5-transcribe"),
+                    status,
+                    &raw_err,
+                    &clean_msg,
+                    is_auth,
+                    false,
+                    cooldown_429,
+                    cooldown_secs,
+                    cooldown_jitter,
+                    auto_rotate_fp,
+                );
 
                 let formatted = crate::proxy::server::format_amr_error_message(
                     &clean_msg,
