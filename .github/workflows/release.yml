@@ -286,7 +286,31 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.4.1":
+          if ver == "1.4.2":
+              print("""AMR 1.4.2 is a **large** release: 65 files changed, ~3,300 lines added across the proxy engine, load balancer, catalog, Desktop UI (Slint), Web Admin UI, connector pipeline and all 14 locales. It is not a minor patch — it brings automatic quota-reserve protection, exact upstream quota lockouts, non-blocking OAuth onboarding, a rewritten logs/stats pipeline, stepped UI animations, a full Desktop/Web parity pass, and a shared upstream-failure refactor.\n""")
+              print("### 🆕 New Features\n")
+              print("- **Auto-Save Quota Reserve (`auto_quota_reserve_enabled`, enabled by default):** monitors both the **5-hour** and **weekly** quota windows for every account. When active quota drops to `quota_protection_threshold` (default 10%), the account is moved to `QUOTA_RESERVE` **without interrupting the in-flight request**, and is automatically re-enabled in the background as soon as quota recovers. Manually disabled accounts are never touched. Configurable in **Settings** on both Desktop and Web Admin.")
+              print("- **True Upstream Quota-Exhaustion Lockouts:** `LoadBalancer` now tracks per-account and per-account/model lockouts separately from the 300s cooldown cap. It parses compound Google reset delays (`4h12m30s`), RFC3339 `quotaResetTimeStamp` / `resetTime` timestamps, and `INSUFFICIENT_G1_CREDITS` / `QUOTA_EXHAUSTED` / `Individual quota reached` bodies. Locked accounts are skipped until their expected reset (manual refresh/health check clears them immediately) and are reconciled when sync sees quota return.")
+              print("- **Fast Non-Blocking Browser OAuth (`/oauth/callback` + `/oauth/status`):** the callback returns an instant loading page, runs token exchange and parallel `userinfo` / `project_id` / quota fetches in the background, and only flips to **Account Connected — You can close this tab** once the account is actually persisted in `config.json`.")
+              print("- **Stepped Number Animations:** stats, quotas and cooldowns animate in 7 eased steps (55 ms) in Desktop Slint and via `animateNumber()` in Web Admin, with an on/off toggle in Settings in both UIs.")
+              print("- **Token-Add UX Hardening (Desktop + Web):** the token add form now locks inputs and disables Browser Login while adding, shows an `Adding…` spinner on the button, and surfaces a `Failed` state on error instead of failing silently.")
+              print("- **New 2.38.0 Catalog Entries:** added `gemini-4-carbon` (`MODEL_PLACEHOLDER_M670`) and `gemini-4-neon` (`MODEL_PLACEHOLDER_M536`) to the official model metadata catalog.\n")
+              print("### ⚡ Performance & Architecture Refactor\n")
+              print("- **Proxy Failure Path Refactor:** extracted shared `record_upstream_failure_and_lockout` and `mark_model_quota_exhausted_in_config` helpers in `src/proxy/server/mod.rs`; OpenAI, Claude, Images, Audio and Gemini handlers now share one failure/quota-lockout path instead of duplicating retry/cooldown logic.")
+              print("- **Logs & Stats Pipeline Rewrite:** Traffic Logs now serve lightweight `LogSummary` records with `logs_version` / `stats_version` counters, a version-keyed range cache, Slint `ListView` virtualization, and on-demand full bodies via `GET /admin/api/logs/{id}` in Web Admin (click a row to fetch).")
+              print("- **Version-Gated UI Sync:** the Slint UI timer now runs at 500 ms and only re-applies data when versions change, eliminating the periodic UI freezes; Web Admin diffs accounts/models/logs before touching the DOM and polls every 2.5 s.")
+              print("- **Catalog Quota Fix:** remaining quota `<= 0.005` (< 0.5%) is now treated as `0%` in the model catalog, `balancer.rs` and `antigravity/mod.rs` — no more phantom `1%` quota left when the account is actually empty.")
+              print("- **Codex Connector Filter:** `banana` / `imagen` image models (`gemini-nano-banana-3`, etc.) are now excluded from utility/Codex auto-sync, and legacy OpenAI image/STT aliases were removed from routing.")
+              print("- **Balancer Hardening:** `session_bindings` is capped at 10,000 entries; lockout-aware health/detailed-health reporting; duplicate 429 fold retries are skipped when `retry-after` is present.\n")
+              print("### 🛠 Protocol, Errors & UI Polish\n")
+              print("- **Accurate `AMR:` Error Prefixes:** replaced the blanket `AMR: Spoof error —` prefix with real categories — `AMR: Limit —`, `AMR: Server Capacity —`, `AMR: Server Error —`, `AMR: Request Error —`, `AMR: Auth Error —`, `AMR: Pool —`, and `AMR: Access / Spoof Error —` only for genuine 401/403 access failures (EN / RU / ZH).")
+              print("- **Desktop & Web Admin 1:1 Parity:** both UIs received the quota-reserve toggle, animation toggle, log capacity selector, cooldown jitter field, live cooldown/health data in `/admin/api/accounts`, and token-add flow.")
+              print("- **UI Cleanup & i18n:** removed the duplicate version badge plate in Desktop Settings and in the OAuth success page; fixed the Models-tab subtitle (removed stale MCP wording) and added new setting strings across all 14 locales (`en, ru, zh, uk, de, fr, es, pt, ja, ko, it, pl, tr, vi`).")
+              print("- **Community Parity:** benchmarked against the upstream community project `Antigravity-Manager` — device-fingerprint isolation, token-based account onboarding, quota-aware lockouts and a unified Desktop/Web admin experience are now matched or exceeded in AMR.\n")
+              print("### ✅ Verification\n")
+              print("- `cargo clippy --locked --lib -- -D warnings` — 0 warnings.")
+              print("- `cargo test --locked` — 106/106 tests passed (including new lockout/duration parsing and log-summary/version tests).\n")
+          elif ver == "1.4.1":
               print("AMR 1.4.1 is a major stability, anti-detection, and UI polish release following 1.4.0.\n")
               print("### Highlights\n")
               print("- **Anti-Ban & Upstream Resilience:** Prevented instant same-account endpoint flapping on 503/401/403, added jittered WAF-429 fold backoff, parsed `retryDelay` on 503 `MODEL_CAPACITY_EXHAUSTED` with minimum 30s cooldown, and immediately isolated accounts on 503/403 ToS/appeal blocks.")
