@@ -1,6 +1,6 @@
 [package]
 name = "amr"
-version = "1.4.1"
+version = "1.4.2"
 edition = "2021"
 default-run = "amr"
 authors = ["Qyzom <qyzom@aster.cx>"]
