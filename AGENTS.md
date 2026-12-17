@@ -130,6 +130,9 @@
 
 ## 5. Release & Verification Rules
 
+- **NEVER bump the project version, create/move/force-push release tags, or publish/republish releases on your own.** Do it **only** after an explicit user command (e.g. "release X.Y.Z" / "bump version to X.Y.Z"). Do not touch existing tags/releases (especially `v*` tags that already have a published GitHub Release) unless explicitly told.
+- **Always commit and push work to `main`** (Conventional Commits) as it is done, without waiting for a release command — pushing commits to `main` is routine; changing the version/releasing is not.
+- Never re-release or re-tag an already-published version; new changes go into the next version only when the user asks for a release.
 - Keep versions synchronized across `Cargo.toml`, `README.md`, `packaging/linux/amr.metainfo.xml`, and `packaging/linux/*.sh`.
 - Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`, `test(scope): ...`, `docs(scope): ...`).
 - Before pushing: `cargo test` must pass 100% and `cargo clippy --lib` must have zero new warnings.
