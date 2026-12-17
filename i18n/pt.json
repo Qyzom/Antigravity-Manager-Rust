@@ -28,7 +28,7 @@
   "btn_enable": "Ativar",
   "btn_disable": "Desativar",
   "mod_title": "Catálogo de Modelos & MCP",
-  "mod_subtitle": "Permissões de modelos, agrupamento thinking e MCP",
+  "mod_subtitle": "Permissões de transmissão de modelos e diagnóstico de disponibilidade por conta",
   "group_reasoning_title": "Agrupar modelos thinking",
   "group_reasoning_desc": "Agrupa (low), (medium), (high), (xhigh) num modelo base",
   "btn_test_dialog": "Diagnóstico",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Animação de números",
   "lbl_animate_ui_numbers_desc": "Animar em etapas os números em estatísticas, cotas e cooldowns",
   "btn_adding_token": "Adicionando",
-  "btn_add_failed": "Falhou"
+  "btn_add_failed": "Falhou",
+  "lbl_auto_quota_reserve": "Reserva automática de cota",
+  "lbl_auto_quota_reserve_desc": "Desativar conta automaticamente quando a cota de 5h ou semanal atingir o limite (conclui a requisição atual) e reativar ao recuperar"
 }

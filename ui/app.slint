@@ -41,6 +41,7 @@ export component MainWindow inherits Window {
     in-out property <bool> quota_show_hundredths: false;
     in-out property <bool> hide_sidebar_brand: false;
     in-out property <bool> animate_ui_numbers: true;
+    in-out property <bool> auto_quota_reserve_enabled: true;
 
     // Dashboard Overview Metrics
     in-out property <string> total_requests: "0";
@@ -353,6 +354,7 @@ export component MainWindow inherits Window {
     callback set_proxy_heartbeat_str(string);
     callback toggle_hide_brand();
     callback toggle_animate_ui_numbers();
+    callback toggle_auto_quota_reserve();
     callback copy_master_key();
     callback regenerate_master_key();
     callback run_mcp_diagnostic();
@@ -716,6 +718,7 @@ export component MainWindow inherits Window {
                         github_update_status <=> root.github_update_status;
                         hide_sidebar_brand <=> root.hide_sidebar_brand;
                         animate_ui_numbers <=> root.animate_ui_numbers;
+                        auto_quota_reserve_enabled <=> root.auto_quota_reserve_enabled;
                         i18n <=> root.i18n;
                         quota_show_hundredths <=> root.quota_show_hundredths;
                         quota_view_mode <=> root.quota_view_mode;
@@ -752,6 +755,7 @@ export component MainWindow inherits Window {
                         toggle_dash_show_nearest_reset() => { root.toggle_dash_show_nearest_reset(); }
                         toggle_hide_brand() => { root.toggle_hide_brand(); }
                         toggle_animate_ui_numbers() => { root.toggle_animate_ui_numbers(); }
+                        toggle_auto_quota_reserve() => { root.toggle_auto_quota_reserve(); }
                         toggle_minimize_tray() => { root.toggle_minimize_tray(); }
                         toggle_portable_mode() => { root.toggle_portable_mode(); }
                         toggle_quota_show_hundredths() => { root.toggle_quota_show_hundredths(); }

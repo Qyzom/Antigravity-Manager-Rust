@@ -745,10 +745,10 @@ pub async fn fetch_account_models_and_quota_with_ua(
                             let mut quota_summary = quota_summary;
                             let has_active_claude = account_models
                                 .iter()
-                                .any(|m| !m.disabled && m.provider != "gemini");
+                                .any(|m| !m.disabled && m.provider != "gemini" && m.remaining_fraction > 0.005);
                             let has_active_gemini = account_models
                                 .iter()
-                                .any(|m| !m.disabled && m.provider == "gemini");
+                                .any(|m| !m.disabled && m.provider == "gemini" && m.remaining_fraction > 0.005);
                             if !has_active_claude {
                                 quota_summary.claude_percent = 0;
                                 quota_summary.claude_weekly_percent = 0;

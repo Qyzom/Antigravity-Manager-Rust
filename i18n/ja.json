@@ -28,7 +28,7 @@
   "btn_enable": "有効化",
   "btn_disable": "無効化",
   "mod_title": "モデルカタログ & MCP ツール",
-  "mod_subtitle": "モデル公開設定、Thinking グループ化、Model Context Protocol (MCP)",
+  "mod_subtitle": "モデル公開権限とアカウント別のリアルタイム可用性診断",
   "group_reasoning_title": "Thinking モデルをグループ化",
   "group_reasoning_desc": "(low), (medium), (high), (xhigh) の推論バリアントを単一のベースモデルに統合します",
   "btn_test_dialog": "診断",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "数値アニメーション",
   "lbl_animate_ui_numbers_desc": "統計・クォータ・クールダウンの数値変化をステップアニメーションで表示",
   "btn_adding_token": "追加中",
-  "btn_add_failed": "失敗"
+  "btn_add_failed": "失敗",
+  "lbl_auto_quota_reserve": "クォータ予備を自動保護",
+  "lbl_auto_quota_reserve_desc": "5時間または週間クォータが保護しきい値以下になるとアカウントを自動無効化し（現在のリクエストは完了）、回復時に自動再有効化"
 }

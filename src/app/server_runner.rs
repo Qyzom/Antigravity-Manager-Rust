@@ -217,7 +217,7 @@ pub fn spawn_background_tasks(
                     cfg.accounts
                         .iter()
                         .filter(|a| {
-                            a.is_active
+                            (a.is_active || a.auto_disabled_by_quota_reserve)
                                 && active_id.as_deref() != Some(&a.id)
                                 && !(a.status == "ERROR" && a.refresh_token.is_none())
                         })

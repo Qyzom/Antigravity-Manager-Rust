@@ -508,6 +508,7 @@ async fn require_master_api_key(
         || path == "/assets/Unbounded.ttf"
         || path == "/assets/logo.png"
         || path == "/oauth/callback"
+        || path == "/oauth/status"
         || path == "/admin"
         || path == "/admin/"
         || path == "/admin/api/login"
@@ -714,7 +715,8 @@ pub fn create_proxy_router(state: AppState) -> Router {
         .route("/usage", get(billing_usage))
         .route("/usage/", get(billing_usage))
         .route("/api/v1/health", get(health_check))
-        .route("/oauth/callback", get(oauth_callback));
+        .route("/oauth/callback", get(oauth_callback))
+        .route("/oauth/status", get(oauth_status));
 
     #[cfg(feature = "web-admin")]
     let inner = inner
@@ -778,25 +780,11 @@ pub fn create_proxy_router(state: AppState) -> Router {
     }
 }
 
-fn escape_html(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for c in input.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#x27;"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 /// Local-only router used for desktop OAuth while the proxy is stopped.
 pub fn create_oauth_callback_router(state: AppState) -> Router {
     Router::new()
         .route("/oauth/callback", get(local_oauth_callback))
+        .route("/oauth/status", get(oauth_status))
         .with_state(state)
 }
 
@@ -814,6 +802,40 @@ async fn oauth_callback(
     complete_oauth_callback(state, params, false).await
 }
 
+#[derive(Clone)]
+enum OAuthJobStatus {
+    Pending,
+    Done(String),
+    Error(String),
+}
+
+fn oauth_jobs_map() -> &'static parking_lot::RwLock<std::collections::HashMap<String, OAuthJobStatus>> {
+    static MAP: std::sync::OnceLock<parking_lot::RwLock<std::collections::HashMap<String, OAuthJobStatus>>> =
+        std::sync::OnceLock::new();
+    MAP.get_or_init(|| parking_lot::RwLock::new(std::collections::HashMap::new()))
+}
+
+async fn oauth_status(
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let Some(st) = params.get("state").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
+        return Json(json!({"status": "error", "error": "Missing state"})).into_response();
+    };
+    let job = oauth_jobs_map().read().get(st).cloned();
+    match job {
+        Some(OAuthJobStatus::Pending) => Json(json!({"status": "pending"})).into_response(),
+        Some(OAuthJobStatus::Done(email)) => Json(json!({"status": "done", "email": email})).into_response(),
+        Some(OAuthJobStatus::Error(err)) => Json(json!({"status": "error", "error": err})).into_response(),
+        None => {
+            if crate::proxy::antigravity::is_oauth_state_recently_completed(st) {
+                Json(json!({"status": "done", "email": ""})).into_response()
+            } else {
+                Json(json!({"status": "error", "error": "Unknown or expired OAuth state"})).into_response()
+            }
+        }
+    }
+}
+
 async fn complete_oauth_callback(
     state: AppState,
     params: std::collections::HashMap<String, String>,
@@ -829,7 +851,7 @@ async fn complete_oauth_callback(
         format!("http://127.0.0.1:{}/oauth/callback", port)
     };
 
-    let Some(oauth_state) = params.get("state").filter(|s| !s.trim().is_empty()) else {
+    let Some(oauth_state) = params.get("state").filter(|s| !s.trim().is_empty()).cloned() else {
         return (
             StatusCode::BAD_REQUEST,
             axum::response::Html(
@@ -838,8 +860,8 @@ async fn complete_oauth_callback(
         )
             .into_response();
     };
-    if !crate::proxy::antigravity::consume_oauth_state(oauth_state) {
-        if crate::proxy::antigravity::is_oauth_state_recently_completed(oauth_state) {
+    if !crate::proxy::antigravity::consume_oauth_state(&oauth_state) {
+        if crate::proxy::antigravity::is_oauth_state_recently_completed(&oauth_state) {
             return axum::response::Html(
                 "<!DOCTYPE html><html><body style='background:#09090b;color:#4ade80;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh'><h2>Account Already Connected — you can close this tab</h2></body></html>".to_string()
             ).into_response();
@@ -853,7 +875,7 @@ async fn complete_oauth_callback(
             .into_response();
     }
 
-    let Some(code) = params.get("code").filter(|c| !c.trim().is_empty()) else {
+    let Some(code) = params.get("code").filter(|c| !c.trim().is_empty()).cloned() else {
         return (
             StatusCode::BAD_REQUEST,
             axum::response::Html(
@@ -863,226 +885,266 @@ async fn complete_oauth_callback(
             .into_response();
     };
 
-    let ua = configured_hub_user_agent(&state);
-    let tls_profile = state.config.read().spoof_tls_profile.clone();
-    let oauth_client = wreq::Client::builder()
-        .tcp_nodelay(true)
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .unwrap_or_else(|_| {
-            build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth"), None)
-                .unwrap_or_else(|_| state.http_client.clone())
-        });
-    let (
-        access_token,
-        refresh_token_opt,
-        email,
-        tier,
-        quota_used,
-        quota_limit,
-        quota_reset,
-        acc_models,
-        models,
-        detailed_quota,
-        project_id_opt,
-    ) = match crate::proxy::antigravity::exchange_code_with_ua(
-        &oauth_client,
-        code,
-        &redirect_uri,
-        Some(&ua),
-    )
-    .await
     {
-        Ok(token_resp) => {
-            let acc_token = token_resp.access_token;
-            let ref_token = token_resp.refresh_token;
-            let email = match token_resp
-                .id_token
-                .as_deref()
-                .and_then(crate::proxy::antigravity::extract_email_from_jwt)
-            {
-                Some(e) => e,
-                None => crate::proxy::antigravity::fetch_user_info_with_ua(
-                    &oauth_client,
-                    &acc_token,
-                    Some(&ua),
-                )
-                .await
-                .map(|i| i.email)
-                .unwrap_or_else(|_| "antigravity.user@gmail.com".to_string()),
-            };
-            let (project_id, tier) = crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
+        let mut jobs = oauth_jobs_map().write();
+        if jobs.len() > 128 {
+            jobs.clear();
+        }
+        jobs.insert(oauth_state.clone(), OAuthJobStatus::Pending);
+    }
+
+    let state_bg = state.clone();
+    let oauth_state_bg = oauth_state.clone();
+    tokio::spawn(async move {
+        let ua = configured_hub_user_agent(&state_bg);
+        let tls_profile = state_bg.config.read().spoof_tls_profile.clone();
+        let oauth_client = wreq::Client::builder()
+            .tcp_nodelay(true)
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| {
+                build_gfe_wreq_client(resolve_tls_profile_idx(&tls_profile, "oauth"), None)
+                    .unwrap_or_else(|_| state_bg.http_client.clone())
+            });
+
+        let token_resp = match crate::proxy::antigravity::exchange_code_with_ua(
+            &oauth_client,
+            &code,
+            &redirect_uri,
+            Some(&ua),
+        )
+        .await
+        {
+            Ok(t) => t,
+            Err(e) => {
+                log::warn!("OAuth exchange error: {}", e);
+                oauth_jobs_map()
+                    .write()
+                    .insert(oauth_state_bg, OAuthJobStatus::Error(e));
+                return;
+            }
+        };
+
+        let access_token = token_resp.access_token;
+        let refresh_token_opt = token_resp.refresh_token;
+        let jwt_email = token_resp
+            .id_token
+            .as_deref()
+            .and_then(crate::proxy::antigravity::extract_email_from_jwt);
+
+        let (email, (project_id_opt, tier_opt)) = if let Some(e) = jwt_email {
+            let pt = crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
                 &oauth_client,
-                &acc_token,
+                &access_token,
                 Some(&ua),
             )
             .await;
-            let (acc_models, models, used, limit, reset, det) =
-                match crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
+            (e, pt)
+        } else {
+            let (u_res, pt) = tokio::join!(
+                crate::proxy::antigravity::fetch_user_info_with_ua(
                     &oauth_client,
-                    &acc_token,
-                    project_id.as_deref(),
+                    &access_token,
+                    Some(&ua),
+                ),
+                crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
+                    &oauth_client,
+                    &access_token,
                     Some(&ua),
                 )
-                .await
-                {
-                    Ok(res) => (res.0, Some(res.1), res.2, res.3, res.4, res.5),
-                    Err(_) => {
-                        let det = crate::proxy::antigravity::fetch_user_quota_summary_with_ua(
-                            &oauth_client,
-                            &acc_token,
-                            Some(&ua),
-                        )
-                        .await;
-                        (Vec::new(), None, 0, 100_000, "in 4h 00m".to_string(), det)
-                    }
-                };
-            let tier = crate::proxy::antigravity::refine_tier_from_models(
-                tier.as_deref().unwrap_or("UNKNOWN"),
-                &acc_models,
-                det.claude_percent,
             );
-            (
-                acc_token, ref_token, email, tier, used, limit, reset, acc_models, models, det, project_id,
+            let e = u_res
+                .map(|i| i.email)
+                .unwrap_or_else(|_| "antigravity.user@gmail.com".to_string());
+            (e, pt)
+        };
+
+        let (acc_models, models, quota_used, quota_limit, quota_reset, detailed_quota) =
+            match crate::proxy::antigravity::fetch_account_models_and_quota_with_ua(
+                &oauth_client,
+                &access_token,
+                project_id_opt.as_deref(),
+                Some(&ua),
             )
-        }
-        Err(e) => {
-            log::warn!("OAuth exchange error: {}", e);
-            return (
-                StatusCode::BAD_GATEWAY,
-                axum::response::Html(format!(
-                    "<!DOCTYPE html><html><body style='background:#09090b;color:#f87171;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh'><h2>OAuth exchange failed</h2><p>{}</p></body></html>",
-                    escape_html(&e)
-                )),
-            )
-                .into_response();
-        }
-    };
+            .await
+            {
+                Ok(res) => (res.0, Some(res.1), res.2, res.3, res.4, res.5),
+                Err(_) => {
+                    let det = crate::proxy::antigravity::fetch_user_quota_summary_with_ua(
+                        &oauth_client,
+                        &access_token,
+                        Some(&ua),
+                    )
+                    .await;
+                    (Vec::new(), None, 0, 100_000, "in 4h 00m".to_string(), det)
+                }
+            };
+        let tier = crate::proxy::antigravity::refine_tier_from_models(
+            tier_opt.as_deref().unwrap_or("UNKNOWN"),
+            &acc_models,
+            detailed_quota.claude_percent,
+        );
 
-    // Add or update account in config
-    {
-        let mut cfg = state.config.write();
-        if let Some(existing) = cfg.accounts.iter_mut().find(|a| a.name == email) {
-            existing.api_key = access_token;
-            if refresh_token_opt.is_some() {
-                existing.refresh_token = refresh_token_opt;
+        {
+            let mut cfg = state_bg.config.write();
+            if let Some(existing) = cfg.accounts.iter_mut().find(|a| a.name == email) {
+                existing.api_key = access_token;
+                if refresh_token_opt.is_some() {
+                    existing.refresh_token = refresh_token_opt;
+                }
+                if project_id_opt.is_some() {
+                    existing.project_id = project_id_opt;
+                }
+                if tier != "UNKNOWN" {
+                    existing.tier = tier.clone();
+                }
+                existing.available_models = acc_models;
+                existing.quota_used = quota_used;
+                existing.quota_limit = quota_limit;
+                existing.quota_reset = quota_reset;
+                existing.claude_percent = detailed_quota.claude_percent;
+                existing.claude_reset = detailed_quota.claude_reset;
+                existing.claude_weekly_percent = detailed_quota.claude_weekly_percent;
+                existing.claude_weekly_reset = detailed_quota.claude_weekly_reset;
+                existing.gemini_percent = detailed_quota.gemini_percent;
+                existing.gemini_reset = detailed_quota.gemini_reset;
+                existing.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
+                existing.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
+                existing.status = "ACTIVE".to_string();
+                existing.error_message = None;
+                existing.is_active = true;
+                existing.auto_disabled_by_quota_reserve = false;
+                cfg.active_account_id = Some(existing.id.clone());
+            } else {
+                let new_id = format!("acc-{}", uuid::Uuid::new_v4().simple());
+                cfg.accounts.push(crate::config::UpstreamAccount {
+                    id: new_id.clone(),
+                    name: email.clone(),
+                    provider: "antigravity".to_string(),
+                    base_url: "https://api.anthropic.com".to_string(),
+                    api_key: access_token,
+                    refresh_token: refresh_token_opt,
+                    project_id: project_id_opt,
+                    fingerprint: "Google Antigravity Client (1.107.0)".to_string(),
+                    tier: tier.clone(),
+                    quota_used,
+                    quota_limit,
+                    quota_reset,
+                    claude_percent: detailed_quota.claude_percent,
+                    claude_reset: detailed_quota.claude_reset,
+                    claude_weekly_percent: detailed_quota.claude_weekly_percent,
+                    claude_weekly_reset: detailed_quota.claude_weekly_reset,
+                    gemini_percent: detailed_quota.gemini_percent,
+                    gemini_reset: detailed_quota.gemini_reset,
+                    gemini_weekly_percent: detailed_quota.gemini_weekly_percent,
+                    gemini_weekly_reset: detailed_quota.gemini_weekly_reset,
+                    status: "ACTIVE".to_string(),
+                    error_message: None,
+                    is_active: true,
+                    added_at: Some(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs())
+                            .unwrap_or(0),
+                    ),
+                    device_profile: Some(crate::config::DeviceProfile::generate()),
+                    proxy_url: None,
+                    available_models: acc_models,
+                    auto_disabled_by_quota_reserve: false,
+                });
+                cfg.active_account_id = Some(new_id.clone());
             }
-            if project_id_opt.is_some() {
-                existing.project_id = project_id_opt;
+            if !cfg.accounts.iter().all(|a| a.available_models.is_empty()) {
+                cfg.rebuild_models_from_accounts();
+            } else if let Some(m) = models {
+                cfg.models = m;
             }
-            if tier != "UNKNOWN" {
-                existing.tier = tier.clone();
-            }
-            existing.available_models = acc_models;
-            existing.quota_used = quota_used;
-            existing.quota_limit = quota_limit;
-            existing.quota_reset = quota_reset;
-            existing.claude_percent = detailed_quota.claude_percent;
-            existing.claude_reset = detailed_quota.claude_reset;
-            existing.claude_weekly_percent = detailed_quota.claude_weekly_percent;
-            existing.claude_weekly_reset = detailed_quota.claude_weekly_reset;
-            existing.gemini_percent = detailed_quota.gemini_percent;
-            existing.gemini_reset = detailed_quota.gemini_reset;
-            existing.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
-            existing.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
-            existing.status = "ACTIVE".to_string();
-            existing.error_message = None;
-            existing.is_active = true;
-            cfg.active_account_id = Some(existing.id.clone());
-        } else {
-            let new_id = format!("acc-{}", uuid::Uuid::new_v4().simple());
-            cfg.accounts.push(crate::config::UpstreamAccount {
-                id: new_id.clone(),
-                name: email.clone(),
-                provider: "antigravity".to_string(),
-                base_url: "https://api.anthropic.com".to_string(),
-                api_key: access_token,
-                refresh_token: refresh_token_opt,
-                project_id: project_id_opt,
-                fingerprint: "Google Antigravity Client (1.107.0)".to_string(),
-                tier: tier.clone(),
-                quota_used,
-                quota_limit,
-                quota_reset,
-                claude_percent: detailed_quota.claude_percent,
-                claude_reset: detailed_quota.claude_reset,
-                claude_weekly_percent: detailed_quota.claude_weekly_percent,
-                claude_weekly_reset: detailed_quota.claude_weekly_reset,
-                gemini_percent: detailed_quota.gemini_percent,
-                gemini_reset: detailed_quota.gemini_reset,
-                gemini_weekly_percent: detailed_quota.gemini_weekly_percent,
-                gemini_weekly_reset: detailed_quota.gemini_weekly_reset,
-                status: "ACTIVE".to_string(),
-                error_message: None,
-                is_active: true,
-                added_at: Some(
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_secs())
-                        .unwrap_or(0),
-                ),
-                device_profile: Some(crate::config::DeviceProfile::generate()),
-                proxy_url: None,
-                available_models: acc_models,
-            });
-            cfg.active_account_id = Some(new_id.clone());
         }
-        if !cfg.accounts.iter().all(|a| a.available_models.is_empty()) {
-            cfg.rebuild_models_from_accounts();
-        } else if let Some(m) = models {
-            cfg.models = m;
-        }
-    }
-    crate::config::AppConfig::save_async(&state.config).await;
+        crate::config::AppConfig::save_async(&state_bg.config).await;
+        state_bg
+            .cfg_version
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        crate::proxy::antigravity::mark_oauth_state_completed(&oauth_state_bg);
+        oauth_jobs_map()
+            .write()
+            .insert(oauth_state_bg, OAuthJobStatus::Done(email.clone()));
 
-    state
-        .cfg_version
-        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-
-    let synced_account_id = state
-        .config
-        .read()
-        .accounts
-        .iter()
-        .find(|a| a.name == email)
-        .map(|a| a.id.clone());
-
-    if let Some(acc_id) = synced_account_id {
-        let state_bg = state.clone();
-        tokio::spawn(async move {
+        let synced_account_id = state_bg
+            .config
+            .read()
+            .accounts
+            .iter()
+            .find(|a| a.name == email)
+            .map(|a| a.id.clone());
+        if let Some(acc_id) = synced_account_id {
             let _ = run_account_health_check(&state_bg, &acc_id).await;
-        });
-    }
+        }
+    });
 
-    crate::proxy::antigravity::mark_oauth_state_completed(oauth_state);
     axum::response::Html(format!(
-        r#"
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <title>AMR — Account Connected</title>
-            <style>
-                body {{ background: #09090b; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }}
-                .card {{ background: #18181b; border: 1px solid #27272a; border-radius: 10px; padding: 32px; max-width: 440px; text-align: center; }}
-                h2 {{ color: #4ade80; margin: 0 0 10px 0; font-size: 20px; }}
-                p {{ color: #a1a1aa; font-size: 13px; line-height: 1.5; margin: 6px 0; }}
-                .badge {{ display: inline-block; background: #27272a; color: #fafafa; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; margin-top: 12px; }}
-            </style>
-        </head>
-        <body>
-            <div class="card">
-                <h2>Account Connected</h2>
-                <p>Authorized as <strong>{}</strong></p>
-                <p>You can close this tab and return to the application.</p>
-                <div class="badge">AMR v{}</div>
-            </div>
-        </body>
-        </html>
-    "#,
-        escape_html(&email),
-        env!("CARGO_PKG_VERSION")
+        r#"<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>AMR — Connecting Account</title>
+    <style>
+        body {{ background: #09090b; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }}
+        .card {{ background: #18181b; border: 1px solid #27272a; border-radius: 10px; padding: 32px; max-width: 440px; width: 90%; text-align: center; }}
+        .spinner {{ width: 32px; height: 32px; border: 3px solid #27272a; border-top-color: #4ade80; border-radius: 50%; margin: 0 auto 14px auto; animation: spin 0.7s linear infinite; }}
+        @keyframes spin {{ to {{ transform: rotate(360deg); }} }}
+        h2 {{ color: #fafafa; margin: 0 0 10px 0; font-size: 20px; }}
+        h2.ok {{ color: #4ade80; }}
+        h2.err {{ color: #f87171; }}
+        p {{ color: #a1a1aa; font-size: 13px; line-height: 1.5; margin: 6px 0; }}
+        .badge {{ display: inline-block; background: #27272a; color: #fafafa; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; margin-top: 12px; }}
+        .hidden {{ display: none; }}
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div id="spin" class="spinner"></div>
+        <h2 id="title">Connecting Account...</h2>
+        <p id="desc">Finalizing OAuth session and syncing account with AMR.</p>
+        <p id="sub" class="hidden"></p>
+        <div class="badge">AMR v{}</div>
+    </div>
+    <script>
+        const st = {};
+        async function poll() {{
+            try {{
+                const r = await fetch('/oauth/status?state=' + encodeURIComponent(st));
+                const d = await r.json();
+                if (d.status === 'done') {{
+                    document.getElementById('spin').classList.add('hidden');
+                    const t = document.getElementById('title');
+                    t.textContent = 'Account Connected';
+                    t.className = 'ok';
+                    document.getElementById('desc').innerHTML = d.email ? ('Authorized as <strong>' + d.email.replace(/[<>&"]/g, '') + '</strong>') : 'Account successfully added.';
+                    const sub = document.getElementById('sub');
+                    sub.textContent = 'You can close this tab and return to the application.';
+                    sub.classList.remove('hidden');
+                    document.title = 'AMR — Account Connected';
+                    return;
+                }}
+                if (d.status === 'error') {{
+                    document.getElementById('spin').classList.add('hidden');
+                    const t = document.getElementById('title');
+                    t.textContent = 'OAuth Failed';
+                    t.className = 'err';
+                    document.getElementById('desc').textContent = d.error || 'Failed to connect account.';
+                    document.title = 'AMR — OAuth Failed';
+                    return;
+                }}
+            }} catch (_) {{}}
+            setTimeout(poll, 150);
+        }}
+        poll();
+    </script>
+</body>
+</html>"#,
+        env!("CARGO_PKG_VERSION"),
+        serde_json::to_string(&oauth_state).unwrap_or_else(|_| "\"\"".to_string())
     ))
     .into_response()
 }

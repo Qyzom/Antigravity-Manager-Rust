@@ -315,4 +315,80 @@ impl AppConfig {
             .map(|a| a.quota_limit)
             .sum()
     }
+
+    /// Evaluates an account against `auto_quota_reserve_enabled` and `quota_protection_threshold`:
+    /// - When enabled and both Claude & Gemini (checking 5h AND weekly windows) are at or below threshold,
+    ///   automatically disables the account (`status = "QUOTA_RESERVE"`) so remaining quota is preserved.
+    /// - When either family's 5h AND weekly quota recovers above threshold, automatically re-enables
+    ///   accounts that were disabled by Quota Reserve (never touching manually disabled accounts).
+    pub fn apply_quota_reserve_for_account(&mut self, account_id: &str) -> bool {
+        let thr = self.quota_protection_threshold as i32;
+        let enabled = self.auto_quota_reserve_enabled && thr > 0;
+        let mut changed = false;
+
+        if let Some(acc) = self.accounts.iter_mut().find(|a| a.id == account_id) {
+            if acc.status == "ERROR" {
+                return false;
+            }
+            if !enabled {
+                if !acc.is_active && acc.auto_disabled_by_quota_reserve {
+                    acc.is_active = true;
+                    acc.status = "ACTIVE".to_string();
+                    acc.auto_disabled_by_quota_reserve = false;
+                    changed = true;
+                }
+            } else {
+                let claude_above = acc.claude_percent > thr && acc.claude_weekly_percent > thr;
+                let gemini_above = acc.gemini_percent > thr && acc.gemini_weekly_percent > thr;
+
+                if !claude_above && !gemini_above {
+                    if acc.is_active {
+                        acc.is_active = false;
+                        acc.status = "QUOTA_RESERVE".to_string();
+                        acc.auto_disabled_by_quota_reserve = true;
+                        changed = true;
+                        log::info!(
+                            "[QuotaReserve] Auto-disabled '{}' (Claude 5h/wk: {}%/{}%, Gemini 5h/wk: {}%/{}%, threshold: {}%)",
+                            acc.name,
+                            acc.claude_percent,
+                            acc.claude_weekly_percent,
+                            acc.gemini_percent,
+                            acc.gemini_weekly_percent,
+                            thr
+                        );
+                    }
+                } else if !acc.is_active && acc.auto_disabled_by_quota_reserve {
+                    acc.is_active = true;
+                    acc.status = "ACTIVE".to_string();
+                    acc.auto_disabled_by_quota_reserve = false;
+                    changed = true;
+                    log::info!(
+                        "[QuotaReserve] Auto-enabled '{}' after quota recovery (Claude 5h/wk: {}%/{}%, Gemini 5h/wk: {}%/{}%, threshold: {}%)",
+                        acc.name,
+                        acc.claude_percent,
+                        acc.claude_weekly_percent,
+                        acc.gemini_percent,
+                        acc.gemini_weekly_percent,
+                        thr
+                    );
+                }
+            }
+        }
+
+        if changed {
+            self.rebuild_models_from_accounts();
+        }
+        changed
+    }
+
+    pub fn apply_quota_reserve_all(&mut self) -> bool {
+        let ids: Vec<String> = self.accounts.iter().map(|a| a.id.clone()).collect();
+        let mut any_changed = false;
+        for id in ids {
+            if self.apply_quota_reserve_for_account(&id) {
+                any_changed = true;
+            }
+        }
+        any_changed
+    }
 }

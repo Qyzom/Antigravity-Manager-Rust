@@ -28,7 +28,7 @@
   "btn_enable": "Activar",
   "btn_disable": "Desactivar",
   "mod_title": "Catálogo de modelos y MCP",
-  "mod_subtitle": "Permisos de modelos, agrupación thinking y MCP",
+  "mod_subtitle": "Permisos de difusión de modelos y diagnóstico de disponibilidad por cuenta",
   "group_reasoning_title": "Agrupar modelos thinking",
   "group_reasoning_desc": "Combina (low), (medium), (high), (xhigh) en un modelo base",
   "btn_test_dialog": "Diagnóstico",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Animación de cifras",
   "lbl_animate_ui_numbers_desc": "Animar por pasos los números en estadísticas, cuotas y enfriamientos",
   "btn_adding_token": "Añadiendo",
-  "btn_add_failed": "Error"
+  "btn_add_failed": "Error",
+  "lbl_auto_quota_reserve": "Reserva automática de cuota",
+  "lbl_auto_quota_reserve_desc": "Desactivar cuenta automáticamente cuando la cuota 5h o semanal alcance el umbral (termina la petición actual) y reactivar al recuperarse"
 }

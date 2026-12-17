@@ -1009,7 +1009,7 @@ impl LoadBalancer {
                     any_account_has_model = true;
                     matching
                         .iter()
-                        .any(|m| !m.disabled && m.remaining_fraction > 0.0)
+                        .any(|m| !m.disabled && m.remaining_fraction > 0.005)
                 } else {
                     false
                 }
@@ -1123,10 +1123,10 @@ impl LoadBalancer {
         }
 
         let fraction_to_pct = |f: f64| -> i32 {
-            if f <= 0.0 {
+            if f <= 0.005 {
                 0
             } else {
-                (f * 100.0).round().max(1.0) as i32
+                (f * 100.0).round() as i32
             }
         };
 

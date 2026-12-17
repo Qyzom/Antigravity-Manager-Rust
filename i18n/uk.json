@@ -28,7 +28,7 @@
   "btn_enable": "Увімкнути",
   "btn_disable": "Вимкнути",
   "mod_title": "Каталог моделей та MCP",
-  "mod_subtitle": "Доступи до моделей, групування мислення та MCP",
+  "mod_subtitle": "Трансляція моделей клієнтам та діагностика доступності по акаунтах",
   "group_reasoning_title": "Групувати thinking-моделі",
   "group_reasoning_desc": "Об'єднує (low), (medium), (high), (xhigh) в одну базову модель",
   "btn_test_dialog": "Діагностика",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Анімація оновлення цифр",
   "lbl_animate_ui_numbers_desc": "Плавний ривковий перерахунок цифр у статистиці, квотах та кулдаунах",
   "btn_adding_token": "Додавання",
-  "btn_add_failed": "Помилка"
+  "btn_add_failed": "Помилка",
+  "lbl_auto_quota_reserve": "Автозбереження резерву квоти",
+  "lbl_auto_quota_reserve_desc": "Автоматично вимикати акаунт при зниженні 5г або тижневої квоти до порогу (завершивши поточний запит) і вмикати при відновленні"
 }

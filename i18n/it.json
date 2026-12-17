@@ -28,7 +28,7 @@
   "btn_enable": "Abilita",
   "btn_disable": "Disabilita",
   "mod_title": "Catalogo modelli e strumenti MCP",
-  "mod_subtitle": "Permessi di trasmissione modelli, raggruppamento thinking e Model Context Protocol (MCP)",
+  "mod_subtitle": "Permessi di trasmissione modelli e diagnostica di disponibilità per account",
   "group_reasoning_title": "Raggruppa modelli thinking",
   "group_reasoning_desc": "Unisce le varianti di ragionamento (low), (medium), (high), (xhigh) in un unico modello base",
   "btn_test_dialog": "Diagnostica",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Animazione numeri",
   "lbl_animate_ui_numbers_desc": "Anima a scatti i numeri in statistiche, quote e cooldown",
   "btn_adding_token": "Aggiunta",
-  "btn_add_failed": "Fallito"
+  "btn_add_failed": "Fallito",
+  "lbl_auto_quota_reserve": "Riserva quota automatica",
+  "lbl_auto_quota_reserve_desc": "Disattiva automaticamente l account quando la quota 5h o settimanale scende alla soglia (completa la richiesta corrente) e riattiva al ripristino"
 }

@@ -486,6 +486,7 @@ PATCH  ${b}/api/v1/settings                # Update settings JSON`;
   document.getElementById('gHundredths').checked = !!cfg.quota_show_hundredths;
   document.getElementById('gHideBrand').checked = !!cfg.hide_sidebar_brand;
   document.getElementById('gAnimateNums').checked = cfg.animate_ui_numbers !== false;
+  document.getElementById('gAutoQuotaReserve').checked = cfg.auto_quota_reserve_enabled !== false;
   document.getElementById('gShowLogs').checked = cfg.show_logs_tab !== false;
   document.getElementById('gShowStats').checked = cfg.show_stats_tab !== false;
   document.getElementById('gNotifyUpd').checked = cfg.notify_on_updates !== false;
@@ -733,6 +734,7 @@ async function saveGeneralSettings() {
       quota_show_hundredths: document.getElementById('gHundredths').checked,
       hide_sidebar_brand: document.getElementById('gHideBrand').checked,
       animate_ui_numbers: document.getElementById('gAnimateNums').checked,
+      auto_quota_reserve_enabled: document.getElementById('gAutoQuotaReserve').checked,
       show_logs_tab: document.getElementById('gShowLogs').checked,
       show_stats_tab: document.getElementById('gShowStats').checked,
       notify_on_updates: document.getElementById('gNotifyUpd').checked,

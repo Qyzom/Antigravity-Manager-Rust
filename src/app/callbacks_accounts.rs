@@ -207,6 +207,7 @@ pub fn register_account_callbacks(
                     device_profile: Some(amr::config::DeviceProfile::generate()),
                     proxy_url: proxy_opt,
                     available_models: acc_models,
+                    auto_disabled_by_quota_reserve: false,
                 };
 
                 let new_acc_id = new_acc.id.clone();
@@ -267,6 +268,7 @@ pub fn register_account_callbacks(
                 if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
                     acc.is_active = false;
                     acc.status = "DISABLED".to_string();
+                    acc.auto_disabled_by_quota_reserve = false;
                 }
                 cfg.rebuild_models_from_accounts();
             }
@@ -321,6 +323,7 @@ pub fn register_account_callbacks(
                             acc.is_active = true;
                             acc.status = "ACTIVE".to_string();
                             acc.error_message = None;
+                            acc.auto_disabled_by_quota_reserve = false;
                         }
                         cfg.rebuild_models_from_accounts();
                     }

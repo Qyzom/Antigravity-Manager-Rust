@@ -172,6 +172,8 @@ fn is_non_chat_model(id: &str) -> bool {
     let lower = id.to_lowercase();
     lower.contains("transcribe")
         || lower.contains("image")
+        || lower.contains("banana")
+        || lower.contains("imagen")
         || lower.contains("stt")
         || lower.contains("tts")
 }

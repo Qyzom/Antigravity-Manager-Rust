@@ -28,7 +28,7 @@
   "btn_enable": "启用",
   "btn_disable": "禁用",
   "mod_title": "模型目录与 MCP 工具",
-  "mod_subtitle": "配置模型广播权限、思考参数转换与 Model Context Protocol (MCP) 服务",
+  "mod_subtitle": "模型广播权限与各账号实时可用性诊断",
   "group_reasoning_title": "合并思考级别模型",
   "group_reasoning_desc": "将 (low)、(medium)、(high)、(xhigh) 思考变体合并为目录中的单一基础模型",
   "btn_test_dialog": "诊断",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "数字跳变动画",
   "lbl_animate_ui_numbers_desc": "在统计、配额和冷却倒计时中以步进动画更新数字",
   "btn_adding_token": "添加中",
-  "btn_add_failed": "失败"
+  "btn_add_failed": "失败",
+  "lbl_auto_quota_reserve": "自动保留配额余量",
+  "lbl_auto_quota_reserve_desc": "当 5 小时或每周配额降至保护阈值时自动停用账号（完成当前请求），配额恢复后自动重新启用"
 }

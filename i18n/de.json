@@ -28,7 +28,7 @@
   "btn_enable": "Aktivieren",
   "btn_disable": "Deaktivieren",
   "mod_title": "Modellkatalog & MCP",
-  "mod_subtitle": "Modellfreigaben, Thinking-Gruppierung und MCP-Tools",
+  "mod_subtitle": "Modellfreigaben und Live-Verfügbarkeitsdiagnose pro Konto",
   "group_reasoning_title": "Thinking-Modelle gruppieren",
   "group_reasoning_desc": "Fasst (low), (medium), (high), (xhigh) zu einem Basismodell zusammen",
   "btn_test_dialog": "Diagnose",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Zahlen-Animation",
   "lbl_animate_ui_numbers_desc": "Ändernde Zahlen in Statistiken, Kontingenten und Cooldowns animieren",
   "btn_adding_token": "Hinzufügen",
-  "btn_add_failed": "Fehlgeschlagen"
+  "btn_add_failed": "Fehlgeschlagen",
+  "lbl_auto_quota_reserve": "Kontingent-Reserve automatisch schützen",
+  "lbl_auto_quota_reserve_desc": "Konto automatisch deaktivieren, wenn 5h- oder Wochenkontingent den Schwellenwert erreicht (laufende Anfrage wird beendet), und bei Erholung reaktivieren"
 }

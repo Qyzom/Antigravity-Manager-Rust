@@ -489,6 +489,8 @@ pub struct TranslationBundle {
     pub lbl_animate_ui_numbers_desc: String,
     pub btn_adding_token: String,
     pub btn_add_failed: String,
+    pub lbl_auto_quota_reserve: String,
+    pub lbl_auto_quota_reserve_desc: String,
 }
 
 pub fn get_translations(lang: Language) -> TranslationBundle {

@@ -244,6 +244,8 @@ pub struct UpstreamAccount {
     pub proxy_url: Option<String>,
     #[serde(default)]
     pub available_models: Vec<AccountModelStatus>,
+    #[serde(default)]
+    pub auto_disabled_by_quota_reserve: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -301,6 +303,7 @@ impl Default for UpstreamAccount {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         }
     }
 }

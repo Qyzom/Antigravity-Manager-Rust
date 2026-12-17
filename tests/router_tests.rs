@@ -42,6 +42,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         assert_eq!(
@@ -108,6 +109,7 @@ mod tests {
             id: "acc_broadcast".into(),
             api_key: "test_token".into(),
             is_active: true,
+            auto_disabled_by_quota_reserve: false,
             available_models: vec![
                 AccountModelStatus {
                     id: "claude-sonnet-4-6".into(),
@@ -649,6 +651,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         let acc_b = UpstreamAccount {
@@ -679,6 +682,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         cfg.accounts = vec![acc_a.clone(), acc_b.clone()];
@@ -746,6 +750,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         // Account 2: Pro tier, Claude quota 60%, Gemini 90%
@@ -777,6 +782,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         cfg.accounts = vec![acc_free.clone(), acc_pro.clone()];
@@ -1034,6 +1040,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         let acc_healthy = UpstreamAccount {
@@ -1064,6 +1071,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         let acc_error = UpstreamAccount {
@@ -1094,6 +1102,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         cfg.accounts = vec![acc_low.clone(), acc_healthy.clone(), acc_error.clone()];
@@ -1222,6 +1231,7 @@ mod tests {
         cfg.accounts.push(UpstreamAccount {
             id: "acc1".into(),
             is_active: true,
+            auto_disabled_by_quota_reserve: false,
             available_models: vec![
                 AccountModelStatus {
                     id: "gemini-3.8-flash-low".into(),
@@ -1574,6 +1584,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         assert_eq!(resolve_model("gemini-3.1-flash-image", &account), "gemini-3.1-flash-image");
@@ -1628,6 +1639,7 @@ mod tests {
             id: "acc_ds".into(),
             api_key: "test_token".into(),
             is_active: true,
+            auto_disabled_by_quota_reserve: false,
             available_models: vec![
                 AccountModelStatus {
                     id: "gemini-3.8-flash-high".into(),
@@ -1721,6 +1733,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
 
         let (m_low, eff_low) = resolve_model_with_effort("gemini-3.8-flash", &acc, Some(ReasoningEffort::Low));
@@ -1765,6 +1778,7 @@ mod tests {
         cfg.accounts.push(UpstreamAccount {
             id: "acc_mm".into(),
             is_active: true,
+            auto_disabled_by_quota_reserve: false,
             available_models: vec![
                 AccountModelStatus {
                     id: "gemini-3.8-flash".into(),
@@ -1827,6 +1841,7 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            auto_disabled_by_quota_reserve: false,
         };
         assert_eq!(resolve_model("gemini-3.5-transcribe", &acc), "gemini-3.5-transcribe");
         assert_eq!(resolve_model("web-search", &acc), "web-search");
@@ -1966,11 +1981,15 @@ mod tests {
         let raw_disabled = "Model 'gemini-exp' is disabled by administrator in settings.";
         let formatted_ru = format_amr_error_message(raw_disabled, StatusCode::FORBIDDEN, "ru", true);
         assert!(formatted_ru.contains("Model 'gemini-exp' is disabled"));
-        assert!(formatted_ru.starts_with("AMR: Ошибка спуфинга — "));
+        assert!(
+            formatted_ru.starts_with("Model 'gemini-exp' is disabled"),
+            "Disabled model message must be preserved: {}",
+            formatted_ru
+        );
 
         let formatted_en = format_amr_error_message(raw_disabled, StatusCode::FORBIDDEN, "en", true);
         assert!(formatted_en.contains("Model 'gemini-exp' is disabled"));
-        assert!(formatted_en.starts_with("AMR: Spoof error — "));
+        assert!(formatted_en.starts_with("Model 'gemini-exp' is disabled"));
 
         // Standard 429
         let msg_429 = format_amr_error_message("Rate limited", StatusCode::TOO_MANY_REQUESTS, "ru", true);
@@ -2118,7 +2137,7 @@ mod tests {
         // 404 Not Found
         let err_404_ru = format_amr_error_message("", StatusCode::NOT_FOUND, "ru", true);
         assert!(err_404_ru.contains("Запрошенная модель или ресурс не найден"));
-        assert!(err_404_ru.starts_with("AMR: Ошибка спуфинга — "));
+        assert!(err_404_ru.starts_with("AMR: Ошибка запроса — "));
 
         let err_404_en = format_amr_error_message("", StatusCode::NOT_FOUND, "en", true);
         assert!(err_404_en.contains("requested model or resource was not found"));
@@ -2176,6 +2195,7 @@ mod tests {
             claude_weekly_percent: 0,
             gemini_percent: 0,
             gemini_weekly_percent: 0,
+            auto_disabled_by_quota_reserve: false,
             available_models: vec![
                 AccountModelStatus {
                     id: "claude-sonnet-4-6".into(),

@@ -91,6 +91,24 @@ pub fn register_settings_callbacks(
         v_anim.fetch_add(1, Ordering::SeqCst);
     });
 
+    // Toggle auto quota reserve callback
+    let c_res = Arc::clone(&config_arc);
+    let h_res = window_handle.clone();
+    let v_res = Arc::clone(&cfg_version);
+    main_window.on_toggle_auto_quota_reserve(move || {
+        let next_val = {
+            let mut cfg = c_res.write();
+            cfg.auto_quota_reserve_enabled = !cfg.auto_quota_reserve_enabled;
+            cfg.apply_quota_reserve_all();
+            cfg.auto_quota_reserve_enabled
+        };
+        AppConfig::save_in_background(&c_res);
+        if let Some(h) = h_res.upgrade() {
+            h.set_auto_quota_reserve_enabled(next_val);
+        }
+        v_res.fetch_add(1, Ordering::SeqCst);
+    });
+
     // Set routing strategy callback
     let c_strat = Arc::clone(&config_arc);
     let h_strat = window_handle.clone();

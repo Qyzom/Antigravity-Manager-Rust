@@ -250,8 +250,12 @@ impl AppConfig {
                     d
                 };
 
-                let pct = (am.remaining_fraction * 100.0).round().clamp(0.0, 100.0) as i32;
-                let ok_here = acc.is_active && !am.disabled && am.remaining_fraction > 0.0;
+                let pct = if am.remaining_fraction <= 0.005 {
+                    0
+                } else {
+                    (am.remaining_fraction * 100.0).round().clamp(0.0, 100.0) as i32
+                };
+                let ok_here = acc.is_active && !am.disabled && pct > 0;
 
                 let entry = agg.entry(cid.clone()).or_insert_with(|| AggModel {
                     id: cid.clone(),

@@ -28,7 +28,7 @@
   "btn_enable": "Włącz",
   "btn_disable": "Wyłącz",
   "mod_title": "Katalog modeli i narzędzia MCP",
-  "mod_subtitle": "Uprawnienia udostępniania modeli, grupowanie thinking i Model Context Protocol (MCP)",
+  "mod_subtitle": "Uprawnienia udostępniania modeli i diagnostyka dostępności na żywo dla kont",
   "group_reasoning_title": "Grupuj modele thinking",
   "group_reasoning_desc": "Łączy warianty rozumowania (low), (medium), (high), (xhigh) w jeden model bazowy",
   "btn_test_dialog": "Diagnostyka",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Animacja liczb",
   "lbl_animate_ui_numbers_desc": "Animuj skokowo zmieniające się liczby w statystykach, limitach i cooldownach",
   "btn_adding_token": "Dodawanie",
-  "btn_add_failed": "Błąd"
+  "btn_add_failed": "Błąd",
+  "lbl_auto_quota_reserve": "Automatyczna rezerwa limitu",
+  "lbl_auto_quota_reserve_desc": "Automatycznie wyłączaj konto, gdy limit 5h lub tygodniowy spadnie do progu (kończy bieżące żądanie) i włączaj po odnowieniu"
 }

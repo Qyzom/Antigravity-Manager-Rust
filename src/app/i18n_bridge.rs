@@ -378,6 +378,8 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         lbl_animate_ui_numbers_desc: t.lbl_animate_ui_numbers_desc.into(),
         btn_adding_token: t.btn_adding_token.into(),
         btn_add_failed: t.btn_add_failed.into(),
+        lbl_auto_quota_reserve: t.lbl_auto_quota_reserve.into(),
+        lbl_auto_quota_reserve_desc: t.lbl_auto_quota_reserve_desc.into(),
     };
     let cur_upd = ui.get_github_update_status();
     if cur_upd.is_empty()

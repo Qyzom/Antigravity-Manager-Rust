@@ -464,6 +464,7 @@ pub(super) async fn admin_status(
         m.insert("pool_account_refresh_mins".into(), json!(cfg.pool_account_refresh_mins));
         m.insert("cadence_jitter_percent".into(), json!(cfg.cadence_jitter_percent));
         m.insert("animate_ui_numbers".into(), json!(cfg.animate_ui_numbers));
+        m.insert("auto_quota_reserve_enabled".into(), json!(cfg.auto_quota_reserve_enabled));
         m.insert("max_log_entries".into(), json!(cfg.max_log_entries));
     }
 
@@ -553,6 +554,7 @@ pub(super) struct AdminSettingsUpdate {
     pub pool_account_refresh_mins: Option<u32>,
     pub cadence_jitter_percent: Option<u8>,
     pub animate_ui_numbers: Option<bool>,
+    pub auto_quota_reserve_enabled: Option<bool>,
     pub max_log_entries: Option<usize>,
 }
 
@@ -628,6 +630,9 @@ pub(super) async fn admin_update_settings(
         }
         if let Some(v) = body.quota_protection_threshold {
             cfg.quota_protection_threshold = v.min(99);
+            if cfg.apply_quota_reserve_all() {
+                need_rebuild_models = true;
+            }
         }
         if let Some(v) = body.request_timeout_secs {
             cfg.request_timeout_secs = v.clamp(10, 3600);
@@ -785,6 +790,12 @@ pub(super) async fn admin_update_settings(
         if let Some(v) = body.animate_ui_numbers {
             cfg.animate_ui_numbers = v;
         }
+        if let Some(v) = body.auto_quota_reserve_enabled {
+            cfg.auto_quota_reserve_enabled = v;
+            if cfg.apply_quota_reserve_all() {
+                need_rebuild_models = true;
+            }
+        }
         if let Some(v) = body.max_log_entries {
             let clamped = v.clamp(10, 500);
             cfg.max_log_entries = clamped;
@@ -838,6 +849,7 @@ pub(super) async fn admin_toggle_account(
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id) {
             acc.is_active = !acc.is_active;
             now_active = acc.is_active;
+            acc.auto_disabled_by_quota_reserve = false;
             acc.status = if acc.is_active {
                 acc.error_message = None;
                 "ACTIVE".to_string()
@@ -1067,6 +1079,7 @@ pub(super) async fn admin_add_account(
         device_profile: Some(DeviceProfile::generate()),
         proxy_url: proxy_opt,
         available_models: acc_models,
+        auto_disabled_by_quota_reserve: false,
     };
 
     {

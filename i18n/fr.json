@@ -28,7 +28,7 @@
   "btn_enable": "Activer",
   "btn_disable": "Désactiver",
   "mod_title": "Catalogue de modèles & MCP",
-  "mod_subtitle": "Permissions des modèles, groupement thinking et MCP",
+  "mod_subtitle": "Permissions de diffusion des modèles et diagnostic de disponibilité par compte",
   "group_reasoning_title": "Grouper les modèles thinking",
   "group_reasoning_desc": "Fusionne (low), (medium), (high), (xhigh) en un modèle de base",
   "btn_test_dialog": "Diagnostic",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Animation des chiffres",
   "lbl_animate_ui_numbers_desc": "Animer par paliers les chiffres des statistiques, quotas et délais",
   "btn_adding_token": "Ajout",
-  "btn_add_failed": "Échec"
+  "btn_add_failed": "Échec",
+  "lbl_auto_quota_reserve": "Réserve de quota automatique",
+  "lbl_auto_quota_reserve_desc": "Désactiver automatiquement le compte lorsque le quota 5h ou hebdomadaire atteint le seuil (termine la requête en cours) et réactiver après récupération"
 }

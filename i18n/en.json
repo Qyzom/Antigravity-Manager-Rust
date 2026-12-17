@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Stepped Number Animations",
   "lbl_animate_ui_numbers_desc": "Animate changing numbers in statistics, quotas, and cooldowns",
   "btn_adding_token": "Adding",
-  "btn_add_failed": "Failed"
+  "btn_add_failed": "Failed",
+  "lbl_auto_quota_reserve": "Auto-Save Quota Reserve",
+  "lbl_auto_quota_reserve_desc": "Automatically disable account when 5h or weekly quota drops to protection threshold (finishes current request) and re-enable on recovery"
 }

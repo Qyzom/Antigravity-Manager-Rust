@@ -28,7 +28,7 @@
   "btn_enable": "Etkinleştir",
   "btn_disable": "Devre Dışı Bırak",
   "mod_title": "Model Kataloğu ve MCP Araçları",
-  "mod_subtitle": "Model yayın izinleri, thinking gruplama ve Model Context Protocol (MCP)",
+  "mod_subtitle": "Model yayın izinleri ve hesap bazlı canlı erişilebilirlik tanılama",
   "group_reasoning_title": "Thinking modellerini grupla",
   "group_reasoning_desc": "(low), (medium), (high), (xhigh) akıl yürütme varyantlarını tek bir temel modelde birleştirir",
   "btn_test_dialog": "Tanılama",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Sayı Animasyonu",
   "lbl_animate_ui_numbers_desc": "İstatistik, kota ve bekleme sürelerindeki değişen sayıları adımlı canlandır",
   "btn_adding_token": "Ekleniyor",
-  "btn_add_failed": "Başarısız"
+  "btn_add_failed": "Başarısız",
+  "lbl_auto_quota_reserve": "Otomatik Kota Rezervi",
+  "lbl_auto_quota_reserve_desc": "5 saatlik veya haftalık kota koruma eşiğine düştüğünde hesabı otomatik devre dışı bırak (mevcut isteği tamamlar) ve yenilenince tekrar aç"
 }

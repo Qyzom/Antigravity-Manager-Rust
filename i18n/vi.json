@@ -28,7 +28,7 @@
   "btn_enable": "Bật",
   "btn_disable": "Tắt",
   "mod_title": "Danh mục mô hình & Công cụ MCP",
-  "mod_subtitle": "Quyền phát hành mô hình, nhóm thinking và Model Context Protocol (MCP)",
+  "mod_subtitle": "Quyền phát hành mô hình và chẩn đoán khả dụng trực tiếp theo tài khoản",
   "group_reasoning_title": "Nhóm các mô hình thinking",
   "group_reasoning_desc": "Gộp các biến thể suy luận (low), (medium), (high), (xhigh) thành một mô hình cơ sở duy nhất",
   "btn_test_dialog": "Chẩn đoán",
@@ -384,5 +384,7 @@
   "lbl_animate_ui_numbers": "Hiệu ứng nhảy số",
   "lbl_animate_ui_numbers_desc": "Tạo hiệu ứng nhảy số theo từng bước trong thống kê, hạn mức và thời gian chờ",
   "btn_adding_token": "Đang thêm",
-  "btn_add_failed": "Thất bại"
+  "btn_add_failed": "Thất bại",
+  "lbl_auto_quota_reserve": "Tự động giữ hạn mức dự phòng",
+  "lbl_auto_quota_reserve_desc": "Tự động tắt tài khoản khi hạn mức 5h hoặc tuần chạm ngưỡng bảo vệ (hoàn tất yêu cầu hiện tại) và bật lại khi hồi phục"
 }

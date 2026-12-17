@@ -193,6 +193,10 @@ pub struct AppConfig {
     /// Enable stepped counter animations for changing stats, quotas, and cooldowns (default: true).
     #[serde(default = "default_true")]
     pub animate_ui_numbers: bool,
+    /// Automatically disable accounts when 5h or weekly quota reaches `quota_protection_threshold`
+    /// (finishing any active request) and re-enable them when quota recovers (default: true).
+    #[serde(default = "default_true")]
+    pub auto_quota_reserve_enabled: bool,
 }
 
 fn default_notify_quota_threshold() -> u8 {
@@ -375,6 +379,7 @@ impl Default for AppConfig {
             notify_quota_threshold: default_notify_quota_threshold(),
             notify_quota_scope: default_notify_quota_scope(),
             animate_ui_numbers: true,
+            auto_quota_reserve_enabled: true,
         }
     }
 }

@@ -338,16 +338,68 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
     if !standardized {
         return raw.to_string();
     }
-    let lang_norm = lang.to_lowercase();
-    let prefix = match lang_norm.as_str() {
-        "ru" => "AMR: Ошибка спуфинга — ",
-        "zh" => "AMR: 伪装错误 — ",
-        _ => "AMR: Spoof error — ",
-    };
-    if raw.starts_with(prefix) {
+    if raw.starts_with("AMR: ") {
         return raw.to_string();
     }
+    let lang_norm = lang.to_lowercase();
     let lower_raw = raw.to_lowercase();
+    let is_ru = lang_norm == "ru";
+    let is_zh = lang_norm == "zh";
+
+    let prefix = match status {
+        StatusCode::TOO_MANY_REQUESTS => {
+            if lower_raw.contains("model_capacity_exhausted") || lower_raw.contains("capacity") {
+                if is_ru { "AMR: Нагрузка серверов — " } else if is_zh { "AMR: 服务器拥堵 — " } else { "AMR: Server Capacity — " }
+            } else if is_ru {
+                "AMR: Лимит — "
+            } else if is_zh {
+                "AMR: 限流/配额 — "
+            } else {
+                "AMR: Limit — "
+            }
+        }
+        StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND | StatusCode::PAYLOAD_TOO_LARGE => {
+            if is_ru { "AMR: Ошибка запроса — " } else if is_zh { "AMR: 请求错误 — " } else { "AMR: Request Error — " }
+        }
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+            if lower_raw.contains("disabled") && (lower_raw.contains("model") || lower_raw.contains("модел") || lower_raw.contains("unavailable")) {
+                ""
+            } else if lower_raw.contains("validation_required")
+                || lower_raw.contains("subscription_required")
+                || lower_raw.contains("account_disabled")
+                || lower_raw.contains("tos_violation")
+                || lower_raw.contains("invalid_grant")
+                || lower_raw.contains("expired")
+                || lower_raw.contains("unauthenticated")
+            {
+                if is_ru { "AMR: Ошибка аккаунта — " } else if is_zh { "AMR: 账号认证 — " } else { "AMR: Auth Error — " }
+            } else if is_ru {
+                "AMR: Ошибка доступа / спуфинга — "
+            } else if is_zh {
+                "AMR: 访问/伪装错误 — "
+            } else {
+                "AMR: Access / Spoof Error — "
+            }
+        }
+        StatusCode::SERVICE_UNAVAILABLE => {
+            if lower_raw.contains("overloaded") || lower_raw.contains("capacity") || lower_raw.contains("upstream") {
+                if is_ru { "AMR: Ошибка сервера — " } else if is_zh { "AMR: 服务器错误 — " } else { "AMR: Server Error — " }
+            } else if is_ru {
+                "AMR: Пул аккаунтов — "
+            } else if is_zh {
+                "AMR: 账号池 — "
+            } else {
+                "AMR: Pool — "
+            }
+        }
+        StatusCode::REQUEST_TIMEOUT | StatusCode::GATEWAY_TIMEOUT | StatusCode::BAD_GATEWAY | StatusCode::INTERNAL_SERVER_ERROR => {
+            if is_ru { "AMR: Ошибка сервера — " } else if is_zh { "AMR: 服务器错误 — " } else { "AMR: Server Error — " }
+        }
+        _ => {
+            if is_ru { "AMR: Ошибка — " } else if is_zh { "AMR: 错误 — " } else { "AMR: Error — " }
+        }
+    };
+
     let detail = match status {
         StatusCode::TOO_MANY_REQUESTS => {
             if lower_raw.contains("probing") || lower_raw.contains("probe") {

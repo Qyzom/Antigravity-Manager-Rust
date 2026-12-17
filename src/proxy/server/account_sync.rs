@@ -143,6 +143,7 @@ pub async fn sync_account_quota_and_models(
                         .balancer
                         .reconcile_synced_account_models(acc_id, &acc.available_models);
                 }
+                cfg.apply_quota_reserve_for_account(acc_id);
                 cfg.rebuild_models_from_accounts();
             }
             {
