@@ -286,7 +286,20 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.4.2":
+          if ver == "1.4.3":
+              print("""AMR 1.4.3 is a focused bug-fix and hardening release across the proxy handlers, quota/model catalog, config persistence, connectors, Web Admin UI, and CI/Docker builds.\n""")
+              print("### Proxy and Routing Fixes\n")
+              print("- **Media & STT Model Isolation:** image generation, STT/TTS, audio, and video models are always treated as experimental and excluded from `/v1/models`, `/v1beta/models`, UI catalogs, and chat connector auto-sync when `show_experimental_models` is disabled, regardless of upstream curated/recommended flags.")
+              print("- **Gemini & Responses Telemetry Fixes:** fixed swapped token arguments in Gemini `record_detailed_request_full`, enabled `stream_options.include_usage` for streaming `/v1/responses`, raised the Responses stream accumulation cap to 1 MiB, and fixed `effort_str` telemetry after `thinking_off_to_low`.")
+              print("- **Audio & Routing Error Accuracy:** `/v1/audio/transcriptions` now validates the multipart `model` field after parsing and records lockouts against the resolved model; Gemini routing errors return `NOT_FOUND` for 404 instead of `RESOURCE_EXHAUSTED`; `refresh_singleflight_lock` evicts idle entries.")
+              print("\n### Config, Antigravity and Connectors\n")
+              print("- **Persistence & Migration Safety:** `AppConfig::save()` now respects custom/env config paths (`AMR_CONFIG`), `load()` preserves `QUOTA_RESERVE` and marks migrated fields dirty, portable storage migration copies `stats.json` and `thought_cache.json` both ways, and `rebuild_models_from_accounts` / `set_official_model_catalog` preserve existing catalog data.")
+              print("- **Antigravity Protocol & Sanitizer:** `fold_system_instruction_into_contents` validates parts/contents before removing `systemInstruction`, `thought_cache` uses coalescing single-worker persistence with fsync, `response.rs` maps `MAX_TOKENS` and safety finish reasons accurately, and markdown code fences are tracked properly in prompt/system sanitizers.")
+              print("- **Connector Hardening:** `sync_connector` skips missing files when disabled, `atomic_write` preserves permissions and calls `sync_all()`, and Codex/Gemini `.env` writers handle orphan markers and `export KEY=...` lines cleanly.")
+              print("\n### Web Admin UI, Server and CI\n")
+              print("- **Web Admin UI Fixes:** fixed `show_logs_tab` so hiding the tab no longer disables traffic logging, added Web Admin password management with `AMR_ADMIN_PASSWORD` env awareness, prevented poll responses from overwriting unsaved edits, and expanded `/api/v1/accounts`, `/api/v1/models`, and `/api/v1/settings` payloads.")
+              print("- **Headless Server & CI:** `amr-server` now respects persisted `web_admin_enabled` when `AMR_WEB_ADMIN` and `--no-web-admin` are not set; `Dockerfile` builds `amr-server` with `--no-default-features --features web-admin`; CI now runs `web-admin` tests, clippy, and `amr-server` checks.")
+          elif ver == "1.4.2":
               print("""AMR 1.4.2 is a **large** release: 65 files changed, ~3,300 lines added across the proxy engine, load balancer, catalog, Desktop UI (Slint), Web Admin UI, connector pipeline and all 14 locales. It is not a minor patch — it brings automatic quota-reserve protection, exact upstream quota lockouts, non-blocking OAuth onboarding, a rewritten logs/stats pipeline, stepped UI animations, a full Desktop/Web parity pass, and a shared upstream-failure refactor.\n""")
               print("### New Features\n")
               print("- **Auto-Save Quota Reserve (`auto_quota_reserve_enabled`, enabled by default):** monitors both the **5-hour** and **weekly** quota windows for every account. When active quota drops to `quota_protection_threshold` (default 10%), the account is moved to `QUOTA_RESERVE` **without interrupting the in-flight request**, and is automatically re-enabled in the background as soon as quota recovers. Manually disabled accounts are never touched. Configurable in **Settings** on both Desktop and Web Admin.")
