@@ -30,7 +30,11 @@ pub async fn sync_account_quota_and_models(
     };
 
     let mut fetched_tier = None;
-    if ensure_project_id {
+    // A manual refresh previously paid for an extra loadCodeAssist round-trip even when the
+    // account already had a valid project_id. Only resolve it when it is actually missing.
+    let needs_project_lookup =
+        ensure_project_id && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"));
+    if needs_project_lookup {
         let (pid_opt, tier) = crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
             &client,
             &token,
@@ -70,7 +74,9 @@ pub async fn sync_account_quota_and_models(
                 refresh_account_token_and_save(app_state, &acc_snapshot).await
             {
                 token = fresh_token;
-                if ensure_project_id {
+                if ensure_project_id
+                    && (pid.is_none() || pid.as_deref() == Some("aicode-consumers"))
+                {
                     let (pid_opt, tier) =
                         crate::proxy::antigravity::fetch_project_and_optional_tier_with_ua(
                             &client,
@@ -130,6 +136,8 @@ pub async fn sync_account_quota_and_models(
                         acc.error_message = None;
                         acc.status = if acc.is_active {
                             "ACTIVE".to_string()
+                        } else if acc.auto_disabled_by_quota_reserve {
+                            "QUOTA_RESERVE".to_string()
                         } else {
                             "DISABLED".to_string()
                         };

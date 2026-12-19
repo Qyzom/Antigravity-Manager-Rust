@@ -190,14 +190,17 @@ pub fn spawn_background_tasks(
                     let cfg = bg_cfg.read();
                     cfg.accounts
                         .iter()
-                        .find(|a| active_id.as_deref() == Some(&a.id) && a.is_active)
+                        .find(|a| {
+                            active_id.as_deref() == Some(&a.id)
+                                && (a.is_active || a.auto_disabled_by_quota_reserve)
+                        })
                         .map(|a| a.id.clone())
                 };
 
                 if let Some(id) = active_acc_id {
-                    if !bg_balancer.is_account_quota_locked(&id) {
-                        sync_account_quota_and_models(&bg_state, &id, false, false).await;
-                    }
+                    // Quota lockouts must only pause request routing, never quota sync:
+                    // the sync is what detects quota recovery and re-enables the account.
+                    sync_account_quota_and_models(&bg_state, &id, false, false).await;
                 }
             }
 
@@ -218,7 +221,9 @@ pub fn spawn_background_tasks(
                         .iter()
                         .filter(|a| {
                             (a.is_active || a.auto_disabled_by_quota_reserve)
-                                && active_id.as_deref() != Some(&a.id)
+                                // An auto-disabled account may still be the selected active
+                                // account; it is refreshed by the active loop above.
+                                && !(a.is_active && active_id.as_deref() == Some(&a.id))
                                 && !(a.status == "ERROR" && a.refresh_token.is_none())
                         })
                         .map(|a| a.id.clone())
@@ -226,9 +231,6 @@ pub fn spawn_background_tasks(
                 };
 
                 for (idx, id) in pool_account_ids.into_iter().enumerate() {
-                    if bg_balancer.is_account_quota_locked(&id) {
-                        continue;
-                    }
                     if idx > 0 {
                         tokio::time::sleep(Duration::from_millis(AppConfig::random_delay_ms(
                             250, 750,

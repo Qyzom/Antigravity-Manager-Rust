@@ -110,7 +110,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let cfg = startup_state.config.read();
                 cfg.accounts
                     .iter()
-                    .filter(|a| a.is_active && !(a.status == "ERROR" && a.refresh_token.is_none()))
+                    .filter(|a| {
+                        (a.is_active || a.auto_disabled_by_quota_reserve)
+                            && !(a.status == "ERROR" && a.refresh_token.is_none())
+                    })
                     .map(|a| a.id.clone())
                     .collect()
             };
@@ -140,7 +143,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let cfg = bg_state.config.read();
                     cfg.accounts
                         .iter()
-                        .filter(|a| a.is_active && !(a.status == "ERROR" && a.refresh_token.is_none()))
+                        .filter(|a| {
+                            (a.is_active || a.auto_disabled_by_quota_reserve)
+                                && !(a.status == "ERROR" && a.refresh_token.is_none())
+                        })
                         .map(|a| a.id.clone())
                         .collect()
                 };

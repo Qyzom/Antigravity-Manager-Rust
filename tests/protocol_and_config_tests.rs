@@ -1561,4 +1561,65 @@ mod tests {
         assert_eq!(full.request_body, "{\"big\":\"req\"}");
         assert_eq!(full.response_body, "{\"big\":\"resp\"}");
     }
+
+    #[test]
+    fn test_quota_reserve_disables_and_reenables_on_recovery() {
+        let mut cfg = AppConfig::default();
+        cfg.auto_quota_reserve_enabled = true;
+        cfg.quota_protection_threshold = 10;
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc-quota".into(),
+            name: "Quota Account".into(),
+            is_active: true,
+            claude_percent: 0,
+            claude_weekly_percent: 0,
+            gemini_percent: 0,
+            gemini_weekly_percent: 0,
+            ..Default::default()
+        });
+
+        assert!(cfg.apply_quota_reserve_for_account("acc-quota"));
+        let acc = cfg.accounts.iter().find(|a| a.id == "acc-quota").unwrap();
+        assert!(!acc.is_active);
+        assert!(acc.auto_disabled_by_quota_reserve);
+        assert_eq!(acc.status, "QUOTA_RESERVE");
+
+        // Recovery: one family has both 5h and weekly windows above the threshold.
+        {
+            let acc = cfg.accounts.iter_mut().find(|a| a.id == "acc-quota").unwrap();
+            acc.claude_percent = 50;
+            acc.claude_weekly_percent = 50;
+        }
+
+        assert!(cfg.apply_quota_reserve_for_account("acc-quota"));
+        let acc = cfg.accounts.iter().find(|a| a.id == "acc-quota").unwrap();
+        assert!(acc.is_active);
+        assert!(!acc.auto_disabled_by_quota_reserve);
+        assert_eq!(acc.status, "ACTIVE");
+    }
+
+    #[test]
+    fn test_quota_reserve_keeps_status_while_still_below_threshold() {
+        let mut cfg = AppConfig::default();
+        cfg.auto_quota_reserve_enabled = true;
+        cfg.quota_protection_threshold = 10;
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc-quota".into(),
+            name: "Quota Account".into(),
+            is_active: false,
+            status: "QUOTA_RESERVE".into(),
+            auto_disabled_by_quota_reserve: true,
+            claude_percent: 5,
+            claude_weekly_percent: 5,
+            gemini_percent: 5,
+            gemini_weekly_percent: 5,
+            ..Default::default()
+        });
+
+        assert!(!cfg.apply_quota_reserve_for_account("acc-quota"));
+        let acc = cfg.accounts.iter().find(|a| a.id == "acc-quota").unwrap();
+        assert!(!acc.is_active);
+        assert!(acc.auto_disabled_by_quota_reserve);
+        assert_eq!(acc.status, "QUOTA_RESERVE");
+    }
 }

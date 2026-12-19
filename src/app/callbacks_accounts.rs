@@ -412,11 +412,11 @@ pub fn register_account_callbacks(
         v_ref.fetch_add(1, Ordering::SeqCst);
 
         tokio::spawn(async move {
-            let (sync_ok, health) = tokio::join!(
-                sync_account_quota_and_models(&state_clone, &id_str, true, true),
-                amr::proxy::server::run_account_health_check(&state_clone, &id_str)
-            );
-            let success = sync_ok && health.0;
+            // Manual quota refresh is intentionally quota-only: the previous
+            // sync+health join could keep the spinner for the full health-check
+            // timeout (up to 12s) even after the quota had already been updated.
+            // Health testing remains available via the separate "Test Account" action.
+            let success = sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
             if success {
                 state_clone.balancer.reset_health(&id_str);
             }
