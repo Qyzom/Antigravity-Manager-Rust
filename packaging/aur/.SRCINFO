@@ -1,6 +1,6 @@
 pkgbase = antigravity-manager-rust
 	pkgdesc = Ultra-lightweight AI API proxy & protocol emulator in Rust (Antigravity Manager Rust)
-	pkgver = 1.4.2
+	pkgver = 1.4.3
 	pkgrel = 1
 	url = https://github.com/Qyzom/Antigravity-Manager-Rust
 	arch = x86_64
@@ -13,7 +13,7 @@ pkgbase = antigravity-manager-rust
 	depends = libxkbcommon
 	depends = hicolor-icon-theme
 	provides = amr
-	source = antigravity-manager-rust-1.4.2.tar.gz::https://github.com/Qyzom/Antigravity-Manager-Rust/archive/refs/tags/v1.4.2.tar.gz
+	source = antigravity-manager-rust-1.4.3.tar.gz::https://github.com/Qyzom/Antigravity-Manager-Rust/archive/refs/tags/v1.4.3.tar.gz
 	sha256sums = SKIP
 
 pkgname = antigravity-manager-rust

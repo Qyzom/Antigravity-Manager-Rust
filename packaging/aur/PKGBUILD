@@ -1,6 +1,6 @@
 # Maintainer: Qyzom <qyzom@aster.cx>
 pkgname=antigravity-manager-rust
-pkgver=1.4.2
+pkgver=1.4.3
 pkgrel=1
 pkgdesc="Ultra-lightweight AI API proxy & protocol emulator in Rust (Antigravity Manager Rust)"
 arch=('x86_64' 'aarch64')
