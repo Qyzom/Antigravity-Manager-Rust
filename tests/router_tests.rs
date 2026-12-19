@@ -484,8 +484,11 @@ mod tests {
         assert_eq!(oai.choices[0].finish_reason.as_deref(), Some("stop"));
     }
 
+    static THOUGHT_CACHE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn test_thought_signature_cache_and_turn2_handling() {
+        let _guard = THOUGHT_CACHE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use amr::proxy::antigravity::{
             build_antigravity_payload, get_thought_signature, record_thought_signature,
         };
@@ -1949,6 +1952,7 @@ mod tests {
 
     #[test]
     fn test_thought_signature_cache_fifo_eviction() {
+        let _guard = THOUGHT_CACHE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use amr::proxy::antigravity::{get_thought_signature, record_thought_signature};
 
         let unique_prefix = uuid::Uuid::new_v4().simple().to_string();
