@@ -1,8 +1,9 @@
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -35,34 +36,79 @@ fn get_signature_cache() -> &'static RwLock<ThoughtSignatureCache> {
     })
 }
 
-fn persist_cache_snapshot(snapshot: ThoughtSignatureCache) {
-    let task = move || {
-        let path = cache_file_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-            if let Ok(json) = serde_json::to_string(&snapshot) {
-                if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
-                    if tmp.write_all(json.as_bytes()).is_ok() && tmp.flush().is_ok() {
-                        let _ = tmp.persist(&path);
-                    }
+fn write_cache_snapshot(snapshot: &ThoughtSignatureCache) {
+    let path = cache_file_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+        if let Ok(json) = serde_json::to_string(snapshot) {
+            if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
+                if tmp.write_all(json.as_bytes()).is_ok()
+                    && tmp.flush().is_ok()
+                    && tmp.as_file().sync_all().is_ok()
+                {
+                    let _ = tmp.persist(&path);
                 }
             }
         }
-    };
-    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        handle.spawn_blocking(task);
-    } else if !cfg!(test) {
-        task();
     }
 }
 
-static INSERT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PENDING_SNAPSHOT: OnceLock<Mutex<Option<(u64, ThoughtSignatureCache)>>> = OnceLock::new();
+static PERSIST_WORKER_RUNNING: AtomicBool = AtomicBool::new(false);
+
+fn pending_snapshot() -> &'static Mutex<Option<(u64, ThoughtSignatureCache)>> {
+    PENDING_SNAPSHOT.get_or_init(|| Mutex::new(None))
+}
+
+/// Coalescing background writer: persists the newest snapshot on a single
+/// worker so out-of-order blocking tasks can never roll the cache back.
+fn persist_cache_snapshot(snapshot: ThoughtSignatureCache, revision: u64) {
+    {
+        let mut pending = pending_snapshot().lock();
+        if pending
+            .as_ref()
+            .is_none_or(|(pending_rev, _)| revision > *pending_rev)
+        {
+            *pending = Some((revision, snapshot));
+        }
+    }
+    if PERSIST_WORKER_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+
+    let run_worker = move || loop {
+        let next = pending_snapshot().lock().take();
+        if let Some((_, snap)) = next {
+            write_cache_snapshot(&snap);
+            continue;
+        }
+        PERSIST_WORKER_RUNNING.store(false, Ordering::Release);
+        // Close the race where a producer enqueued right before the flag reset.
+        if pending_snapshot().lock().is_some()
+            && !PERSIST_WORKER_RUNNING.swap(true, Ordering::AcqRel)
+        {
+            continue;
+        }
+        break;
+    };
+
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn_blocking(run_worker);
+    } else if !cfg!(test) {
+        run_worker();
+    } else {
+        PERSIST_WORKER_RUNNING.store(false, Ordering::Release);
+        let _ = pending_snapshot().lock().take();
+    }
+}
+
+static INSERT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub fn record_thought_signature(call_id: &str, tool_name: &str, sig: &str) {
     if call_id.is_empty() || sig.is_empty() {
         return;
     }
-    let count = INSERT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    let revision = INSERT_COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
     let snapshot = {
         let mut cache = get_signature_cache().write();
         if !cache.by_call_id.contains_key(call_id) {
@@ -80,15 +126,9 @@ pub fn record_thought_signature(call_id: &str, tool_name: &str, sig: &str) {
         if !tool_name.is_empty() {
             cache.call_id_to_name.insert(call_id.to_string(), tool_name.to_string());
         }
-        if count.is_multiple_of(10) {
-            Some(cache.clone())
-        } else {
-            None
-        }
+        cache.clone()
     };
-    if let Some(snap) = snapshot {
-        persist_cache_snapshot(snap);
-    }
+    persist_cache_snapshot(snapshot, revision);
 }
 
 pub fn get_thought_signature(call_id: &str) -> Option<String> {

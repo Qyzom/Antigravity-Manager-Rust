@@ -114,6 +114,9 @@ fn refresh_singleflight_lock(account_id: &str) -> Arc<tokio::sync::Mutex<()>> {
     > = std::sync::OnceLock::new();
     let map = LOCKS.get_or_init(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
     let mut guard = map.lock();
+    if guard.len() >= 64 {
+        guard.retain(|_, v| Arc::strong_count(v) > 1);
+    }
     guard
         .entry(account_id.to_string())
         .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
@@ -1215,7 +1218,7 @@ async fn list_models(State(state): State<AppState>) -> impl IntoResponse {
 
 async fn list_gemini_models(State(state): State<AppState>) -> impl IntoResponse {
     let cfg = state.config.read();
-    let gemini_list = crate::proxy::mappers::gemini::build_gemini_models_list(&cfg.models, cfg.effective_hide_unavailable());
+    let gemini_list = crate::proxy::mappers::gemini::build_gemini_models_list(&cfg);
     Json(gemini_list)
 }
 
@@ -1415,7 +1418,11 @@ async fn gemini_content(
                         "error": {
                             "code": status.as_u16(),
                             "message": msg,
-                            "status": if status == StatusCode::SERVICE_UNAVAILABLE { "UNAVAILABLE" } else { "RESOURCE_EXHAUSTED" }
+                            "status": match status {
+                                StatusCode::SERVICE_UNAVAILABLE => "UNAVAILABLE",
+                                StatusCode::NOT_FOUND => "NOT_FOUND",
+                                _ => "RESOURCE_EXHAUSTED",
+                            }
                         }
                     })),
                 )
@@ -1737,7 +1744,7 @@ async fn gemini_content(
                     Some(merged)
                 };
 
-                let (in_tok, out_tok, think_tok) = parsed_json
+                let (in_tok, out_tok, think_tok, cached_tok) = parsed_json
                     .as_ref()
                     .and_then(|v| v.get("response").unwrap_or(v).get("usageMetadata"))
                     .map(|u| {
@@ -1745,19 +1752,20 @@ async fn gemini_content(
                             u.get("promptTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
                             u.get("candidatesTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
                             u.get("thoughtsTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                            u.get("cachedContentTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
                         )
                     })
-                    .unwrap_or((0, 0, 0));
+                    .unwrap_or((0, 0, 0, 0));
 
                 state.stats.record_detailed_request_full(
                     "POST",
                     "/v1beta/models:generateContent",
                     &requested_model,
                     200,
+                    in_tok.saturating_add(out_tok).saturating_add(think_tok),
                     in_tok,
                     out_tok,
-                    think_tok,
-                    0,
+                    cached_tok,
                     lat,
                     &account.name,
                     "",

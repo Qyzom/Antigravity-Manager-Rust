@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const MAX_ACCUMULATED_TEXT_BYTES: usize = 65_536;
+const MAX_ACCUMULATED_TEXT_BYTES: usize = 1024 * 1024;
 
 /// Converts an OpenAI Responses API payload (`/v1/responses`, used by Codex CLI)
 /// into an `OpenAIChatRequest`.
@@ -204,7 +204,11 @@ pub fn convert_responses_request_to_chat(body: &Value) -> OpenAIChatRequest {
         max_tokens,
         max_completion_tokens: None,
         reasoning_effort,
-        stream_options: None,
+        stream_options: if stream {
+            Some(json!({"include_usage": true}))
+        } else {
+            None
+        },
         tools,
         tool_choice: body.get("tool_choice").cloned(),
         extra: Default::default(),

@@ -49,10 +49,13 @@ pub fn get_official_hub_user_agent_with_meta(
     let env_ver = std::env::var("AMR_HUB_VERSION")
         .ok()
         .filter(|s| !s.trim().is_empty());
-    let ver = ide_version
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or(env_ver.as_deref())
+    let ver = env_ver
+        .as_deref()
+        .or_else(|| {
+            ide_version
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("AUTO"))
+        })
         .unwrap_or(OFFICIAL_HUB_VERSION);
     let env_cl = std::env::var("AMR_HUB_CL")
         .ok()

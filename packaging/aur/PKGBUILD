@@ -1,6 +1,6 @@
 # Maintainer: Qyzom <qyzom@aster.cx>
 pkgname=antigravity-manager-rust
-pkgver=1.2.0
+pkgver=1.4.2
 pkgrel=1
 pkgdesc="Ultra-lightweight AI API proxy & protocol emulator in Rust (Antigravity Manager Rust)"
 arch=('x86_64' 'aarch64')
@@ -21,7 +21,9 @@ package() {
     cd "Antigravity-Manager-Rust-${pkgver}"
     install -Dm755 "target/release/amr" "$pkgdir/usr/bin/amr"
     install -Dm644 "packaging/linux/amr.desktop" "$pkgdir/usr/share/applications/amr.desktop"
-    install -Dm644 "packaging/linux/amr.metainfo.xml" "$pkgdir/usr/share/metainfo/amr.metainfo.xml"
+    install -d "$pkgdir/usr/share/metainfo"
+    sed -e "s/@VERSION@/${pkgver}/g" -e "s/@DATE@/$(date -u +%Y-%m-%d)/g" \
+        packaging/linux/amr.metainfo.xml > "$pkgdir/usr/share/metainfo/amr.metainfo.xml"
     install -Dm644 "assets/icons/logo_256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/amr.png"
     install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
 }

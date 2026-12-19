@@ -37,22 +37,13 @@ pub fn build_antigravity_from_gemini(
     payload
 }
 
-/// Convert Gemini models list from AMR internal models
-pub fn build_gemini_models_list(
-    models: &[crate::config::ModelCatalogItem],
-    hide_unavailable: bool,
-) -> Value {
-    let list: Vec<Value> = models
+/// Convert Gemini models list from AMR internal models while honoring the same
+/// experimental/media and availability visibility rules as `/v1/models`.
+pub fn build_gemini_models_list(config: &crate::config::AppConfig) -> Value {
+    let list: Vec<Value> = config
+        .models
         .iter()
-        .filter(|m| {
-            if !m.is_enabled {
-                return false;
-            }
-            if hide_unavailable && m.is_unavailable() {
-                return false;
-            }
-            true
-        })
+        .filter(|m| m.is_enabled && config.is_model_visible_in_catalog(m))
         .map(|m| {
             let model_name = format!("models/{}", m.id);
             json!({

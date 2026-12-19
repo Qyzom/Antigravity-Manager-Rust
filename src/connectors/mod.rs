@@ -206,6 +206,10 @@ pub fn active_chat_models(config: &AppConfig) -> Vec<(String, String)> {
 
 pub fn sync_connector(id: &str, config: &AppConfig, enable: bool) -> Result<(), String> {
     let path = connector_config_path(id).ok_or_else(|| format!("Unknown connector: {}", id))?;
+    // Disabling a connector must never create a config file that did not exist.
+    if !enable && !path.exists() {
+        return Ok(());
+    }
     match id {
         "opencode_api" => sync_opencode_api(&path, config, enable),
         "opencode_mcp" => sync_opencode_mcp(&path, config, enable),
@@ -247,12 +251,18 @@ pub fn check_connector_status(id: &str, config: &AppConfig) -> ConnectorSyncStat
         "opencode_mcp" => check_opencode_mcp_status(&path, config),
         "claude_code_api" => check_claude_code_api_status(&path, config),
         "claude_code_mcp" => check_claude_code_mcp_status(&path, config),
-        "codex_api" => {
-            check_codex_block_status(&path, CODEX_API_START, &build_codex_api_block(config))
-        }
-        "codex_mcp" => {
-            check_codex_block_status(&path, CODEX_MCP_START, &build_codex_mcp_block(config))
-        }
+        "codex_api" => check_codex_block_status(
+            &path,
+            CODEX_API_START,
+            CODEX_API_END,
+            &build_codex_api_block(config),
+        ),
+        "codex_mcp" => check_codex_block_status(
+            &path,
+            CODEX_MCP_START,
+            CODEX_MCP_END,
+            &build_codex_mcp_block(config),
+        ),
         "gemini_cli_api" => check_gemini_cli_api_status(&path, config),
         "gemini_cli_mcp" => check_gemini_cli_mcp_status(&path, config),
         "deepseek_harness" => check_deepseek_harness_status(&path, config),

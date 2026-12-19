@@ -375,7 +375,7 @@ impl AppConfig {
             }
         }
 
-        if changed {
+        if changed && self.accounts.iter().any(|a| !a.available_models.is_empty()) {
             self.rebuild_models_from_accounts();
         }
         changed

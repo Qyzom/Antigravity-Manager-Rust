@@ -118,6 +118,11 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     } else if clean.contains("pro") {
         // No `gemini-2.5-pro` in the 2.38.0 catalog; use the official default agent model.
         "gemini-4-hydrogen-high".to_string()
+    } else if matches!(
+        clean,
+        "gemini-2.5-flash" | "gemini-2.5-flash-lite" | "gemini-2.5-flash-thinking"
+    ) {
+        clean.to_string()
     } else if clean.contains("gemini-2.5-flash") {
         "gemini-2.5-flash".to_string()
     } else if clean.contains("gemini-3.1-flash-lite") {
@@ -1017,17 +1022,6 @@ pub fn build_antigravity_payload(
     project_id: Option<&str>,
     reasoning_effort: Option<ReasoningEffort>,
 ) -> Value {
-    build_antigravity_payload_with_meta(req, target_model, project_id, reasoning_effort, None, None)
-}
-
-pub fn build_antigravity_payload_with_meta(
-    req: &OpenAIChatRequest,
-    target_model: &str,
-    project_id: Option<&str>,
-    reasoning_effort: Option<ReasoningEffort>,
-    _platform_override: Option<&str>,
-    _ide_version_override: Option<&str>,
-) -> Value {
     let upstream_model = normalize_antigravity_upstream_model(target_model);
     let lower_target = target_model.to_lowercase();
     let is_image_request =
@@ -1506,24 +1500,6 @@ pub fn build_antigravity_payload_from_claude(
     target_model: &str,
     project_id: Option<&str>,
     reasoning_effort: Option<ReasoningEffort>,
-) -> Value {
-    build_antigravity_payload_from_claude_with_meta(
-        req,
-        target_model,
-        project_id,
-        reasoning_effort,
-        None,
-        None,
-    )
-}
-
-pub fn build_antigravity_payload_from_claude_with_meta(
-    req: &Value,
-    target_model: &str,
-    project_id: Option<&str>,
-    reasoning_effort: Option<ReasoningEffort>,
-    _platform_override: Option<&str>,
-    _ide_version_override: Option<&str>,
 ) -> Value {
     let upstream_model = normalize_antigravity_upstream_model(target_model);
     let lower_target = target_model.to_lowercase();

@@ -5,6 +5,8 @@ let DIRTY = false;
 let LAST_LOGS_VER = null;
 let LAST_ACC_SIG = '';
 let LAST_MODELS_SIG = '';
+let STATUS_SEQ = 0;
+let STATUS_ABORT = null;
 let ADDING_ACCOUNT = false;
 let ADD_FAIL_TIMER = null;
 const ANIM_CACHE = new Map();
@@ -105,13 +107,13 @@ function setSeg(key, val, mark = true) {
   if (mark) setDirty(true);
 }
 async function setLang(code) {
-  if (DIRTY && !confirm('You have unsaved changes. Save language and reload page anyway?')) return;
+  if (DIRTY && !confirm('You have unsaved changes. Save language anyway?')) return;
   SEG.gLang = code;
   document.querySelectorAll('#langGrid .lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === code));
   try {
     await apiPost('admin/api/settings', { language: code });
     setDirty(false);
-    location.reload();
+    await loadStatus();
   } catch (e) {
     alert(e.message);
   }
@@ -183,24 +185,42 @@ async function apiPost(url, body = null) {
   return d;
 }
 
+function showLoginView(expired) {
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('loginView').classList.remove('hidden');
+  document.getElementById('loginErr').textContent = expired ? 'Session expired. Please sign in again.' : '';
+}
+
 async function loadStatus() {
+  const seq = ++STATUS_SEQ;
+  if (STATUS_ABORT) STATUS_ABORT.abort();
+  const ctl = new AbortController();
+  STATUS_ABORT = ctl;
   let r;
   try {
-    r = await fetch('admin/api/status?range=' + encodeURIComponent(STAT_RANGE));
-  } catch (_) {
+    r = await fetch('admin/api/status?range=' + encodeURIComponent(STAT_RANGE), { signal: ctl.signal });
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
     if (!DATA) {
       document.getElementById('loginView').classList.remove('hidden');
       document.getElementById('loginErr').textContent = 'Could not reach the server. Check your connection and try again.';
     }
     return;
+  } finally {
+    if (STATUS_ABORT === ctl) STATUS_ABORT = null;
   }
+  if (seq !== STATUS_SEQ) return;
   if (r.status === 401) {
-    document.getElementById('appView').classList.add('hidden');
-    document.getElementById('loginView').classList.remove('hidden');
+    showLoginView(!!DATA);
     return;
   }
   if (!r.ok) return;
-  DATA = await r.json();
+  const next = await r.json();
+  if (seq !== STATUS_SEQ) return;
+  // Never clobber unsaved edits when a poll response lands mid-edit.
+  if (DIRTY && DATA) return;
+  DATA = next;
+  document.getElementById('loginErr').textContent = '';
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
   renderAll();
@@ -325,7 +345,7 @@ function renderAll() {
   document.getElementById('mGroupThink').checked = !!cfg.group_reasoning_clones;
   document.getElementById('mShowExp').checked = !!cfg.show_experimental_models;
   document.getElementById('mHideUnavail').checked = !!cfg.hide_unavailable_models;
-  const modSig = JSON.stringify(DATA.models.map(m => [m.id, m.is_enabled, m.availability_status, m.quota_percent]));
+  const modSig = JSON.stringify(DATA.models.map(m => [m.id, m.display_name, m.is_enabled, m.supports_thinking, m.availability_status, m.quota_percent, m.notice]));
   if (modSig !== LAST_MODELS_SIG) {
     LAST_MODELS_SIG = modSig;
     renderModels();
@@ -499,26 +519,53 @@ PATCH  ${b}/api/v1/settings                # Update settings JSON`;
   document.getElementById('gDashGemini').checked = cfg.dash_show_gemini_quota !== false;
   document.getElementById('gDashNearest').checked = cfg.dash_show_nearest_reset !== false;
   document.getElementById('gLogWebAdmin').checked = !!cfg.log_web_admin_requests;
+  const passEnv = !!DATA.admin_password_from_env;
+  const passInput = document.getElementById('gAdminPass');
+  if (passInput) {
+    passInput.disabled = passEnv;
+    passInput.value = '';
+    passInput.placeholder = passEnv
+      ? 'Set via AMR_ADMIN_PASSWORD'
+      : (DATA.has_admin_password ? 'Change admin password' : 'Set admin password');
+  }
+  const passHint = document.getElementById('gAdminPassHint');
+  if (passHint) {
+    passHint.textContent = passEnv
+      ? 'Managed by the AMR_ADMIN_PASSWORD environment variable'
+      : 'Used to sign in to the Web Admin UI. Leave blank to keep the current password.';
+  }
 }
 
 function renderModels() {
   if (!DATA) return;
   const q = (document.getElementById('modelSearch').value || '').toLowerCase();
   const list = DATA.models.filter(m => !q || m.id.toLowerCase().includes(q) || m.display_name.toLowerCase().includes(q));
-  document.getElementById('modelList').innerHTML = list.map(m => `
+  const statusMeta = {
+    disabled: ['Disabled', 'err'],
+    unavailable: ['Unavailable', 'err'],
+    exhausted: ['Exhausted', 'warn'],
+    notice: ['Notice', 'warn']
+  };
+  document.getElementById('modelList').innerHTML = list.map(m => {
+    const st = statusMeta[m.availability_status] || ((m.availability_status && m.availability_status !== 'available') ? [m.availability_status, 'warn'] : null);
+    return `
     <div class="model-row">
-      <div class="row" style="min-width:0;flex:1">
-        <strong style="color:#ffffff;font-size:13px">${esc(m.display_name)}</strong>
-        <span class="mono" style="color:var(--dim);font-size:11px">— ${esc(m.id)}</span>
-        ${m.supports_thinking ? '<span class="badge">Thinking</span>' : ''}
-        ${m.notice && m.notice.trim() ? '<span class="badge" style="background:#1e3a8a33;border-color:#3b82f680;color:#60a5fa">Notice</span>' : ''}
-        ${m.availability_status !== 'available' ? '<span class="badge err">Disabled</span>' : ''}
+      <div style="min-width:0;flex:1">
+        <div class="row">
+          <strong style="color:#ffffff;font-size:13px">${esc(m.display_name)}</strong>
+          <span class="mono" style="color:var(--dim);font-size:11px">— ${esc(m.id)}</span>
+          ${m.supports_thinking ? '<span class="badge">Thinking</span>' : ''}
+          ${m.notice && m.notice.trim() ? '<span class="badge" title="' + esc(m.notice) + '" style="background:#1e3a8a33;border-color:#3b82f680;color:#60a5fa">Notice</span>' : ''}
+          ${st ? `<span class="badge ${st[1]}">${esc(st[0])}</span>` : ''}
+        </div>
+        ${m.notice && m.notice.trim() ? `<div style="font-size:10px;color:#93c5fd;margin-top:2px">${esc(m.notice)}</div>` : ''}
       </div>
       <div class="row">
         <button class="btn sm primary" data-id="${encodeURIComponent(m.id)}" onclick="openDiagModal(decodeURIComponent(this.dataset.id))">Diagnostics</button>
         <label class="switch"><input type="checkbox" ${m.is_enabled?'checked':''} data-id="${encodeURIComponent(m.id)}" onchange="toggleModel(decodeURIComponent(this.dataset.id))" /><span class="slider"></span></label>
       </div>
-    </div>`).join('') || '<div class="card" style="color:var(--dim)">No matching models</div>';
+    </div>`;
+  }).join('') || '<div class="card" style="color:var(--dim)">No matching models</div>';
 }
 
 async function quickSaveToggle(patch) {
@@ -620,13 +667,10 @@ function openDiagModal(id) {
   document.getElementById('diagModelId').textContent = id;
   document.getElementById('diagThinkBadge').classList.toggle('hidden', !(m && m.supports_thinking));
   const st = document.getElementById('diagStatusBadge');
-  if (m && m.availability_status !== 'available') {
-    st.textContent = 'Disabled';
-    st.className = 'badge err';
-  } else {
-    st.textContent = 'Available';
-    st.className = 'badge ok';
-  }
+  const diagLabels = { available: 'Available', disabled: 'Disabled', unavailable: 'Unavailable', exhausted: 'Exhausted', notice: 'Notice' };
+  const rawStatus = (m && m.availability_status) || 'available';
+  st.textContent = diagLabels[rawStatus] || rawStatus;
+  st.className = 'badge ' + (rawStatus === 'available' ? 'ok' : (rawStatus === 'exhausted' || rawStatus === 'notice' ? 'warn' : 'err'));
   const nb = document.getElementById('diagNoticeBox');
   if (m && m.notice && m.notice.trim()) {
     nb.innerHTML = '<div style="font-weight:700;color:#60a5fa;margin-bottom:2px">Notice</div><div>' + esc(m.notice) + '</div>';
@@ -725,7 +769,7 @@ async function resetSpoofing() {
 
 async function saveGeneralSettings() {
   try {
-    await apiPost('admin/api/settings', {
+    const payload = {
       language: SEG.gLang,
       quota_view_mode: SEG.gQView,
       active_account_refresh_mins: Number(SEG.gActRef || 2),
@@ -747,7 +791,12 @@ async function saveGeneralSettings() {
       dash_show_gemini_quota: document.getElementById('gDashGemini').checked,
       dash_show_nearest_reset: document.getElementById('gDashNearest').checked,
       log_web_admin_requests: document.getElementById('gLogWebAdmin').checked
-    });
+    };
+    const newPassEl = document.getElementById('gAdminPass');
+    const newPass = newPassEl ? newPassEl.value.trim() : '';
+    if (newPass) payload.new_admin_password = newPass;
+    await apiPost('admin/api/settings', payload);
+    if (newPassEl) newPassEl.value = '';
     setDirty(false);
     await loadStatus();
   } catch (e) { alert(e.message); }
@@ -770,6 +819,11 @@ async function openLog(id) {
   document.getElementById('logModal').classList.remove('hidden');
   try {
     const r = await fetch('admin/api/logs/' + encodeURIComponent(id));
+    if (r.status === 401) {
+      closeModal('logModal');
+      showLoginView(true);
+      return;
+    }
     if (r.ok) {
       const full = await r.json();
       document.getElementById('logModalReq').textContent = full.request_body || '(empty)';
@@ -789,18 +843,20 @@ async function clearLogs() { try { await apiPost('admin/api/logs/clear'); await 
 async function resetStats() { try { await apiPost('admin/api/stats/reset'); await loadStatus(); } catch (e) { alert(e.message); } }
 async function checkUpdates() {
   const btn = document.getElementById('btnCheckUpdates');
+  const resetLabel = 'Check for Updates';
   btn.disabled = true;
   btn.textContent = 'Checking...';
   try {
     const r = await apiPost('admin/api/check-updates');
     if (r.has_update) {
       btn.textContent = 'Update available: ' + r.latest;
+      setTimeout(() => { btn.textContent = resetLabel; }, 8000);
     } else {
       btn.textContent = r.current + ' (Latest)';
-      setTimeout(() => { btn.textContent = 'Check for Updates'; }, 3000);
+      setTimeout(() => { btn.textContent = resetLabel; }, 3000);
     }
   } catch (e) {
-    btn.textContent = 'Check for Updates';
+    btn.textContent = resetLabel;
     alert(e.message);
   } finally {
     btn.disabled = false;

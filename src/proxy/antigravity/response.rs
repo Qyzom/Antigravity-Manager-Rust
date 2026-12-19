@@ -2,6 +2,20 @@ use super::{extract_grounding_info, record_thought_signature};
 use crate::proxy::mappers::openai::*;
 use serde_json::Value;
 
+/// Returns the decoded byte length of a base64 payload (ignoring whitespace).
+pub fn base64_decoded_len(b64: &str) -> usize {
+    let clean: Vec<u8> = b64
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let padding = clean.iter().rev().take_while(|&&b| b == b'=').count().min(2);
+    (clean.len() / 4) * 3 - padding
+}
+
+fn image_size_label(b64: &str) -> usize {
+    base64_decoded_len(b64)
+}
+
 pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value {
     let actual = raw.get("response").unwrap_or(raw);
     let mut text_parts = String::new();
@@ -59,7 +73,7 @@ pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value
                             .and_then(|m| m.as_str())
                             .unwrap_or("image/png");
                         if let Some(b64) = inline.get("data").and_then(|d| d.as_str()) {
-                            text_parts.push_str(&format!("[Generated Image: {} bytes, {}]\n![Generated Image](data:{};base64,{})", b64.len(), mime, mime, b64));
+                            text_parts.push_str(&format!("[Generated Image: {} bytes, {}]\n![Generated Image](data:{};base64,{})", image_size_label(b64), mime, mime, b64));
                         }
                     }
                 }
@@ -90,8 +104,8 @@ pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value
         "end_turn"
     };
 
-    let mut prompt_tok = 50;
-    let mut cand_tok = 150;
+    let mut prompt_tok = 0;
+    let mut cand_tok = 0;
     let mut cached_tok = 0;
     if let Some(usage) = actual.get("usageMetadata") {
         if let Some(pt) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
@@ -130,9 +144,13 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
     let mut full_text = String::new();
     let mut thinking_text = None;
     let mut tool_calls = Vec::new();
+    let mut finish_reason_raw: Option<&str> = None;
 
     if let Some(candidates) = actual.get("candidates").and_then(|c| c.as_array()) {
         for candidate in candidates {
+            if let Some(fr) = candidate.get("finishReason").and_then(|f| f.as_str()) {
+                finish_reason_raw = Some(fr);
+            }
             if let Some(parts) = candidate
                 .get("content")
                 .and_then(|c| c.get("parts"))
@@ -183,7 +201,7 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
                             .and_then(|m| m.as_str())
                             .unwrap_or("image/png");
                         if let Some(b64) = inline.get("data").and_then(|d| d.as_str()) {
-                            full_text.push_str(&format!("[Generated Image: {} bytes, {}]\n![Generated Image](data:{};base64,{})", b64.len(), mime, mime, b64));
+                            full_text.push_str(&format!("[Generated Image: {} bytes, {}]\n![Generated Image](data:{};base64,{})", image_size_label(b64), mime, mime, b64));
                         }
                     }
                 }
@@ -199,12 +217,21 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
     let finish_reason = if !tool_calls.is_empty() {
         Some("tool_calls".to_string())
     } else {
-        Some("stop".to_string())
+        Some(
+            match finish_reason_raw {
+                Some("MAX_TOKENS") => "length",
+                Some("SAFETY") | Some("RECITATION") | Some("BLOCKLIST")
+                | Some("PROHIBITED_CONTENT") | Some("SPII") => "content_filter",
+                _ => "stop",
+            }
+            .to_string(),
+        )
     };
 
-    let mut prompt_tok = 50;
-    let mut cand_tok = 150;
+    let mut prompt_tok = 0;
+    let mut cand_tok = 0;
     let mut cached_tok = 0;
+    let mut thoughts_tok = 0;
     if let Some(usage) = actual.get("usageMetadata") {
         if let Some(pt) = usage.get("promptTokenCount").and_then(|v| v.as_u64()) {
             prompt_tok = pt;
@@ -214,6 +241,9 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
         }
         if let Some(cct) = usage.get("cachedContentTokenCount").and_then(|v| v.as_u64()) {
             cached_tok = cct;
+        }
+        if let Some(tt) = usage.get("thoughtsTokenCount").and_then(|v| v.as_u64()) {
+            thoughts_tok = tt;
         }
     }
 
@@ -250,7 +280,7 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
                 audio_tokens: 0,
             }),
             completion_tokens_details: Some(CompletionTokensDetails {
-                reasoning_tokens: 0,
+                reasoning_tokens: thoughts_tok,
                 audio_tokens: 0,
                 accepted_prediction_tokens: 0,
                 rejected_prediction_tokens: 0,

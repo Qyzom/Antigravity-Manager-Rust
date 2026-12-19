@@ -389,7 +389,7 @@ pub(crate) fn capture_and_save_screenshots(target_dir: &str) -> Result<(), Box<d
                 "gemini_cli_api" | "gemini_cli_mcp" => "~/.gemini/settings.json",
                 "deepseek_harness" => "~/.deepseek/config.json",
                 "cursor" => "~/.cursor/mcp.json",
-                "cline" => "~/.cline/mcp_settings.json",
+                "cline" => "~/.amr/connectors/cline-amr.json",
                 _ => "-",
             };
             let description = match desc.id {

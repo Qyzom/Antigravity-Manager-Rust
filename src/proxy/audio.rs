@@ -289,7 +289,7 @@ target_model_for_headers,
                 crate::proxy::server::record_upstream_failure_and_lockout(
                     state,
                     &account,
-                    Some("gemini-3.5-transcribe"),
+                    Some(model_hint),
                     status,
                     &raw_err,
                     &clean_msg,
@@ -369,13 +369,6 @@ pub async fn handle_audio_transcriptions(
     State(state): State<AppState>,
     mut multipart: Multipart,
 ) -> Response {
-    if !state.config.read().is_model_enabled("gemini-3.5-transcribe") {
-        return error_response(
-            StatusCode::FORBIDDEN,
-            "AMR: Model 'gemini-3.5-transcribe' is disabled by administrator in settings.".to_string(),
-            "model_disabled",
-        );
-    }
     let start_time = Instant::now();
     let mut audio_bytes: Option<Vec<u8>> = None;
     let mut filename: Option<String> = None;
@@ -453,6 +446,17 @@ pub async fn handle_audio_transcriptions(
             );
         }
     };
+
+    if !state.config.read().is_model_enabled(&model_name) {
+        return error_response(
+            StatusCode::FORBIDDEN,
+            format!(
+                "AMR: Model '{}' is disabled by administrator in settings.",
+                model_name
+            ),
+            "model_disabled",
+        );
+    }
 
     let fname = filename.unwrap_or_else(|| "audio.mp3".to_string());
     let mime = detect_audio_mime(&fname);

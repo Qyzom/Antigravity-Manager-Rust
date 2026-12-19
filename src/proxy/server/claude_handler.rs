@@ -255,7 +255,7 @@ async fn execute_claude_request(
             _ => None,
         };
     }
-    let effort_str = match effective_effort {
+    let mut effort_str = match effective_effort {
         Some(crate::proxy::router::ReasoningEffort::Off) => "off",
         Some(crate::proxy::router::ReasoningEffort::Low) => "low",
         Some(crate::proxy::router::ReasoningEffort::Medium) => "medium",
@@ -268,20 +268,18 @@ async fn execute_claude_request(
             && effective_effort == Some(crate::proxy::router::ReasoningEffort::Off)
         {
             effective_effort = Some(crate::proxy::router::ReasoningEffort::Low);
+            effort_str = "low";
         }
         let (platform_str, ide_ver) = {
             let cfg = state.config.read();
             (cfg.resolved_platform(), cfg.spoof_ide_version.clone())
         };
-        let mut payload_json =
-            crate::proxy::antigravity::build_antigravity_payload_from_claude_with_meta(
-                payload,
-                &target_model,
-                account.project_id.as_deref(),
-                effective_effort,
-                Some(platform_str),
-                Some(&ide_ver),
-            );
+        let mut payload_json = crate::proxy::antigravity::build_antigravity_payload_from_claude(
+            payload,
+            &target_model,
+            account.project_id.as_deref(),
+            effective_effort,
+        );
 
         let client = match state.get_client_for_account(account) {
             Ok(client) => client,

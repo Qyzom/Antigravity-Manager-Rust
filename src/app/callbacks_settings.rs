@@ -96,17 +96,22 @@ pub fn register_settings_callbacks(
     let h_res = window_handle.clone();
     let v_res = Arc::clone(&cfg_version);
     main_window.on_toggle_auto_quota_reserve(move || {
-        let next_val = {
+        let (next_val, cfg_snapshot) = {
             let mut cfg = c_res.write();
             cfg.auto_quota_reserve_enabled = !cfg.auto_quota_reserve_enabled;
             cfg.apply_quota_reserve_all();
-            cfg.auto_quota_reserve_enabled
+            cfg.rebuild_models_from_accounts();
+            (cfg.auto_quota_reserve_enabled, cfg.clone())
         };
         AppConfig::save_in_background(&c_res);
         if let Some(h) = h_res.upgrade() {
             h.set_auto_quota_reserve_enabled(next_val);
+            refresh_connectors_ui(&h, &cfg_snapshot);
         }
         v_res.fetch_add(1, Ordering::SeqCst);
+        tokio::task::spawn_blocking(move || {
+            amr::connectors::sync_all_enabled(&cfg_snapshot);
+        });
     });
 
     // Set routing strategy callback

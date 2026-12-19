@@ -261,7 +261,7 @@ pub struct UpstreamAccount {
     #[serde(default = "default_weekly_reset")]
     pub gemini_weekly_reset: String,
     #[serde(default = "default_status")]
-    pub status: String, // "ACTIVE", "DISABLED", "ERROR"
+    pub status: String, // "ACTIVE", "DISABLED", "ERROR", "QUOTA_RESERVE"
     pub is_active: bool,
     #[serde(default)]
     pub error_message: Option<String>,

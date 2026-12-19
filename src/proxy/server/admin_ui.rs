@@ -133,7 +133,7 @@ pub(super) async fn admin_page(State(state): State<AppState>) -> Response {
     if !state.config.read().web_admin_enabled {
         return (
             StatusCode::NOT_FOUND,
-            "Headless Web Admin UI is disabled. Enable web_admin_enabled or pass --web-admin.",
+            "Web Admin UI is disabled. Set web_admin_enabled=true or AMR_WEB_ADMIN=true.",
         )
             .into_response();
     }
@@ -229,6 +229,69 @@ pub(super) async fn admin_logout(headers: HeaderMap) -> Response {
         resp.headers_mut().insert(header::SET_COOKIE, hv);
     }
     resp
+}
+
+fn settings_snapshot(cfg: &AppConfig) -> Value {
+        let mut value = json!({
+            "language": cfg.language,
+            "base_url": cfg.base_url,
+            "request_type_mode": cfg.request_type_mode,
+            "routing_strategy_index": cfg.routing_strategy.to_index(),
+            "cache_affinity_mode_index": cfg.cache_affinity_mode.to_index(),
+            "failover_on_429": cfg.failover_on_429,
+            "quota_protection_threshold": cfg.quota_protection_threshold,
+            "request_timeout_secs": cfg.request_timeout_secs,
+            "heartbeat_interval_secs": cfg.heartbeat_interval_secs,
+            "group_reasoning_clones": cfg.group_reasoning_clones,
+            "show_experimental_models": cfg.show_experimental_models,
+            "hide_unavailable_models": cfg.hide_unavailable_models,
+            "mcp_enabled": cfg.mcp_enabled,
+            "standardized_error_handling": cfg.standardized_error_handling,
+            "enable_billing_emulation": cfg.enable_billing_emulation,
+        });
+        if let Some(m) = value.as_object_mut() {
+            m.insert("lock_production_endpoints".into(), json!(cfg.lock_production_endpoints));
+            m.insert("cooldown_on_429".into(), json!(cfg.cooldown_on_429));
+            m.insert("cooldown_duration_secs".into(), json!(cfg.cooldown_duration_secs));
+            m.insert("cooldown_jitter_percent".into(), json!(cfg.cooldown_jitter_percent));
+            m.insert("spoof_platform".into(), json!(cfg.spoof_platform));
+            m.insert("spoof_ide_version".into(), json!(cfg.spoof_ide_version));
+            m.insert("spoof_arch".into(), json!(cfg.spoof_arch));
+            m.insert("spoof_tls_profile".into(), json!(cfg.spoof_tls_profile));
+            m.insert("auto_rotate_fp_on_limit".into(), json!(cfg.auto_rotate_fp_on_limit));
+            m.insert("max_concurrent_per_account".into(), json!(cfg.max_concurrent_per_account));
+            m.insert("request_pacing_ms".into(), json!(cfg.request_pacing_ms));
+            m.insert("spoof_sanitize_client_markers".into(), json!(cfg.spoof_sanitize_client_markers));
+            m.insert("waf_429_fold_retry".into(), json!(cfg.waf_429_fold_retry));
+            m.insert("spoof_anthropic_beta".into(), json!(cfg.spoof_anthropic_beta));
+            m.insert("spoof_claude_max_tokens".into(), json!(cfg.spoof_claude_max_tokens));
+            m.insert("spoof_session_id_fnv".into(), json!(cfg.spoof_session_id_fnv));
+            m.insert("spoof_thinking_signature".into(), json!(cfg.spoof_thinking_signature));
+            m.insert("thinking_off_to_low".into(), json!(cfg.thinking_off_to_low));
+            m.insert("quota_show_hundredths".into(), json!(cfg.quota_show_hundredths));
+            m.insert("quota_view_mode".into(), json!(cfg.quota_view_mode));
+            m.insert("hide_sidebar_brand".into(), json!(cfg.hide_sidebar_brand));
+            m.insert("show_logs_tab".into(), json!(cfg.show_logs_tab));
+            m.insert("show_stats_tab".into(), json!(cfg.show_stats_tab));
+            m.insert("dash_show_metrics".into(), json!(cfg.dash_show_metrics));
+            m.insert("dash_show_claude_quota".into(), json!(cfg.dash_show_claude_quota));
+            m.insert("dash_show_gemini_quota".into(), json!(cfg.dash_show_gemini_quota));
+            m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
+            m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
+            m.insert("request_type_mode".into(), json!(cfg.request_type_mode));
+            m.insert("notify_on_errors".into(), json!(cfg.notify_on_errors));
+            m.insert("notify_on_updates".into(), json!(cfg.notify_on_updates));
+            m.insert("notify_on_low_quota".into(), json!(cfg.notify_on_low_quota));
+            m.insert("notify_quota_threshold".into(), json!(cfg.notify_quota_threshold));
+            m.insert("notify_quota_scope".into(), json!(cfg.notify_quota_scope));
+            m.insert("active_account_refresh_mins".into(), json!(cfg.active_account_refresh_mins));
+            m.insert("pool_account_refresh_mins".into(), json!(cfg.pool_account_refresh_mins));
+            m.insert("cadence_jitter_percent".into(), json!(cfg.cadence_jitter_percent));
+            m.insert("animate_ui_numbers".into(), json!(cfg.animate_ui_numbers));
+            m.insert("auto_quota_reserve_enabled".into(), json!(cfg.auto_quota_reserve_enabled));
+            m.insert("max_log_entries".into(), json!(cfg.max_log_entries));
+        }
+        value
 }
 
 #[derive(Debug, Deserialize)]
@@ -407,65 +470,7 @@ pub(super) async fn admin_status(
         "catalog_refreshes": state.stats.catalog_refreshes.load(std::sync::atomic::Ordering::Relaxed),
     });
 
-    let mut settings_json = json!({
-        "language": cfg.language,
-        "base_url": cfg.base_url,
-        "request_type_mode": cfg.request_type_mode,
-        "routing_strategy_index": cfg.routing_strategy.to_index(),
-        "cache_affinity_mode_index": cfg.cache_affinity_mode.to_index(),
-        "failover_on_429": cfg.failover_on_429,
-        "quota_protection_threshold": cfg.quota_protection_threshold,
-        "request_timeout_secs": cfg.request_timeout_secs,
-        "heartbeat_interval_secs": cfg.heartbeat_interval_secs,
-        "group_reasoning_clones": cfg.group_reasoning_clones,
-        "show_experimental_models": cfg.show_experimental_models,
-        "hide_unavailable_models": cfg.hide_unavailable_models,
-        "mcp_enabled": cfg.mcp_enabled,
-        "standardized_error_handling": cfg.standardized_error_handling,
-        "enable_billing_emulation": cfg.enable_billing_emulation,
-    });
-    if let Some(m) = settings_json.as_object_mut() {
-        m.insert("lock_production_endpoints".into(), json!(cfg.lock_production_endpoints));
-        m.insert("cooldown_on_429".into(), json!(cfg.cooldown_on_429));
-        m.insert("cooldown_duration_secs".into(), json!(cfg.cooldown_duration_secs));
-        m.insert("cooldown_jitter_percent".into(), json!(cfg.cooldown_jitter_percent));
-        m.insert("spoof_platform".into(), json!(cfg.spoof_platform));
-        m.insert("spoof_ide_version".into(), json!(cfg.spoof_ide_version));
-        m.insert("spoof_arch".into(), json!(cfg.spoof_arch));
-        m.insert("spoof_tls_profile".into(), json!(cfg.spoof_tls_profile));
-        m.insert("auto_rotate_fp_on_limit".into(), json!(cfg.auto_rotate_fp_on_limit));
-        m.insert("max_concurrent_per_account".into(), json!(cfg.max_concurrent_per_account));
-        m.insert("request_pacing_ms".into(), json!(cfg.request_pacing_ms));
-        m.insert("spoof_sanitize_client_markers".into(), json!(cfg.spoof_sanitize_client_markers));
-        m.insert("waf_429_fold_retry".into(), json!(cfg.waf_429_fold_retry));
-        m.insert("spoof_anthropic_beta".into(), json!(cfg.spoof_anthropic_beta));
-        m.insert("spoof_claude_max_tokens".into(), json!(cfg.spoof_claude_max_tokens));
-        m.insert("spoof_session_id_fnv".into(), json!(cfg.spoof_session_id_fnv));
-        m.insert("spoof_thinking_signature".into(), json!(cfg.spoof_thinking_signature));
-        m.insert("thinking_off_to_low".into(), json!(cfg.thinking_off_to_low));
-        m.insert("quota_show_hundredths".into(), json!(cfg.quota_show_hundredths));
-        m.insert("quota_view_mode".into(), json!(cfg.quota_view_mode));
-        m.insert("hide_sidebar_brand".into(), json!(cfg.hide_sidebar_brand));
-        m.insert("show_logs_tab".into(), json!(cfg.show_logs_tab));
-        m.insert("show_stats_tab".into(), json!(cfg.show_stats_tab));
-        m.insert("dash_show_metrics".into(), json!(cfg.dash_show_metrics));
-        m.insert("dash_show_claude_quota".into(), json!(cfg.dash_show_claude_quota));
-        m.insert("dash_show_gemini_quota".into(), json!(cfg.dash_show_gemini_quota));
-        m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
-        m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
-        m.insert("request_type_mode".into(), json!(cfg.request_type_mode));
-        m.insert("notify_on_errors".into(), json!(cfg.notify_on_errors));
-        m.insert("notify_on_updates".into(), json!(cfg.notify_on_updates));
-        m.insert("notify_on_low_quota".into(), json!(cfg.notify_on_low_quota));
-        m.insert("notify_quota_threshold".into(), json!(cfg.notify_quota_threshold));
-        m.insert("notify_quota_scope".into(), json!(cfg.notify_quota_scope));
-        m.insert("active_account_refresh_mins".into(), json!(cfg.active_account_refresh_mins));
-        m.insert("pool_account_refresh_mins".into(), json!(cfg.pool_account_refresh_mins));
-        m.insert("cadence_jitter_percent".into(), json!(cfg.cadence_jitter_percent));
-        m.insert("animate_ui_numbers".into(), json!(cfg.animate_ui_numbers));
-        m.insert("auto_quota_reserve_enabled".into(), json!(cfg.auto_quota_reserve_enabled));
-        m.insert("max_log_entries".into(), json!(cfg.max_log_entries));
-    }
+    let settings_json = settings_snapshot(&cfg);
 
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -753,11 +758,8 @@ pub(super) async fn admin_update_settings(
             cfg.hide_sidebar_brand = v;
         }
         if let Some(v) = body.show_logs_tab {
+            // Controls sidebar visibility only; traffic logging stays enabled.
             cfg.show_logs_tab = v;
-            state
-                .stats
-                .logging_enabled
-                .store(v, std::sync::atomic::Ordering::Relaxed);
         }
         if let Some(v) = body.show_stats_tab {
             cfg.show_stats_tab = v;
@@ -879,12 +881,12 @@ pub(super) async fn admin_refresh_account(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Response {
+    // Manual quota refresh is quota-only, matching the desktop UI: the old
+    // sync+health join could stall the response for the full health-check
+    // timeout (up to 12s) even after quota had already been updated.
     let ok = sync_account_quota_and_models(&state, &id, true, true).await;
     if ok {
-        let health = super::run_account_health_check(&state, &id).await;
-        if health.0 {
-            state.balancer.reset_health(&id);
-        }
+        state.balancer.reset_health(&id);
     }
     Json(json!({"ok": ok})).into_response()
 }
@@ -901,10 +903,7 @@ pub(super) async fn admin_refresh_all_accounts(State(state): State<AppState>) ->
     for id in ids {
         if sync_account_quota_and_models(&state, &id, true, false).await {
             refreshed += 1;
-            let health = super::run_account_health_check(&state, &id).await;
-            if health.0 {
-                state.balancer.reset_health(&id);
-            }
+            state.balancer.reset_health(&id);
         }
     }
     Json(json!({"ok": true, "refreshed": refreshed})).into_response()
@@ -1480,17 +1479,47 @@ pub(super) async fn admin_api_accounts(State(state): State<AppState>) -> Respons
         .accounts
         .iter()
         .map(|a| {
+            let is_active_sel = cfg.active_account_id.as_deref() == Some(a.id.as_str());
+            let (h_stage, _, rem_opt) = state.balancer.get_health_status(&a.id);
+            let live_status = if !a.is_active || a.status == "ERROR" || a.status == "DISABLED" {
+                a.status.clone()
+            } else {
+                match h_stage {
+                    crate::proxy::balancer::HealthStage::Healthy => a.status.clone(),
+                    crate::proxy::balancer::HealthStage::SoftPause => {
+                        format!("PAUSE ({}s)", rem_opt.unwrap_or(3))
+                    }
+                    crate::proxy::balancer::HealthStage::Backoff => {
+                        format!("BACKOFF ({}s)", rem_opt.unwrap_or(15))
+                    }
+                    crate::proxy::balancer::HealthStage::Cooldown => {
+                        format!("COOLDOWN ({}s)", rem_opt.unwrap_or(60))
+                    }
+                    crate::proxy::balancer::HealthStage::Quarantine => {
+                        format!("QUARANTINE ({}s)", rem_opt.unwrap_or(300))
+                    }
+                    crate::proxy::balancer::HealthStage::Probing => "PROBING (1 TRY)".to_string(),
+                }
+            };
             json!({
                 "id": a.id,
                 "name": a.name,
                 "provider": a.provider,
                 "tier": a.tier,
-                "status": a.status,
+                "status": live_status,
+                "raw_status": a.status,
+                "cooldown_remaining_secs": rem_opt.unwrap_or(0),
+                "proxy_url": a.proxy_url,
                 "is_active": a.is_active,
+                "is_selected": is_active_sel,
                 "claude_percent": a.claude_percent,
                 "claude_reset": a.claude_reset,
+                "claude_weekly_percent": a.claude_weekly_percent,
+                "claude_weekly_reset": a.claude_weekly_reset,
                 "gemini_percent": a.gemini_percent,
                 "gemini_reset": a.gemini_reset,
+                "gemini_weekly_percent": a.gemini_weekly_percent,
+                "gemini_weekly_reset": a.gemini_weekly_reset,
                 "error_message": a.error_message,
                 "models_count": a.available_models.len(),
             })
@@ -1506,6 +1535,23 @@ pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response 
         .iter()
         .filter(|m| cfg.is_model_visible_in_catalog(m))
         .map(|m| {
+            let mut breakdown = Vec::new();
+            for acc in &cfg.accounts {
+                if let Some(am) = acc.available_models.iter().find(|am| {
+                    let clean = am.id.strip_suffix("-disabled").unwrap_or(&am.id);
+                    let (base, _) = AppConfig::strip_effort_suffix(clean);
+                    am.id == m.id || clean == m.id || (cfg.group_reasoning_clones && base == m.id)
+                }) {
+                    let st = if !acc.is_active {
+                        "disabled".to_string()
+                    } else if am.disabled || am.remaining_fraction <= 0.0 {
+                        "0% (exhausted)".to_string()
+                    } else {
+                        format!("{}% quota", (am.remaining_fraction * 100.0).round() as i32)
+                    };
+                    breakdown.push(format!("{}: {}", acc.name, st));
+                }
+            }
             json!({
                 "id": m.id,
                 "display_name": m.display_name,
@@ -1515,7 +1561,11 @@ pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response 
                 "supports_thinking": m.supports_thinking,
                 "availability_status": m.availability_status,
                 "quota_percent": m.quota_percent,
+                "notice": m.notice,
                 "available_accounts_count": m.available_accounts_count,
+                "accounts_breakdown": breakdown.join("\n"),
+                "max_tokens": m.max_tokens,
+                "max_output_tokens": m.max_output_tokens,
             })
         })
         .collect();
@@ -1548,20 +1598,12 @@ pub(super) async fn admin_api_logs(State(state): State<AppState>) -> Response {
 
 pub(super) async fn admin_api_settings(State(state): State<AppState>) -> Response {
     let cfg = state.config.read().clone();
-    Json(json!({
-        "host": cfg.host,
-        "port": cfg.port,
-        "base_url": cfg.base_url,
-        "language": cfg.language,
-        "request_type_mode": cfg.request_type_mode,
-        "routing_strategy_index": cfg.routing_strategy.to_index(),
-        "cache_affinity_mode_index": cfg.cache_affinity_mode.to_index(),
-        "failover_on_429": cfg.failover_on_429,
-        "quota_protection_threshold": cfg.quota_protection_threshold,
-        "log_web_admin_requests": cfg.log_web_admin_requests,
-        "mcp_enabled": cfg.mcp_enabled,
-    }))
-    .into_response()
+    let mut payload = settings_snapshot(&cfg);
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("host".into(), json!(cfg.host));
+        obj.insert("port".into(), json!(cfg.port));
+    }
+    Json(payload).into_response()
 }
 
 pub(super) async fn admin_check_updates(State(state): State<AppState>) -> Response {

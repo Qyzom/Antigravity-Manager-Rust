@@ -10,22 +10,22 @@ This guide covers building and running **AMR (`amr-server`)** in headless server
 
 | Mode | Cargo Flags | Description |
 | :--- | :--- | :--- |
-| **Pure Headless** | `--no-default-features --bin amr-server` | Core proxy server only (OpenAI, Claude, Gemini, STT, MCP, `/health`); configured via `config.json` & env vars |
-| **Server + Web Admin** | `--no-default-features --features web-admin --bin amr-server` | Adds the modular Web Admin UI (`/`, `/admin`) and Management REST API (`/api/v1/*`) |
+| **Pure Headless** | `--no-default-features --bin amr-server` | Core proxy server only (OpenAI, Claude, Gemini, STT, MCP, `/health`); configured via `config.json` & env vars; no Web Admin UI/API routes |
+| **Server + Web Admin (Docker default)** | `--no-default-features --features web-admin --bin amr-server` | Adds the modular Web Admin UI (`/`, `/admin`) and Management REST API (`/api/v1/*`) |
 
 ### Build Commands
 
-- **Pure Headless Server (Docker default — no GUI, no connectors, no Web Admin):**
-  ```bash
-  cargo build --release --locked --no-default-features --bin amr-server
-  ```
-  Configured purely via `config.json` and environment variables; monitored via stdout logs and `/health`.
-
-- **Headless Server + Management API / Web Admin (no GUI, no connectors):**
+- **Headless Server + Management API / Web Admin (Docker default — no GUI, no connectors):**
   ```bash
   cargo build --release --locked --no-default-features --features web-admin --bin amr-server
   ```
   *Tip:* You can enable `web-admin` at compile time and set `"web_admin_enabled": false` in `config.json` (or `AMR_WEB_ADMIN=false`) to disable the HTML UI while keeping `/api/v1/*` active.
+
+- **Pure Headless Server (no GUI, no connectors, no Web Admin):**
+  ```bash
+  cargo build --release --locked --no-default-features --bin amr-server
+  ```
+  Configured purely via `config.json` and environment variables; monitored via stdout logs and `/health`.
 
 - **Full Desktop App:**
   ```bash
@@ -73,7 +73,7 @@ docker run -d \
 | `AMR_CONFIG` | OS config dir (`/data/config.json` in Docker) | Path to `config.json` |
 | `AMR_MASTER_API_KEY` | Auto-generated in config | Master API key (`Authorization: Bearer <key>` or `x-api-key`). **Required** for non-loopback binds |
 | `AMR_BASE_URL` | `""` | Public base URL (for OAuth callbacks / CORS origin checks) |
-| `AMR_WEB_ADMIN` | `false` (`true` if `--web-admin` or env) | Enables Web Admin HTML UI when compiled with `web-admin` |
+| `AMR_WEB_ADMIN` | `true` unless `false` / `--no-web-admin` | Enables Web Admin HTML UI when compiled with `web-admin` |
 | `AMR_ADMIN_PASSWORD` | `""` | Password for Web Admin UI login (when `web-admin` is enabled) |
 | `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`) |
 
@@ -92,7 +92,7 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 ### Health & Models
 - `GET /health` — Server liveness & active account count
 - `GET /api/v1/health` — Alias for `/health`
-- `GET /v1/models` — List available models (respects `hide_unavailable_models`, `show_experimental_models`, `group_reasoning_clones`, and includes Image GEN models)
+- `GET /v1/models` — List available models (respects `hide_unavailable_models`, `show_experimental_models`, `group_reasoning_clones`; media/STT models only appear when `show_experimental_models` is enabled, and are never pushed to chat connectors)
 
 ### OpenAI-Compatible API
 - `POST /v1/chat/completions` — Chat completions (streaming SSE & non-streaming, tool calls, reasoning/thinking)

@@ -1847,7 +1847,7 @@ mod tests {
         assert_eq!(resolve_model("web-search", &acc), "web-search");
 
         // Verify native Google Gemini model list builder and payload
-        let gemini_models = amr::proxy::mappers::gemini::build_gemini_models_list(&cfg.models, false);
+        let gemini_models = amr::proxy::mappers::gemini::build_gemini_models_list(&cfg);
         assert!(gemini_models["models"].as_array().unwrap().iter().any(|m| m["name"] == "models/gemini-3.8-flash"));
         let gem_req = serde_json::json!({
             "contents": [{"role": "user", "parts": [{"text": "Hello Gemini"}]}],
@@ -2042,7 +2042,9 @@ mod tests {
             },
         ];
 
-        let models_list = build_gemini_models_list(&catalog, false);
+        let mut cfg = amr::config::AppConfig::default();
+        cfg.models = catalog;
+        let models_list = build_gemini_models_list(&cfg);
         let list_arr = models_list["models"].as_array().unwrap();
         assert_eq!(list_arr.len(), 1);
         assert_eq!(list_arr[0]["name"], "models/gemini-3.8-flash");
@@ -2110,7 +2112,7 @@ mod tests {
         assert!(ids_false.contains(&"claude-3-7-sonnet"));
         assert!(!ids_false.contains(&"disabled-model"));
 
-        let gemini_false = build_gemini_models_list(&cfg.models, false);
+        let gemini_false = build_gemini_models_list(&cfg);
         assert_eq!(gemini_false["models"].as_array().unwrap().len(), 2);
 
         // 2. When hide_unavailable_models is true: exhausted model is omitted
@@ -2119,11 +2121,49 @@ mod tests {
         let ids_true: Vec<&str> = broadcast_true.iter().filter_map(|m| m.get("id").and_then(|id| id.as_str())).collect();
         assert_eq!(ids_true, vec!["gemini-3.8-flash"]);
 
-        let gemini_true = build_gemini_models_list(&cfg.models, true);
+        let gemini_true = build_gemini_models_list(&cfg);
         assert_eq!(gemini_true["models"].as_array().unwrap().len(), 1);
         assert_eq!(gemini_true["models"][0]["name"], "models/gemini-3.8-flash");
 
+        // 2b. Media/STT models obey show_experimental_models on both lists.
+        cfg.hide_unavailable_models = false;
+        cfg.show_experimental_models = false;
+        cfg.models.push(ModelCatalogItem {
+            id: "gemini-3.1-flash-image".into(),
+            display_name: "Gemini 3.1 Flash Image".into(),
+            provider: "gemini".into(),
+            is_enabled: true,
+            availability_status: "available".into(),
+            quota_percent: 100,
+            available_accounts_count: 1,
+            modality: "image".into(),
+            ..Default::default()
+        });
+        assert!(!cfg
+            .get_broadcast_models()
+            .iter()
+            .any(|m| m["id"] == "gemini-3.1-flash-image"));
+        let gemini_hidden = build_gemini_models_list(&cfg);
+        assert!(!gemini_hidden["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["name"] == "models/gemini-3.1-flash-image"));
+        cfg.show_experimental_models = true;
+        assert!(cfg
+            .get_broadcast_models()
+            .iter()
+            .any(|m| m["id"] == "gemini-3.1-flash-image"));
+        let gemini_shown = build_gemini_models_list(&cfg);
+        assert!(gemini_shown["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["name"] == "models/gemini-3.1-flash-image"));
+
         // 3. is_model_enabled behavior
+        cfg.show_experimental_models = false;
+        cfg.hide_unavailable_models = true;
         assert!(cfg.is_model_enabled("gemini-3.8-flash"));
         assert!(!cfg.is_model_enabled("claude-3-7-sonnet")); // unavailable & exhausted -> false
         assert!(!cfg.is_model_enabled("disabled-model"));

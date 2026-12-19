@@ -290,32 +290,19 @@ pub(crate) fn build_codex_mcp_block(config: &AppConfig) -> String {
 
 fn strip_managed_block(raw: &str, start_marker: &str, end_marker: &str) -> String {
     let raw = raw.trim_start_matches('\u{feff}');
-    let start_pos = raw.lines().position(|l| l.trim() == start_marker);
-    let end_pos = raw.lines().position(|l| l.trim() == end_marker);
-    match (start_pos, end_pos) {
-        (Some(s), Some(e)) if s < e => {}
-        (Some(s), None) => {
-            let mut out = String::new();
-            for (idx, line) in raw.lines().enumerate() {
-                if idx >= s {
-                    break;
-                }
-                out.push_str(line);
-                out.push('\n');
-            }
-            return out;
-        }
-        _ => return raw.to_string(),
-    }
     let mut out = String::new();
     let mut inside = false;
     for line in raw.lines() {
-        if line.trim() == start_marker {
+        let trimmed = line.trim();
+        if trimmed == start_marker {
             inside = true;
             continue;
         }
-        if line.trim() == end_marker {
-            inside = false;
+        if trimmed == end_marker {
+            // Drop end markers even when orphaned; never leave half a managed block.
+            if inside {
+                inside = false;
+            }
             continue;
         }
         if !inside {
@@ -349,12 +336,16 @@ pub(crate) fn sync_codex_block(
         }
         cleaned.push_str(block);
     }
+    if !enable && cleaned == raw && path.exists() {
+        return Ok(());
+    }
     atomic_write(path, cleaned.as_bytes())
 }
 
 pub(crate) fn check_codex_block_status(
     path: &Path,
     start_marker: &str,
+    end_marker: &str,
     expected_block: &str,
 ) -> ConnectorSyncStatus {
     if !path.exists() {
@@ -364,10 +355,21 @@ pub(crate) fn check_codex_block_status(
         Ok(r) => r,
         Err(e) => return ConnectorSyncStatus::Error(e.to_string()),
     };
-    if !raw.contains(start_marker) {
+    let lines: Vec<&str> = raw.lines().collect();
+    let Some(start_idx) = lines.iter().position(|l| l.trim() == start_marker) else {
         return ConnectorSyncStatus::NotSynced;
-    }
-    if raw.contains(expected_block.trim()) {
+    };
+    let Some(rel_end) = lines
+        .iter()
+        .enumerate()
+        .skip(start_idx + 1)
+        .find(|(_, l)| l.trim() == end_marker)
+        .map(|(i, _)| i)
+    else {
+        return ConnectorSyncStatus::Outdated;
+    };
+    let actual = lines[start_idx..=rel_end].join("\n");
+    if actual.trim() == expected_block.trim() {
         ConnectorSyncStatus::Synced
     } else {
         ConnectorSyncStatus::Outdated
@@ -375,6 +377,29 @@ pub(crate) fn check_codex_block_status(
 }
 
 // --- Gemini CLI API (.env) ---
+fn gemini_env_entry(line: &str) -> Option<(&str, &str)> {
+    let trimmed = line.trim();
+    let trimmed = trimmed
+        .strip_prefix("export ")
+        .map(str::trim_start)
+        .unwrap_or(trimmed);
+    let (key, value) = trimmed.split_once('=')?;
+    Some((key.trim(), value.trim()))
+}
+
+fn unquote_env_value(value: &str) -> &str {
+    let trimmed = value.trim();
+    if trimmed.len() >= 2 {
+        let bytes = trimmed.as_bytes();
+        if (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"')
+            || (bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
+        {
+            return &trimmed[1..trimmed.len() - 1];
+        }
+    }
+    trimmed
+}
+
 pub(crate) fn sync_gemini_cli_api(path: &Path, config: &AppConfig, enable: bool) -> Result<(), String> {
     let raw = if path.exists() {
         fs::read_to_string(path).map_err(|e| format!("Read error: {}", e))?
@@ -384,8 +409,10 @@ pub(crate) fn sync_gemini_cli_api(path: &Path, config: &AppConfig, enable: bool)
     let mut lines: Vec<String> = raw
         .lines()
         .filter(|l| {
-            let t = l.trim_start();
-            !t.starts_with("GOOGLE_GEMINI_BASE_URL=") && !t.starts_with("GEMINI_API_KEY=")
+            !matches!(
+                gemini_env_entry(l).map(|(k, _)| k),
+                Some("GOOGLE_GEMINI_BASE_URL" | "GEMINI_API_KEY")
+            )
         })
         .map(|l| l.to_string())
         .collect();
@@ -409,14 +436,23 @@ pub(crate) fn check_gemini_cli_api_status(path: &Path, config: &AppConfig) -> Co
         Ok(r) => r,
         Err(e) => return ConnectorSyncStatus::Error(e.to_string()),
     };
-    let expected_url = format!("GOOGLE_GEMINI_BASE_URL={}", base_http_url(config));
-    let expected_key = format!("GEMINI_API_KEY={}", config.master_api_key);
-    let has_url = raw.lines().any(|l| l.trim().starts_with("GOOGLE_GEMINI_BASE_URL="));
-    let has_key = raw.lines().any(|l| l.trim().starts_with("GEMINI_API_KEY="));
-    if !has_url && !has_key {
+    let mut url: Option<&str> = None;
+    let mut key: Option<&str> = None;
+    for line in raw.lines() {
+        if let Some((k, v)) = gemini_env_entry(line) {
+            if k == "GOOGLE_GEMINI_BASE_URL" {
+                url = Some(unquote_env_value(v));
+            } else if k == "GEMINI_API_KEY" {
+                key = Some(unquote_env_value(v));
+            }
+        }
+    }
+    if url.is_none() && key.is_none() {
         return ConnectorSyncStatus::NotSynced;
     }
-    if raw.lines().any(|l| l.trim() == expected_url) && raw.lines().any(|l| l.trim() == expected_key) {
+    if url == Some(base_http_url(config).as_str())
+        && key == Some(config.master_api_key.as_str())
+    {
         ConnectorSyncStatus::Synced
     } else {
         ConnectorSyncStatus::Outdated

@@ -229,11 +229,11 @@ fn alias_meta(key: &str) -> Option<OfficialModelMeta> {
     }
 }
 
-/// Replaces the live catalog with the entries just fetched from
-/// `fetchAvailableModels`. Called whenever an account's model list is refreshed.
+/// Merges the entries just fetched from `fetchAvailableModels` into the live
+/// catalog. Called whenever an account's model list is refreshed; merging
+/// keeps models exposed by other accounts available in the shared catalog.
 pub fn set_official_model_catalog(entries: Vec<(String, OfficialModelMeta)>) {
     let mut guard = live_catalog().write();
-    guard.clear();
     for (id, meta) in entries {
         guard.insert(normalize_key(&id), meta);
     }

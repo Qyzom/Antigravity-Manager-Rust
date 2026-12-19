@@ -313,7 +313,7 @@ pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
     let Some(req_obj) = payload.get_mut("request").and_then(|v| v.as_object_mut()) else {
         return false;
     };
-    let Some(sys_instr) = req_obj.remove("systemInstruction") else {
+    let Some(sys_instr) = req_obj.get("systemInstruction").cloned() else {
         return false;
     };
     let sys_parts = sys_instr
@@ -324,6 +324,12 @@ pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
     if sys_parts.is_empty() {
         return false;
     }
+    if let Some(contents) = req_obj.get("contents") {
+        if !contents.is_array() {
+            return false;
+        }
+    }
+    req_obj.remove("systemInstruction");
 
     let mut wrapped_parts = Vec::with_capacity(sys_parts.len() + 2);
     wrapped_parts.push(serde_json::json!({ "text": "[SYSTEM MANDATE]" }));

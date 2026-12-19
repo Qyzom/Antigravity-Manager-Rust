@@ -24,8 +24,14 @@ pub(crate) fn atomic_write(path: &Path, content: &[u8]) -> Result<(), String> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(dir)
         .map_err(|e| format!("Failed to create temp file: {}", e))?;
+    if let Ok(metadata) = fs::metadata(path) {
+        let _ = tmp.as_file().set_permissions(metadata.permissions());
+    }
     tmp.write_all(content)
         .map_err(|e| format!("Failed to write temp file: {}", e))?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|e| format!("Failed to sync temp file: {}", e))?;
     tmp.persist(path)
         .map_err(|e| format!("Failed to persist config: {}", e))?;
     Ok(())

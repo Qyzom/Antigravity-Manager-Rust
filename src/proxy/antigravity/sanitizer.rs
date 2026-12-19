@@ -17,6 +17,28 @@ static RE_BILLING_MARKER: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// Tracks the opening markdown fence marker (`char`, run length). Only a
+/// matching closing fence (same character, at least the opening length) ends it.
+fn fence_opening(trimmed: &str) -> Option<(char, usize)> {
+    let ch = trimmed.chars().next()?;
+    if ch != '`' && ch != '~' {
+        return None;
+    }
+    let run = trimmed.chars().take_while(|&c| c == ch).count();
+    if run < 3 {
+        return None;
+    }
+    if ch == '`' && trimmed[run..].contains('`') {
+        return None;
+    }
+    Some((ch, run))
+}
+
+fn fence_closes(trimmed: &str, ch: char, min_len: usize) -> bool {
+    let run = trimmed.chars().take_while(|&c| c == ch).count();
+    run >= min_len && trimmed[run..].trim().is_empty()
+}
+
 /// Strips third-party CLI agent billing/telemetry markers (e.g. `x-anthropic-billing-header`,
 /// `cc_version=...`, `cch=...`, `claude-agent-sdk` telemetry lines) from prompt text so
 /// Google Cloud Code Pa WAF does not trigger false-positive 429 rejections.
@@ -25,17 +47,24 @@ static RE_BILLING_MARKER: LazyLock<Regex> = LazyLock::new(|| {
 pub fn sanitize_prompt_text(text: &str) -> String {
     let mut kept_lines: Vec<&str> = Vec::new();
     let mut changed = false;
-    let mut in_code_fence = false;
+    let mut fence: Option<(char, usize)> = None;
 
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_code_fence = !in_code_fence;
+        if let Some((ch, len)) = fence {
+            if fence_closes(trimmed, ch, len) {
+                fence = None;
+            }
+            kept_lines.push(line);
+            continue;
+        }
+        if let Some(open) = fence_opening(trimmed) {
+            fence = Some(open);
             kept_lines.push(line);
             continue;
         }
 
-        if !in_code_fence && RE_BILLING_MARKER.is_match(trimmed) {
+        if RE_BILLING_MARKER.is_match(trimmed) {
             changed = true;
             continue;
         }
@@ -57,57 +86,60 @@ pub fn sanitize_system_instruction_text(text: &str) -> String {
     }
     let base = sanitize_prompt_text(text);
     let mut out_lines: Vec<String> = Vec::new();
-    let mut in_code_fence = false;
+    let mut fence: Option<(char, usize)> = None;
     let mut changed = false;
 
     for line in base.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_code_fence = !in_code_fence;
+        if let Some((ch, len)) = fence {
+            if fence_closes(trimmed, ch, len) {
+                fence = None;
+            }
             out_lines.push(line.to_string());
             continue;
         }
-        if !in_code_fence {
-            let replaced = line
-                .replace(
-                    "You are an AI agent running in OpenCode, a coding agent harness.",
-                    "You are an AI coding assistant.",
-                )
-                .replace(
-                    "You are an AI agent running in OpenCode",
-                    "You are an AI coding assistant",
-                )
-                .replace(
-                    "You are Claude Code, Anthropic's official CLI for Claude.",
-                    "You are an AI coding assistant.",
-                )
-                .replace("You are Claude Code", "You are an AI coding assistant")
-                .replace("Anthropic's official CLI for Claude", "a coding assistant")
-                .replace("OpenCode", "the IDE")
-                .replace("opencode", "the IDE")
-                .replace("OpenClaw", "the IDE")
-                .replace("openclaw", "the IDE")
-                .replace("Claude Code", "the IDE")
-                .replace("claude-code", "the IDE")
-                .replace("claude code", "the IDE")
-                .replace("Claude Agent SDK", "the IDE")
-                .replace("claude-agent-sdk", "the IDE")
-                .replace("GitHub Copilot", "the IDE")
-                .replace("Codeium", "the IDE")
-                .replace("Windsurf", "the IDE")
-                .replace("windsurf", "the IDE")
-                .replace("Cursor IDE", "the IDE")
-                .replace("Roo Code", "the IDE")
-                .replace("Roo Cline", "the IDE")
-                .replace("Kilo Code", "the IDE")
-                .replace("Continue.dev", "the IDE");
-            if replaced != line {
-                changed = true;
-            }
-            out_lines.push(replaced);
-        } else {
+        if let Some(open) = fence_opening(trimmed) {
+            fence = Some(open);
             out_lines.push(line.to_string());
+            continue;
         }
+        let replaced = line
+            .replace(
+                "You are an AI agent running in OpenCode, a coding agent harness.",
+                "You are an AI coding assistant.",
+            )
+            .replace(
+                "You are an AI agent running in OpenCode",
+                "You are an AI coding assistant",
+            )
+            .replace(
+                "You are Claude Code, Anthropic's official CLI for Claude.",
+                "You are an AI coding assistant.",
+            )
+            .replace("You are Claude Code", "You are an AI coding assistant")
+            .replace("Anthropic's official CLI for Claude", "a coding assistant")
+            .replace("OpenCode", "the IDE")
+            .replace("opencode", "the IDE")
+            .replace("OpenClaw", "the IDE")
+            .replace("openclaw", "the IDE")
+            .replace("Claude Code", "the IDE")
+            .replace("claude-code", "the IDE")
+            .replace("claude code", "the IDE")
+            .replace("Claude Agent SDK", "the IDE")
+            .replace("claude-agent-sdk", "the IDE")
+            .replace("GitHub Copilot", "the IDE")
+            .replace("Codeium", "the IDE")
+            .replace("Windsurf", "the IDE")
+            .replace("windsurf", "the IDE")
+            .replace("Cursor IDE", "the IDE")
+            .replace("Roo Code", "the IDE")
+            .replace("Roo Cline", "the IDE")
+            .replace("Kilo Code", "the IDE")
+            .replace("Continue.dev", "the IDE");
+        if replaced != line {
+            changed = true;
+        }
+        out_lines.push(replaced);
     }
 
     if !changed {
@@ -161,14 +193,17 @@ pub fn sanitize_antigravity_payload(payload: &mut Value) {
         });
     }
 
-    if let Some(contents) = req_obj.get_mut("contents").and_then(|c| c.as_array_mut()) {
-        for msg in contents.iter_mut() {
-            if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                for part in parts.iter_mut() {
-                    if let Some(txt) = part.get("text").and_then(|t| t.as_str()).map(str::to_string) {
-                        let cleaned = sanitize_prompt_text(&txt);
-                        if cleaned != txt {
-                            part["text"] = Value::String(cleaned);
+    if CLIENT_MARKER_SANITIZATION.load(Ordering::Relaxed) {
+        if let Some(contents) = req_obj.get_mut("contents").and_then(|c| c.as_array_mut()) {
+            for msg in contents.iter_mut() {
+                if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
+                    for part in parts.iter_mut() {
+                        if let Some(txt) = part.get("text").and_then(|t| t.as_str()).map(str::to_string)
+                        {
+                            let cleaned = sanitize_prompt_text(&txt);
+                            if cleaned != txt {
+                                part["text"] = Value::String(cleaned);
+                            }
                         }
                     }
                 }

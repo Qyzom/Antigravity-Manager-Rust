@@ -114,7 +114,7 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 <summary><b>Headless Docker Server &amp; Web UI</b> — Pure Rust server with zero GUI dependencies</summary>
 <br/>
 
-- **Dedicated `amr-server` Binary:** Built with `--no-default-features` (excludes `Slint`, `GTK`, `X11`, `tray-icon`, and desktop `connectors`) — ~3 MB RSS footprint.
+- **Dedicated `amr-server` Binary:** Built with `--no-default-features` (excludes `Slint`, `GTK`, `X11`, `tray-icon`, and desktop `connectors`); add `--features web-admin` for the Web Admin UI used by the Docker image — ~3 MB RSS footprint.
 - **Two Server Modes & REST API:** Full native-styled Web UI at `/` (`AMR_WEB_ADMIN=true`) with embedded Docs & API tab, or pure headless API proxy (`AMR_WEB_ADMIN=false`) alongside full `/api/v1/*` Management & Stats REST API.
 - **Reverse Proxy &amp; Auth Ready:** Supports `AMR_BASE_URL` (including subpaths like `https://example.com/amr`), `X-Forwarded-Proto`, salted SHA-256 `AMR_ADMIN_PASSWORD` with `HttpOnly; SameSite=Strict` session cookies, and `master_api_key` enforcement on API routes.
 
@@ -144,7 +144,10 @@ Download AppImage, `.deb`, `.rpm`, Windows portable `.exe`, or macOS `.dmg` (`x8
 # Desktop GUI (requires Slint / system graphics dependencies)
 cargo build --release --locked
 
-# Headless Server (zero GUI dependencies)
+# Headless Server with Web Admin UI (zero GUI dependencies)
+cargo build --release --locked --no-default-features --features web-admin --bin amr-server
+
+# Pure headless API proxy (no Web Admin UI)
 cargo build --release --locked --no-default-features --bin amr-server
 ```
 
@@ -170,10 +173,10 @@ AMR_WEB_ADMIN=false AMR_MASTER_API_KEY=sk-amr-your-key docker compose up -d --bu
 # Launch Desktop GUI
 ./target/release/amr
 
-# Launch Desktop GUI minimized with optional Web Admin
-./target/release/amr --port 8045 --config /path/to/config.json --start-minimized --web-admin
+# Launch Desktop GUI minimized (add --web-admin only if built with `--features web-admin`)
+./target/release/amr --port 8045 --config /path/to/config.json --start-minimized
 
-# Launch Headless Server directly
+# Launch Headless Server with Web Admin UI (built with --features web-admin)
 AMR_HOST=0.0.0.0 AMR_PORT=8045 AMR_BASE_URL=https://amr.example.com/amr AMR_ADMIN_PASSWORD=secret \
   ./target/release/amr-server --config /data/amr.json
 ```

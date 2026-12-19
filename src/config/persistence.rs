@@ -67,9 +67,9 @@ impl AppConfig {
         }
     }
 
-    pub fn config_path() -> PathBuf {
+    fn override_config_path() -> Option<PathBuf> {
         if let Some(custom) = CUSTOM_CONFIG_PATH.get() {
-            return custom.clone();
+            return Some(custom.clone());
         }
         if let Ok(env_cfg) = std::env::var("AMR_CONFIG") {
             let trimmed = env_cfg.trim();
@@ -78,8 +78,15 @@ impl AppConfig {
                 if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
                     let _ = fs::create_dir_all(parent);
                 }
-                return p;
+                return Some(p);
             }
+        }
+        None
+    }
+
+    pub fn config_path() -> PathBuf {
+        if let Some(p) = Self::override_config_path() {
+            return p;
         }
         let exe_portable = Self::portable_config_path();
         if exe_portable.exists() {
@@ -128,11 +135,10 @@ impl AppConfig {
         }
 
         if self.config_version.trim() != current_ver {
-            if self.spoof_ide_version == "2.33.0"
-                || self.spoof_ide_version == "2.32.1"
-                || self.spoof_ide_version == "2.29.1"
-                || self.spoof_ide_version == "2.23.1"
-            {
+            if matches!(
+                self.spoof_ide_version.as_str(),
+                "1.107.0" | "2.23.1" | "2.28.1" | "2.29.1" | "2.32.1" | "2.33.0" | "2.36.0"
+            ) {
                 self.spoof_ide_version = VERSION_ANTIGRAVITY_LATEST.to_string();
             }
             self.config_version = current_ver.to_string();
@@ -171,56 +177,59 @@ impl AppConfig {
                         .duration_since(std::time::UNIX_EPOCH)
                         .map(|d| d.as_secs())
                         .unwrap_or(0);
+                    let mut account_modified = false;
 
                     for acc in &mut cfg.accounts {
                         if acc.added_at.is_none() || acc.added_at.unwrap_or(0) < 1740000000 {
                             acc.added_at = Some(now_ts);
+                            account_modified = true;
                         }
                         let lower_tier = acc.tier.trim().to_lowercase();
-                        if matches!(
+                        let normalized_tier = if matches!(
                             lower_tier.as_str(),
                             "plus" | "g1-plus-tier" | "google ai plus"
                         ) {
-                            acc.tier = "PLUS".to_string();
+                            "PLUS".to_string()
                         } else if matches!(
                             lower_tier.as_str(),
                             "pro promo" | "pro_promo" | "pro-promo" | "pro · trial" | "pro trial"
                         ) {
-                            acc.tier = "PRO PROMO".to_string();
+                            "PRO PROMO".to_string()
                         } else if acc.claude_percent > 0 || lower_tier == "pro" {
-                            acc.tier = "PRO".to_string();
+                            "PRO".to_string()
+                        } else {
+                            acc.tier.clone()
+                        };
+                        if normalized_tier != acc.tier {
+                            acc.tier = normalized_tier;
+                            account_modified = true;
                         }
                         if acc.device_profile.is_none() {
                             acc.device_profile = Some(DeviceProfile::generate());
+                            account_modified = true;
                         }
                     }
 
-                    // Ensure required core models exist
-                    for def_m in Self::default().models {
-                        if !cfg.models.iter().any(|m| m.id == def_m.id) {
-                            cfg.models.push(def_m);
-                        }
-                    }
-
-                    if cfg.models.is_empty() {
-                        let defaults = Self::default();
-                        cfg.models = defaults.models;
-                        let _ = cfg.save();
-                    }
-
-                    // Normalize accounts status to uppercase, preserving ERROR state
+                    // Normalize accounts status to uppercase, preserving ERROR and
+                    // QUOTA_RESERVE states.
                     for acc in &mut cfg.accounts {
-                        if acc.status != "ERROR" {
-                            acc.status = if acc.is_active {
-                                "ACTIVE".to_string()
-                            } else {
-                                "DISABLED".to_string()
-                            };
+                        let normalized_status = if acc.status.eq_ignore_ascii_case("ERROR") {
+                            "ERROR".to_string()
+                        } else if !acc.is_active && acc.auto_disabled_by_quota_reserve {
+                            "QUOTA_RESERVE".to_string()
+                        } else if acc.is_active {
+                            "ACTIVE".to_string()
+                        } else {
+                            "DISABLED".to_string()
+                        };
+                        if acc.status != normalized_status {
+                            acc.status = normalized_status;
+                            account_modified = true;
                         }
                     }
 
                     let env_changed = cfg.apply_env_overrides();
-                    if migrated || env_changed {
+                    if migrated || env_changed || account_modified {
                         let _ = cfg.save();
                     }
 
@@ -354,42 +363,60 @@ impl AppConfig {
         let std_dir = Self::standard_config_dir();
         let std_cfg = std_dir.join("config.json");
         let port_cfg = Self::portable_config_path();
+        let port_dir = port_cfg
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
 
-        self.portable_mode = enable;
-        self.save()?;
+        let copy_data_files = |from: &Path, to: &Path| -> std::io::Result<()> {
+            if from == to {
+                return Ok(());
+            }
+            fs::create_dir_all(to)?;
+            for name in ["stats.json", "thought_cache.json"] {
+                let src = from.join(name);
+                if src.exists() {
+                    let dst = to.join(name);
+                    fs::copy(&src, &dst)?;
+                }
+            }
+            Ok(())
+        };
 
         if enable {
+            self.portable_mode = true;
+            self.save_to_path(&port_cfg)?;
+            copy_data_files(&std_dir, &port_dir)?;
             for name in ["config.json", "stats.json", "thought_cache.json"] {
                 let p = std_dir.join(name);
-                if p.exists() {
+                if p.exists() && p != port_cfg {
                     let _ = fs::remove_file(&p);
                 }
             }
         } else {
-            if port_cfg.exists() {
-                let _ = fs::remove_file(&port_cfg);
-            }
-            let local_port = Path::new("amr.json");
-            if local_port.exists() && local_port != port_cfg.as_path() {
-                let _ = fs::remove_file(local_port);
-            }
-            if !std_cfg.exists() {
-                self.save()?;
+            self.portable_mode = false;
+            self.save_to_path(&std_cfg)?;
+            copy_data_files(&port_dir, &std_dir)?;
+            for p in [
+                port_cfg.clone(),
+                port_dir.join("stats.json"),
+                port_dir.join("thought_cache.json"),
+                PathBuf::from("amr.json"),
+            ] {
+                if p.exists() && p != std_cfg && p != std_dir.join("stats.json") && p != std_dir.join("thought_cache.json") {
+                    let _ = fs::remove_file(&p);
+                }
             }
         }
         Ok(())
     }
 
-    pub fn save(&self) -> std::io::Result<()> {
+    fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
         use std::io::Write;
         let _save_guard = SAVE_LOCK
             .get_or_init(|| parking_lot::Mutex::new(()))
             .lock();
-        let path = if self.portable_mode {
-            Self::portable_config_path()
-        } else {
-            Self::config_path()
-        };
         let json = serde_json::to_string_pretty(self)?;
         let parent = path
             .parent()
@@ -406,8 +433,19 @@ impl AppConfig {
         }
         temporary.write_all(json.as_bytes())?;
         temporary.as_file().sync_all()?;
-        temporary.persist(&path).map_err(|error| error.error)?;
+        temporary.persist(path).map_err(|error| error.error)?;
         Ok(())
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        let path = if Self::override_config_path().is_some() {
+            Self::config_path()
+        } else if self.portable_mode {
+            Self::portable_config_path()
+        } else {
+            Self::config_path()
+        };
+        self.save_to_path(&path)
     }
 }
 

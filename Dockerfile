@@ -18,7 +18,7 @@ COPY i18n ./i18n
 COPY assets ./assets
 COPY ui/fonts ./ui/fonts
 
-RUN cargo build --release --locked --no-default-features --bin amr-server
+RUN cargo build --release --locked --no-default-features --features web-admin --bin amr-server
 
 FROM debian:bookworm-slim AS runtime
 

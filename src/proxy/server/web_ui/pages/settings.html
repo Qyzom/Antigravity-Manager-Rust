@@ -64,7 +64,7 @@
   <div class="card">
     <h3 class="card-title">Visual &amp; Sidebar Preferences</h3>
     <div class="toggle-row">
-      <div><div class="toggle-title">Desktop Interface Language</div><div class="toggle-desc">Changes interface language and reloads page when switched</div></div>
+      <div><div class="toggle-title">Desktop Interface Language</div><div class="toggle-desc">Language for the native Desktop app (the Web Admin UI stays in English)</div></div>
       <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end" id="langGrid">
         <div class="row" style="gap:4px">
           <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
@@ -133,6 +133,10 @@
     <div class="toggle-row"><div><div class="toggle-title">Show Gemini Quota Card</div><div class="toggle-desc">Display global Gemini quota progress on Dashboard</div></div><label class="switch"><input id="gDashGemini" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Show Nearest Reset Card</div><div class="toggle-desc">Display nearest quota reset countdown on Dashboard</div></div><label class="switch"><input id="gDashNearest" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Log Web Admin / Management API Requests</div><div class="toggle-desc">Record /admin/api/* and /api/v1/* calls inside Traffic Logs</div></div><label class="switch"><input id="gLogWebAdmin" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Web Admin Password</div><div class="toggle-desc" id="gAdminPassHint">Used to sign in to the Web Admin UI. Leave blank to keep the current password.</div></div>
+      <input id="gAdminPass" type="password" placeholder="Set admin password" autocomplete="new-password" style="width:210px" />
+    </div>
     <div class="toggle-row">
       <div><div class="toggle-title">Reset Statistics</div><div class="toggle-desc">Clear accumulated token, latency and error statistics</div></div>
       <button class="btn sm danger" onclick="runBtn(this, 'Resetting...', resetStats)">Reset Stats</button>

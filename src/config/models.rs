@@ -30,8 +30,8 @@ impl AppConfig {
         self.models.retain(|m| seen_ids.insert(m.id.clone()));
     }
 
-    /// Whether a catalog entry should be exposed by /v1/models, admin UI, and
-    /// desktop model lists under the current visibility settings.
+    /// Whether a catalog entry should be exposed by /v1/models, /v1beta/models,
+    /// admin UI, desktop model lists, and connectors under the current settings.
     pub fn is_model_visible_in_catalog(&self, m: &ModelCatalogItem) -> bool {
         if !self.show_experimental_models && m.is_media_or_utility() {
             return false;
@@ -110,6 +110,11 @@ impl AppConfig {
 
     pub fn is_model_enabled(&self, id: &str) -> bool {
         let (base, _) = Self::strip_effort_suffix(id);
+        if !self.show_experimental_models
+            && (is_media_or_utility_model_id(id) || is_media_or_utility_model_id(base))
+        {
+            return false;
+        }
         let clean_base = base.strip_suffix("-disabled").unwrap_or(base);
         if !self.model_allowlist.is_empty()
             && !self.model_allowlist.iter().any(|pat| {
@@ -125,6 +130,9 @@ impl AppConfig {
                 || m.id.eq_ignore_ascii_case(base)
                 || m.id.eq_ignore_ascii_case(clean_base)
         }) {
+            if !self.show_experimental_models && m.is_media_or_utility() {
+                return false;
+            }
             if !m.is_enabled {
                 return false;
             }
@@ -155,6 +163,14 @@ impl AppConfig {
             .iter()
             .filter(|a| !a.available_models.is_empty())
             .collect();
+
+        // Without any cached per-account model catalog there is nothing to
+        // rebuild from. Preserve hand-configured/legacy models instead of
+        // wiping them (e.g. when quota reserve flips account state before the
+        // first sync completes).
+        if model_accounts.is_empty() {
+            return;
+        }
 
         let has_curated = model_accounts.iter().any(|a| {
             a.available_models

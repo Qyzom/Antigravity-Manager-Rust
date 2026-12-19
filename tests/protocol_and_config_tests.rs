@@ -1155,10 +1155,18 @@ mod tests {
     #[test]
     fn test_virtual_stt_model_is_unavailable_without_active_accounts() {
         let mut cfg = AppConfig::default();
+        cfg.show_experimental_models = true;
         cfg.accounts.push(UpstreamAccount {
             id: "acc_banned".into(),
             status: "ERROR".into(),
             is_active: false,
+            available_models: vec![amr::config::AccountModelStatus {
+                id: "gemini-2.5-flash".into(),
+                display_name: "Gemini 2.5 Flash".into(),
+                provider: "gemini".into(),
+                remaining_fraction: 1.0,
+                ..Default::default()
+            }],
             ..Default::default()
         });
         cfg.rebuild_models_from_accounts();
@@ -1167,7 +1175,7 @@ mod tests {
             .models
             .iter()
             .find(|m| m.id == "gemini-3.5-transcribe")
-            .expect("virtual STT endpoint must always be listed");
+            .expect("virtual STT endpoint must be listed when experimental models are enabled");
         assert_eq!(stt.availability_status, "unavailable");
         assert_eq!(stt.quota_percent, 0);
         assert_eq!(stt.available_accounts_count, 0);

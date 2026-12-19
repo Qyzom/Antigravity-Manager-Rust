@@ -53,11 +53,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut config = AppConfig::load()?;
-    let env_web_admin = std::env::var("AMR_WEB_ADMIN")
-        .ok()
-        .map(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
-        .unwrap_or(true);
-    config.web_admin_enabled = !args.no_web_admin && env_web_admin;
+    let env_web_admin = std::env::var("AMR_WEB_ADMIN").ok().map(|v| {
+        !matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "false" | "no" | "off"
+        )
+    });
+    if args.no_web_admin {
+        config.web_admin_enabled = false;
+    } else if let Some(enabled) = env_web_admin {
+        config.web_admin_enabled = enabled;
+    }
+    // Otherwise keep the persisted config.web_admin_enabled value.
     if let Some(host) = args.host {
         config.host = host;
     }
@@ -161,11 +168,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
+    let web_ui_status = if config_arc.read().web_admin_enabled {
+        format!("{}/", public_url.trim_end_matches('/'))
+    } else {
+        "disabled".to_string()
+    };
     log::info!(
-        "AMR Headless Server v{} listening on http://{} (Web UI: {}/)",
+        "AMR Headless Server v{} listening on http://{} (Web UI: {})",
         env!("CARGO_PKG_VERSION"),
         bind_addr,
-        public_url.trim_end_matches('/')
+        web_ui_status
     );
 
     let router = create_proxy_router(state);

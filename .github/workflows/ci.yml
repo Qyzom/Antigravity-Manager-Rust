@@ -37,8 +37,17 @@ jobs:
       - name: Run tests
         run: cargo test --locked
 
+      - name: Run tests (web-admin)
+        run: cargo test --locked --features web-admin
+
       - name: Run clippy
         run: cargo clippy --locked --lib -- -D warnings
+
+      - name: Run clippy (web-admin)
+        run: cargo clippy --locked --features web-admin --lib -- -D warnings
+
+      - name: Check headless server binary
+        run: cargo check --locked --no-default-features --features web-admin --bin amr-server
 
   windows-check:
     name: Windows Check

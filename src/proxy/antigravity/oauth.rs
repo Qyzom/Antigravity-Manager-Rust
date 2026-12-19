@@ -324,9 +324,15 @@ pub fn classify_tier_from_info(
     if paid.as_deref() != Some("PLUS") && current.as_deref() == Some("PRO PROMO") {
         return "PRO PROMO".to_string();
     }
-    paid
-        .or(current)
-        .unwrap_or_else(|| "FREE".to_string())
+    match paid {
+        Some(tier) if tier != "FREE" => return tier,
+        _ => {}
+    }
+    match current {
+        Some(tier) if tier != "FREE" => return tier,
+        _ => {}
+    }
+    "FREE".to_string()
 }
 
 /// Refines an account tier using fetched model catalog and Claude quota.

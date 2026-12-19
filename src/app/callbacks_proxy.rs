@@ -63,19 +63,22 @@ pub fn register_proxy_callbacks(
     let h_grp = window_handle.clone();
     let m_grp = models_model.clone();
     main_window.on_toggle_reasoning_clones_grouping(move || {
-        let next_val = {
+        let (next_val, cfg_snapshot) = {
             let mut cfg = c_grp.write();
             cfg.group_reasoning_clones = !cfg.group_reasoning_clones;
             cfg.rebuild_models_from_accounts();
             let _ = cfg.save();
-            cfg.group_reasoning_clones
+            (cfg.group_reasoning_clones, cfg.clone())
         };
         if let Some(h) = h_grp.upgrade() {
             h.set_group_reasoning_clones(next_val);
-            let cfg = c_grp.read();
-            m_grp.set_vec(get_display_models(&cfg));
+            m_grp.set_vec(get_display_models(&cfg_snapshot));
+            refresh_connectors_ui(&h, &cfg_snapshot);
         }
         v_grp.fetch_add(1, Ordering::SeqCst);
+        tokio::task::spawn_blocking(move || {
+            amr::connectors::sync_all_enabled(&cfg_snapshot);
+        });
     });
 
     // Toggle proxy server state

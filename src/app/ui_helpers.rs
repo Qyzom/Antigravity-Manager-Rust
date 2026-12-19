@@ -23,7 +23,11 @@ pub(crate) fn refresh_connectors_ui(ui: &MainWindow, config: &AppConfig) {
             "deepseek_harness" => t.conn_deepseek_harness_desc.clone(),
             "cursor" => t.conn_cursor_desc.clone(),
             "cline" => t.conn_cline_desc.clone(),
-            _ => String::new(),
+            "openclaw_api" => format!("API ({}) -> ~/.openclaw/openclaw.json", desc.category),
+            "windsurf_mcp" => format!("MCP ({}) -> ~/.codeium/windsurf/mcp_config.json", desc.category),
+            "factory_droid_api" => format!("API ({}) -> ~/.factory/config.json", desc.category),
+            "hermes_api" => format!("API ({}) -> ~/.hermes/config.json", desc.category),
+            _ => format!("{} ({})", desc.name, desc.category),
         };
         let (status_text, status_kind) = if !enabled {
             (t.conn_status_not_synced.clone(), "not_synced")
@@ -305,8 +309,18 @@ pub(crate) use amr::proxy::server::{configured_ua_for_config, sync_account_quota
 
 pub(crate) fn detect_model_modality(id: &str) -> &'static str {
     let lower = id.to_lowercase();
-    if lower.contains("transcrib") {
-        "stt"
+    if amr::config::is_media_or_utility_model_id(&lower) {
+        if lower.contains("image") || lower.contains("banana") || lower.contains("imagen") {
+            "image"
+        } else if lower.contains("transcrib")
+            || lower.contains("stt")
+            || lower.contains("whisper")
+            || lower.contains("speech")
+        {
+            "stt"
+        } else {
+            "media"
+        }
     } else if lower.contains("web-search") || lower.contains("google-search") {
         "search"
     } else {
