@@ -313,11 +313,10 @@ pub(super) async fn admin_status(
         })
         .collect();
 
-    let hide_unavail = cfg.effective_hide_unavailable();
     let models: Vec<Value> = cfg
         .models
         .iter()
-        .filter(|m| !hide_unavail || !m.is_unavailable())
+        .filter(|m| cfg.is_model_visible_in_catalog(m))
         .map(|m| {
             let mut breakdown = Vec::new();
             for acc in &cfg.accounts {
@@ -1502,11 +1501,10 @@ pub(super) async fn admin_api_accounts(State(state): State<AppState>) -> Respons
 
 pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response {
     let cfg = state.config.read().clone();
-    let hide_unavail = cfg.effective_hide_unavailable();
     let models: Vec<Value> = cfg
         .models
         .iter()
-        .filter(|m| !hide_unavail || !m.is_unavailable())
+        .filter(|m| cfg.is_model_visible_in_catalog(m))
         .map(|m| {
             json!({
                 "id": m.id,

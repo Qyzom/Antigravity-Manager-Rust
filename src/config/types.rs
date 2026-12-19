@@ -89,6 +89,34 @@ pub struct ModelCatalogItem {
     pub max_tokens: u32,
     #[serde(default = "default_max_output_tokens")]
     pub max_output_tokens: u32,
+    #[serde(default = "default_modality_chat")]
+    pub modality: String, // "chat", "image", "search", "stt", ...
+}
+
+/// Non-chat media/utility endpoints (image generation, STT/TTS, audio/video)
+/// that are treated as experimental and excluded from chat clients/connectors.
+pub fn is_media_or_utility_model_id(id: &str) -> bool {
+    let lower = id.trim().to_ascii_lowercase();
+    lower.contains("image")
+        || lower.contains("banana")
+        || lower.contains("imagen")
+        || lower.contains("transcrib")
+        || lower.contains("whisper")
+        || lower.contains("stt")
+        || lower.contains("tts")
+        || lower.contains("speech")
+        || lower.contains("audio")
+        || lower.contains("video")
+        || lower.contains("veo")
+        || lower.contains("lyria")
+        || lower.contains("music")
+}
+
+pub fn is_media_modality(modality: &str) -> bool {
+    matches!(
+        modality.trim().to_ascii_lowercase().as_str(),
+        "image" | "audio" | "stt" | "tts" | "speech" | "video" | "music"
+    )
 }
 
 impl ModelCatalogItem {
@@ -104,6 +132,10 @@ impl ModelCatalogItem {
             || self.availability_status == "unavailable"
             || self.available_accounts_count == 0
             || self.quota_percent <= 0
+    }
+
+    pub fn is_media_or_utility(&self) -> bool {
+        is_media_modality(&self.modality) || is_media_or_utility_model_id(&self.id)
     }
 }
 
@@ -122,6 +154,7 @@ impl Default for ModelCatalogItem {
             available_accounts_count: 0,
             max_tokens: default_max_tokens(),
             max_output_tokens: default_max_output_tokens(),
+            modality: default_modality_chat(),
         }
     }
 }

@@ -322,7 +322,7 @@ pub(crate) fn get_display_models(cfg: &AppConfig) -> Vec<ModelItemData> {
         if !seen_ids.insert(m.id.clone()) {
             continue;
         }
-        if cfg.hide_unavailable_models && amr::connectors::is_model_unavailable(m) {
+        if !cfg.is_model_visible_in_catalog(m) {
             continue;
         }
         let modality = detect_model_modality(&m.id);

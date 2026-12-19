@@ -1,4 +1,7 @@
-use super::{AppConfig, ModelCatalogItem, UpstreamAccount};
+use super::{
+    is_media_modality, is_media_or_utility_model_id, AppConfig, ModelCatalogItem,
+    UpstreamAccount,
+};
 
 impl AppConfig {
     pub fn sanitize_models(&mut self) {
@@ -15,12 +18,25 @@ impl AppConfig {
             return;
         }
 
-        // Remove only purely internal IDE models
-        self.models
-            .retain(|m| !m.id.starts_with("chat_") && !m.id.starts_with("tab_"));
+        // Remove only purely internal IDE models and stale media/STT entries
+        // when experimental models are disabled.
+        self.models.retain(|m| {
+            !m.id.starts_with("chat_")
+                && !m.id.starts_with("tab_")
+                && (self.show_experimental_models || !m.is_media_or_utility())
+        });
 
         let mut seen_ids = std::collections::HashSet::new();
         self.models.retain(|m| seen_ids.insert(m.id.clone()));
+    }
+
+    /// Whether a catalog entry should be exposed by /v1/models, admin UI, and
+    /// desktop model lists under the current visibility settings.
+    pub fn is_model_visible_in_catalog(&self, m: &ModelCatalogItem) -> bool {
+        if !self.show_experimental_models && m.is_media_or_utility() {
+            return false;
+        }
+        !(self.effective_hide_unavailable() && m.is_unavailable())
     }
 
     /// Strip known reasoning/effort suffixes algorithmically without hardcoding model names.
@@ -153,9 +169,10 @@ impl AppConfig {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
                 }
-                if has_curated
-                    && !am.is_recommended_agent
-                    && !self.show_experimental_models
+                let is_media = is_media_modality(&am.modality)
+                    || is_media_or_utility_model_id(&am.id);
+                if !self.show_experimental_models
+                    && (is_media || (has_curated && !am.is_recommended_agent))
                 {
                     continue;
                 }
@@ -192,9 +209,10 @@ impl AppConfig {
                 if am.is_internal || am.id.starts_with("chat_") || am.id.starts_with("tab_") {
                     continue;
                 }
-                if has_curated
-                    && !am.is_recommended_agent
-                    && !self.show_experimental_models
+                let is_media = is_media_modality(&am.modality)
+                    || is_media_or_utility_model_id(&am.id);
+                if !self.show_experimental_models
+                    && (is_media || (has_curated && !am.is_recommended_agent))
                 {
                     continue;
                 }
@@ -340,6 +358,11 @@ impl AppConfig {
                         available_accounts_count: a.accounts_ok.len(),
                         max_tokens: a.max_tokens,
                         max_output_tokens: a.max_output_tokens,
+                        modality: if a.modality.is_empty() {
+                            "chat".to_string()
+                        } else {
+                            a.modality
+                        },
                     },
                 )
             })
@@ -375,6 +398,7 @@ impl AppConfig {
                         available_accounts_count: active_count,
                         max_tokens: 1_048_576,
                         max_output_tokens: 65_536,
+                        modality: "stt".to_string(),
                     },
                 ));
             }
@@ -395,7 +419,7 @@ impl AppConfig {
             if !m.is_enabled {
                 continue;
             }
-            if self.effective_hide_unavailable() && m.is_unavailable() {
+            if !self.is_model_visible_in_catalog(m) {
                 continue;
             }
             let (base_id, _) = if self.group_reasoning_clones {

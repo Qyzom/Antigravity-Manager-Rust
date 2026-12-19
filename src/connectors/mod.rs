@@ -168,16 +168,6 @@ pub fn connector_config_path(id: &str) -> Option<PathBuf> {
     }
 }
 
-fn is_non_chat_model(id: &str) -> bool {
-    let lower = id.to_lowercase();
-    lower.contains("transcribe")
-        || lower.contains("image")
-        || lower.contains("banana")
-        || lower.contains("imagen")
-        || lower.contains("stt")
-        || lower.contains("tts")
-}
-
 pub fn is_model_unavailable(m: &crate::config::ModelCatalogItem) -> bool {
     m.is_unavailable()
 }
@@ -197,8 +187,9 @@ pub fn active_chat_models(config: &AppConfig) -> Vec<(String, String)> {
     let mut items: Vec<(String, String)> = config
         .models
         .iter()
-        .filter(|m| m.is_enabled && !m.id.is_empty() && !is_non_chat_model(&m.id))
-        .filter(|m| !config.effective_hide_unavailable() || !is_model_unavailable(m))
+        .filter(|m| m.is_enabled && !m.id.is_empty())
+        .filter(|m| !m.is_media_or_utility())
+        .filter(|m| config.is_model_visible_in_catalog(m))
         .map(|m| {
             let name = if m.display_name.trim().is_empty() {
                 m.id.clone()

@@ -1049,6 +1049,7 @@ mod tests {
             available_accounts_count: 0,
             max_tokens: 200_000,
             max_output_tokens: 64_000,
+            modality: "chat".into(),
         });
         assert!(cfg.is_model_enabled("claude-sonnet-4-6"));
         assert_eq!(cfg.get_broadcast_models().len(), 1);
@@ -1621,5 +1622,136 @@ mod tests {
         assert!(!acc.is_active);
         assert!(acc.auto_disabled_by_quota_reserve);
         assert_eq!(acc.status, "QUOTA_RESERVE");
+    }
+
+    #[test]
+    fn test_media_and_stt_models_never_leak_when_experimental_disabled() {
+        use amr::config::{AccountModelStatus, ModelCatalogItem};
+
+        let mut cfg = AppConfig::default();
+        cfg.show_experimental_models = false;
+        cfg.hide_unavailable_models = false;
+        cfg.group_reasoning_clones = true;
+        cfg.accounts.push(UpstreamAccount {
+            id: "acc-media".into(),
+            name: "Media Account".into(),
+            is_active: true,
+            available_models: vec![
+                AccountModelStatus {
+                    id: "gemini-4-hydrogen".into(),
+                    display_name: "Gemini 4 Hydrogen".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "chat".into(),
+                    is_recommended_agent: true,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-4-hydrogen-sonar".into(),
+                    display_name: "Gemini 4 Hydrogen Sonar".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "chat".into(),
+                    is_recommended_agent: false,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-3.1-flash-image".into(),
+                    display_name: "Gemini 3.1 Flash Image".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "image".into(),
+                    // Even an upstream "recommended" marker must not expose media models.
+                    is_recommended_agent: true,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-nano-banana-3".into(),
+                    display_name: "Nano Banana 3".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "image".into(),
+                    is_recommended_agent: false,
+                    ..Default::default()
+                },
+                AccountModelStatus {
+                    id: "gemini-2.5-flash-transcribe".into(),
+                    display_name: "Gemini 2.5 Flash Transcribe".into(),
+                    provider: "gemini".into(),
+                    remaining_fraction: 1.0,
+                    modality: "chat".into(),
+                    is_recommended_agent: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        cfg.rebuild_models_from_accounts();
+
+        let ids: Vec<&str> = cfg.models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["gemini-4-hydrogen"]);
+        assert!(!ids.iter().any(|id| id.contains("image")
+            || id.contains("banana")
+            || id.contains("transcrib")));
+        assert!(!cfg
+            .get_broadcast_models()
+            .iter()
+            .any(|m| m["id"].as_str().is_some_and(|id| id.contains("image"))));
+        assert!(amr::connectors::active_chat_models(&cfg)
+            .iter()
+            .all(|(id, _)| id == "gemini-4-hydrogen"));
+
+        // Simulate a stale config left by an older release that still contained
+        // media/STT entries in `models`: broadcast, UI visibility, and connector
+        // sync must all ignore them when experimental models are off.
+        for (id, modality) in [
+            ("gemini-3.1-flash-image", "image"),
+            ("gemini-nano-banana-3", "image"),
+            ("gemini-3.5-transcribe", "stt"),
+        ] {
+            cfg.models.push(ModelCatalogItem {
+                id: id.into(),
+                display_name: id.into(),
+                is_enabled: true,
+                availability_status: "available".into(),
+                quota_percent: 100,
+                available_accounts_count: 1,
+                modality: modality.into(),
+                ..Default::default()
+            });
+        }
+        assert!(cfg
+            .get_broadcast_models()
+            .iter()
+            .all(|m| m["id"] == "gemini-4-hydrogen"));
+        assert!(cfg
+            .models
+            .iter()
+            .filter(|m| m.is_media_or_utility())
+            .all(|m| !cfg.is_model_visible_in_catalog(m)));
+        let synced: Vec<String> = amr::connectors::active_chat_models(&cfg)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(synced, vec!["gemini-4-hydrogen".to_string()]);
+
+        // Without any curated chat model (legacy/partial catalog), media and STT
+        // entries must still stay hidden when experimental models are disabled.
+        let mut no_curated = AppConfig::default();
+        no_curated.show_experimental_models = false;
+        no_curated.accounts.push(UpstreamAccount {
+            id: "acc-legacy".into(),
+            is_active: true,
+            available_models: vec![AccountModelStatus {
+                id: "gemini-3.1-flash-image".into(),
+                modality: "image".into(),
+                remaining_fraction: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        no_curated.rebuild_models_from_accounts();
+        assert!(no_curated.models.is_empty());
+        assert!(no_curated.get_broadcast_models().is_empty());
     }
 }
