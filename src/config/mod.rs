@@ -477,5 +477,9 @@ impl AppConfig {
             self.spoof_anthropic_beta,
         );
         crate::proxy::antigravity::set_request_type_mode(&self.request_type_mode);
+        crate::proxy::server::diagnostics::set_runtime_error_formatting(
+            self.standardized_error_handling,
+            &self.language,
+        );
     }
 }

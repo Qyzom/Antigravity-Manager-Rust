@@ -52,13 +52,25 @@ pub(crate) fn record_stream_completion(
     cached_tok: u64,
     resp_display: &str,
 ) {
+    record_stream_completion_with_status(log_ctx, 200, in_tok, out_tok, cached_tok, resp_display, None);
+}
+
+pub(crate) fn record_stream_completion_with_status(
+    log_ctx: &Option<StreamLoggingContext>,
+    status_code: u16,
+    in_tok: u64,
+    out_tok: u64,
+    cached_tok: u64,
+    resp_display: &str,
+    error_message: Option<&str>,
+) {
     if let Some(ref ctx) = log_ctx {
         let elapsed = ctx.start_time.elapsed().as_millis() as u64;
         ctx.stats.record_detailed_request_full(
             ctx.method,
             ctx.path,
             &ctx.model,
-            200,
+            status_code,
             in_tok + out_tok,
             in_tok,
             out_tok,
@@ -69,7 +81,7 @@ pub(crate) fn record_stream_completion(
             &ctx.request_headers,
             &ctx.request_body,
             resp_display,
-            None,
+            error_message,
         );
     }
 }

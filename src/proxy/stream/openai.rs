@@ -1,6 +1,6 @@
 use super::sse_buffer::{
-    build_openai_usage, format_stream_response_json, record_stream_completion, resolve_input_tokens,
-    SseByteBuffer,
+    build_openai_usage, format_stream_response_json, record_stream_completion,
+    record_stream_completion_with_status, resolve_input_tokens, SseByteBuffer,
 };
 use super::{emit_smooth_chunks, StreamLoggingContext};
 use crate::proxy::mappers::openai::{
@@ -386,13 +386,27 @@ pub fn process_antigravity_to_openai_stream(
                                                         }
                                                     }
                                                     if let Some(finish) = candidate.get("finishReason").and_then(|f| f.as_str()) {
+                                                        let is_explicit_safety = matches!(
+                                                            finish,
+                                                            "SAFETY"
+                                                                | "RECITATION"
+                                                                | "PROHIBITED_CONTENT"
+                                                                | "BLOCKLIST"
+                                                                | "SPII"
+                                                        );
+                                                        let is_thought_only_safety_stop = finish == "STOP"
+                                                            && !has_emitted_tools
+                                                            && accumulated_response.trim().is_empty()
+                                                            && !accumulated_reasoning.is_empty();
+                                                        let is_safety_block = is_explicit_safety || is_thought_only_safety_stop;
                                                         let stop_reason = if has_emitted_tools {
                                                             "tool_calls"
+                                                        } else if is_safety_block {
+                                                            "content_filter"
                                                         } else {
                                                             match finish {
                                                                 "STOP" => "stop",
                                                                 "MAX_TOKENS" => "length",
-                                                                "SAFETY" => "content_filter",
                                                                 _ => "stop",
                                                             }
                                                         };
@@ -405,6 +419,26 @@ pub fn process_antigravity_to_openai_stream(
                                                         yield Ok(Bytes::from(chunk));
                                                         let u_chunk = create_stream_usage_chunk(&stream_id, &model_name, usage_val);
                                                         yield Ok(Bytes::from(u_chunk));
+
+                                                        let safety_msg = if is_safety_block {
+                                                            let msg = crate::proxy::server::diagnostics::format_runtime_safety_block_message();
+                                                            if crate::proxy::server::diagnostics::runtime_standardized_error_handling() {
+                                                                let err_evt = format!(
+                                                                    "data: {}\n\n",
+                                                                    serde_json::json!({
+                                                                        "error": {
+                                                                            "message": msg,
+                                                                            "type": "content_filter",
+                                                                            "code": "content_filter"
+                                                                        }
+                                                                    })
+                                                                );
+                                                                yield Ok(Bytes::from(err_evt));
+                                                            }
+                                                            Some(msg)
+                                                        } else {
+                                                            None
+                                                        };
                                                         yield Ok(Bytes::from("data: [DONE]\n\n"));
 
                                                         let resp_display = format_stream_response_json(
@@ -416,7 +450,19 @@ pub fn process_antigravity_to_openai_stream(
                                                             out_tok,
                                                             total_cached_tokens,
                                                         );
-                                                        record_stream_completion(&log_ctx, in_tok, out_tok, total_cached_tokens, &resp_display);
+                                                        if let Some(ref msg) = safety_msg {
+                                                            record_stream_completion_with_status(
+                                                                &log_ctx,
+                                                                422,
+                                                                in_tok,
+                                                                out_tok,
+                                                                total_cached_tokens,
+                                                                &resp_display,
+                                                                Some(msg),
+                                                            );
+                                                        } else {
+                                                            record_stream_completion(&log_ctx, in_tok, out_tok, total_cached_tokens, &resp_display);
+                                                        }
                                                         let think_tok = if total_thinking_tokens > 0 {
                                                             total_thinking_tokens
                                                         } else if !accumulated_reasoning.is_empty() {

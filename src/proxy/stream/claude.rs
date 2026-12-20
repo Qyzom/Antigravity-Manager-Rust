@@ -1,4 +1,7 @@
-use super::sse_buffer::{record_stream_completion, resolve_input_tokens, SseByteBuffer};
+use super::sse_buffer::{
+    record_stream_completion, record_stream_completion_with_status, resolve_input_tokens,
+    SseByteBuffer,
+};
 use super::StreamLoggingContext;
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
@@ -299,14 +302,44 @@ pub fn process_antigravity_to_claude_stream(
                                                             }
                                                             yield Ok(claude_block_stop_sse(block_index));
                                                         }
+                                                        let is_explicit_safety = matches!(
+                                                            finish,
+                                                            "SAFETY"
+                                                                | "RECITATION"
+                                                                | "PROHIBITED_CONTENT"
+                                                                | "BLOCKLIST"
+                                                                | "SPII"
+                                                        );
+                                                        let has_thinking = total_thinking_tokens > 0 || estimated_thinking_tokens > 0;
+                                                        let is_thought_only_safety_stop = finish == "STOP"
+                                                            && !has_emitted_tools
+                                                            && accumulated_response.trim().is_empty()
+                                                            && has_thinking;
+                                                        let is_safety_block = is_explicit_safety || is_thought_only_safety_stop;
                                                         let stop_reason = if has_emitted_tools {
                                                             "tool_use"
+                                                        } else if is_safety_block {
+                                                            "refusal"
                                                         } else if finish == "MAX_TOKENS" {
                                                             "max_tokens"
                                                         } else {
                                                             "end_turn"
                                                         };
                                                         yield Ok(Bytes::from(format!("event: message_delta\ndata: {{\"type\":\"message_delta\",\"delta\":{{\"stop_reason\":\"{}\",\"stop_sequence\":null}},\"usage\":{{\"output_tokens\":{}}}}}\n\n", stop_reason, total_output_tokens)));
+                                                        if is_safety_block && crate::proxy::server::diagnostics::runtime_standardized_error_handling() {
+                                                            let msg = crate::proxy::server::diagnostics::format_runtime_safety_block_message();
+                                                            let err_sse = format!(
+                                                                "event: error\ndata: {}\n\n",
+                                                                serde_json::json!({
+                                                                    "type": "error",
+                                                                    "error": {
+                                                                        "type": "content_filter",
+                                                                        "message": msg
+                                                                    }
+                                                                })
+                                                            );
+                                                            yield Ok(Bytes::from(err_sse));
+                                                        }
                                                         yield Ok(Bytes::from("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"));
 
                                                         let resp_display = if accumulated_response.is_empty() {
@@ -314,7 +347,12 @@ pub fn process_antigravity_to_claude_stream(
                                                         } else {
                                                             accumulated_response.as_str()
                                                         };
-                                                        record_stream_completion(&log_ctx, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display);
+                                                        if is_safety_block {
+                                                            let msg = crate::proxy::server::diagnostics::format_runtime_safety_block_message();
+                                                            record_stream_completion_with_status(&log_ctx, 422, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display, Some(&msg));
+                                                        } else {
+                                                            record_stream_completion(&log_ctx, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display);
+                                                        }
                                                         let think_tok = if total_thinking_tokens > 0 {
                                                             total_thinking_tokens
                                                         } else {

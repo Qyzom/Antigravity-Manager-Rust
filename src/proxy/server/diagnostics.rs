@@ -334,6 +334,37 @@ pub fn model_rejection_message(cfg: &crate::config::AppConfig, model: &str) -> S
     format!("Model '{}' is disabled by administrator in settings.", model)
 }
 
+use parking_lot::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+
+static RUNTIME_STANDARDIZED_ERRORS: AtomicBool = AtomicBool::new(true);
+
+fn runtime_lang_lock() -> &'static RwLock<String> {
+    static LOCK: OnceLock<RwLock<String>> = OnceLock::new();
+    LOCK.get_or_init(|| RwLock::new("en".to_string()))
+}
+
+pub fn set_runtime_error_formatting(standardized: bool, lang: &str) {
+    RUNTIME_STANDARDIZED_ERRORS.store(standardized, Ordering::Relaxed);
+    *runtime_lang_lock().write() = lang.trim().to_string();
+}
+
+pub fn runtime_standardized_error_handling() -> bool {
+    RUNTIME_STANDARDIZED_ERRORS.load(Ordering::Relaxed)
+}
+
+pub fn format_runtime_safety_block_message() -> String {
+    let standardized = RUNTIME_STANDARDIZED_ERRORS.load(Ordering::Relaxed);
+    let lang = runtime_lang_lock().read().clone();
+    format_amr_error_message(
+        "safety_block: Model aborted generation due to its built-in safety filter (content_filter).",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &lang,
+        standardized,
+    )
+}
+
 pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, standardized: bool) -> String {
     if !standardized {
         return raw.to_string();
@@ -360,6 +391,9 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
         }
         StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND | StatusCode::PAYLOAD_TOO_LARGE => {
             if is_ru { "AMR: Ошибка запроса — " } else if is_zh { "AMR: 请求错误 — " } else { "AMR: Request Error — " }
+        }
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            if is_ru { "AMR: Блокировка безопасности — " } else if is_zh { "AMR: 安全拦截 — " } else { "AMR: Safety Block — " }
         }
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             if lower_raw.contains("disabled") && (lower_raw.contains("model") || lower_raw.contains("модел") || lower_raw.contains("unavailable")) {
@@ -487,6 +521,13 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
                     "zh" => "AMR 账号池中没有可用的活跃账号，请在 Accounts 页面添加或启用账号。".to_string(),
                     _ => "No active accounts available in AMR pool. Add or enable an account in the Accounts tab.".to_string(),
                 }
+            }
+        }
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            match lang_norm.as_str() {
+                "ru" => "Модель прервала генерацию из-за встроенного фильтра безопасности (пустой ответ / content_filter).".to_string(),
+                "zh" => "模型因内置安全过滤器中止了生成（空响应 / content_filter）。".to_string(),
+                _ => "Model aborted generation due to its built-in safety filter (empty output / content_filter).".to_string(),
             }
         }
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {

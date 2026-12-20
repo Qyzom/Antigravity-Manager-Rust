@@ -665,23 +665,78 @@ platform_str,
             let lat = start_time.elapsed().as_millis() as u64;
             let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
             let resp_body_str = serde_json::to_string_pretty(&oai_resp).unwrap_or_default();
-            state.stats.record_detailed_request_full(
-                "POST",
-                "/v1/chat/completions",
-                requested_model,
-                200,
-                in_tok + out_tok,
-                in_tok,
-                out_tok,
-                cached_tok,
-                lat,
-                &account.name,
-                effort_str,
-                "Content-Type: application/json",
-                &req_body_str,
-                &resp_body_str,
-                None,
-            );
+
+            let is_safety_block = oai_resp.choices.first().map(|c| {
+                let is_cf = c.finish_reason.as_deref() == Some("content_filter");
+                let has_tools = c.message.tool_calls.as_ref().map(|t| !t.is_empty()).unwrap_or(false);
+                let empty_content = c.message.content.as_str().unwrap_or("").trim().is_empty();
+                let has_reasoning = c.message.reasoning_content.as_deref().map(|r| !r.is_empty()).unwrap_or(false);
+                is_cf || (!has_tools && empty_content && has_reasoning)
+            }).unwrap_or(false);
+
+            if is_safety_block {
+                let (lang, standardized) = {
+                    let c = state.config.read();
+                    (c.language.clone(), c.standardized_error_handling)
+                };
+                let safety_msg = format_amr_error_message(
+                    "safety_block: Model aborted generation due to its built-in safety filter (content_filter).",
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    &lang,
+                    standardized,
+                );
+                state.stats.record_detailed_request_full(
+                    "POST",
+                    "/v1/chat/completions",
+                    requested_model,
+                    422,
+                    in_tok + out_tok,
+                    in_tok,
+                    out_tok,
+                    cached_tok,
+                    lat,
+                    &account.name,
+                    effort_str,
+                    "Content-Type: application/json",
+                    &req_body_str,
+                    &resp_body_str,
+                    Some(&safety_msg),
+                );
+                if standardized {
+                    return (
+                        (
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            Json(json!({
+                                "error": {
+                                    "message": safety_msg,
+                                    "type": "content_filter",
+                                    "code": "content_filter"
+                                }
+                            })),
+                        )
+                            .into_response(),
+                        false,
+                    );
+                }
+            } else {
+                state.stats.record_detailed_request_full(
+                    "POST",
+                    "/v1/chat/completions",
+                    requested_model,
+                    200,
+                    in_tok + out_tok,
+                    in_tok,
+                    out_tok,
+                    cached_tok,
+                    lat,
+                    &account.name,
+                    effort_str,
+                    "Content-Type: application/json",
+                    &req_body_str,
+                    &resp_body_str,
+                    None,
+                );
+            }
 
             let req_id = format!("req_{}", uuid::Uuid::new_v4().simple());
             let mut response = Json(oai_resp).into_response();

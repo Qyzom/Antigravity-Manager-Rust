@@ -410,6 +410,10 @@ pub fn register_settings_callbacks(
         let next_val = {
             let mut cfg = c_err_norm.write();
             cfg.standardized_error_handling = !cfg.standardized_error_handling;
+            amr::proxy::server::diagnostics::set_runtime_error_formatting(
+                cfg.standardized_error_handling,
+                &cfg.language,
+            );
             let _ = cfg.save();
             cfg.standardized_error_handling
         };
