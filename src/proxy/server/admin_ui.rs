@@ -267,6 +267,16 @@ fn settings_snapshot(cfg: &AppConfig) -> Value {
             m.insert("spoof_claude_max_tokens".into(), json!(cfg.spoof_claude_max_tokens));
             m.insert("spoof_session_id_fnv".into(), json!(cfg.spoof_session_id_fnv));
             m.insert("spoof_thinking_signature".into(), json!(cfg.spoof_thinking_signature));
+            m.insert("spoof_strip_billing_markers".into(), json!(cfg.spoof_strip_billing_markers));
+            m.insert("spoof_sanitize_prompt_contents".into(), json!(cfg.spoof_sanitize_prompt_contents));
+            m.insert("spoof_sanitizer_replacement".into(), json!(cfg.spoof_sanitizer_replacement));
+            m.insert("spoof_custom_sanitizer_markers".into(), json!(cfg.spoof_custom_sanitizer_markers));
+            m.insert("spoof_hub_cl".into(), json!(cfg.spoof_hub_cl));
+            m.insert("spoof_datacollection_opt_in".into(), json!(cfg.spoof_datacollection_opt_in));
+            m.insert("spoof_custom_user_agent".into(), json!(cfg.spoof_custom_user_agent));
+            m.insert("spoof_inject_official_labels".into(), json!(cfg.spoof_inject_official_labels));
+            m.insert("spoof_sanitize_tool_schemas".into(), json!(cfg.spoof_sanitize_tool_schemas));
+            m.insert("spoof_max_images_per_request".into(), json!(cfg.spoof_max_images_per_request));
             m.insert("thinking_off_to_low".into(), json!(cfg.thinking_off_to_low));
             m.insert("quota_show_hundredths".into(), json!(cfg.quota_show_hundredths));
             m.insert("quota_view_mode".into(), json!(cfg.quota_view_mode));
@@ -547,6 +557,16 @@ pub(super) struct AdminSettingsUpdate {
     pub spoof_claude_max_tokens: Option<u32>,
     pub spoof_session_id_fnv: Option<bool>,
     pub spoof_thinking_signature: Option<bool>,
+    pub spoof_strip_billing_markers: Option<bool>,
+    pub spoof_sanitize_prompt_contents: Option<bool>,
+    pub spoof_sanitizer_replacement: Option<String>,
+    pub spoof_custom_sanitizer_markers: Option<String>,
+    pub spoof_hub_cl: Option<String>,
+    pub spoof_datacollection_opt_in: Option<bool>,
+    pub spoof_custom_user_agent: Option<String>,
+    pub spoof_inject_official_labels: Option<bool>,
+    pub spoof_sanitize_tool_schemas: Option<bool>,
+    pub spoof_max_images_per_request: Option<u32>,
     pub thinking_off_to_low: Option<bool>,
     pub quota_show_hundredths: Option<bool>,
     pub quota_view_mode: Option<String>,
@@ -595,6 +615,16 @@ pub(super) async fn admin_update_settings(
             cfg.max_concurrent_per_account = def.max_concurrent_per_account;
             cfg.request_pacing_ms = def.request_pacing_ms;
             cfg.thinking_off_to_low = def.thinking_off_to_low;
+            cfg.spoof_strip_billing_markers = def.spoof_strip_billing_markers;
+            cfg.spoof_sanitize_prompt_contents = def.spoof_sanitize_prompt_contents;
+            cfg.spoof_sanitizer_replacement = def.spoof_sanitizer_replacement;
+            cfg.spoof_custom_sanitizer_markers = def.spoof_custom_sanitizer_markers;
+            cfg.spoof_hub_cl = def.spoof_hub_cl;
+            cfg.spoof_datacollection_opt_in = def.spoof_datacollection_opt_in;
+            cfg.spoof_custom_user_agent = def.spoof_custom_user_agent;
+            cfg.spoof_inject_official_labels = def.spoof_inject_official_labels;
+            cfg.spoof_sanitize_tool_schemas = def.spoof_sanitize_tool_schemas;
+            cfg.spoof_max_images_per_request = def.spoof_max_images_per_request;
         }
 
         if let Some(lang) = body.language {
@@ -757,6 +787,41 @@ pub(super) async fn admin_update_settings(
         if let Some(v) = body.spoof_thinking_signature {
             cfg.spoof_thinking_signature = v;
         }
+        if let Some(v) = body.spoof_strip_billing_markers {
+            cfg.spoof_strip_billing_markers = v;
+        }
+        if let Some(v) = body.spoof_sanitize_prompt_contents {
+            cfg.spoof_sanitize_prompt_contents = v;
+        }
+        if let Some(v) = body.spoof_sanitizer_replacement {
+            let trimmed = v.trim();
+            cfg.spoof_sanitizer_replacement = if trimmed.is_empty() {
+                "the IDE".to_string()
+            } else {
+                trimmed.to_string()
+            };
+        }
+        if let Some(v) = body.spoof_custom_sanitizer_markers {
+            cfg.spoof_custom_sanitizer_markers = v.trim().to_string();
+        }
+        if let Some(v) = body.spoof_hub_cl {
+            cfg.spoof_hub_cl = v.trim().to_string();
+        }
+        if let Some(v) = body.spoof_datacollection_opt_in {
+            cfg.spoof_datacollection_opt_in = v;
+        }
+        if let Some(v) = body.spoof_custom_user_agent {
+            cfg.spoof_custom_user_agent = v.trim().to_string();
+        }
+        if let Some(v) = body.spoof_inject_official_labels {
+            cfg.spoof_inject_official_labels = v;
+        }
+        if let Some(v) = body.spoof_sanitize_tool_schemas {
+            cfg.spoof_sanitize_tool_schemas = v;
+        }
+        if let Some(v) = body.spoof_max_images_per_request {
+            cfg.spoof_max_images_per_request = v.min(64);
+        }
         if let Some(v) = body.thinking_off_to_low {
             cfg.thinking_off_to_low = v;
         }
@@ -836,16 +901,7 @@ pub(super) async fn admin_update_settings(
             cfg.rebuild_models_from_accounts();
         }
 
-        crate::proxy::antigravity::set_request_type_mode(&cfg.request_type_mode);
-        crate::proxy::antigravity::set_client_marker_sanitization_enabled(
-            cfg.spoof_sanitize_client_markers,
-        );
-        crate::proxy::antigravity::set_spoof_claude_max_tokens(cfg.spoof_claude_max_tokens);
-        crate::proxy::antigravity::set_spoof_session_id_fnv_enabled(cfg.spoof_session_id_fnv);
-        crate::proxy::antigravity::set_spoof_thinking_signature_enabled(
-            cfg.spoof_thinking_signature,
-        );
-        crate::proxy::server::headers::set_spoof_anthropic_beta_enabled(cfg.spoof_anthropic_beta);
+        cfg.apply_runtime_spoofing();
     }
 
     AppConfig::save_async(&state.config).await;

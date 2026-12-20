@@ -141,6 +141,36 @@ pub struct AppConfig {
     /// Injects skip_thought_signature_validator for Gemini / strips thoughtSignature for Claude.
     #[serde(default = "default_true")]
     pub spoof_thinking_signature: bool,
+    /// Strips billing/telemetry markers (x-anthropic-billing-header, cc_version, cch, etc.) outside code fences.
+    #[serde(default = "default_true")]
+    pub spoof_strip_billing_markers: bool,
+    /// Also applies prompt sanitizer rules to conversation `contents` text parts.
+    #[serde(default = "default_true")]
+    pub spoof_sanitize_prompt_contents: bool,
+    /// Replacement token used when neutralizing 3rd-party CLI harness names in systemInstruction.
+    #[serde(default = "default_spoof_sanitizer_replacement")]
+    pub spoof_sanitizer_replacement: String,
+    /// Comma or newline-separated custom literal strings to strip/neutralize outside code fences.
+    #[serde(default)]
+    pub spoof_custom_sanitizer_markers: String,
+    /// Optional explicit Piper Changelist (`cl=...`) override for Hub User-Agent.
+    #[serde(default)]
+    pub spoof_hub_cl: String,
+    /// Sets `datacollection_opt_in=true|false` in Hub User-Agent (unless overridden by env).
+    #[serde(default)]
+    pub spoof_datacollection_opt_in: bool,
+    /// Optional full custom egress User-Agent override (must retain `antigravity` identity).
+    #[serde(default)]
+    pub spoof_custom_user_agent: String,
+    /// Injects official `request.labels` (`model_enum`, `trajectory_id`, `used_claude*`, etc.).
+    #[serde(default = "default_true")]
+    pub spoof_inject_official_labels: bool,
+    /// Strips unsupported JSON Schema keywords from `tools[].functionDeclarations`.
+    #[serde(default = "default_true")]
+    pub spoof_sanitize_tool_schemas: bool,
+    /// Maximum inlineData images kept per request in sliding-window eviction (0 = unlimited).
+    #[serde(default = "default_spoof_max_images")]
+    pub spoof_max_images_per_request: u32,
     #[serde(default = "default_master_api_key")]
     pub master_api_key: String,
     pub accounts: Vec<UpstreamAccount>,
@@ -296,6 +326,14 @@ fn default_spoof_claude_max_tokens() -> u32 {
     64000
 }
 
+fn default_spoof_sanitizer_replacement() -> String {
+    "the IDE".to_string()
+}
+
+fn default_spoof_max_images() -> u32 {
+    8
+}
+
 fn default_request_type_mode() -> String {
     "agent".to_string()
 }
@@ -364,6 +402,16 @@ impl Default for AppConfig {
             spoof_claude_max_tokens: default_spoof_claude_max_tokens(),
             spoof_session_id_fnv: true,
             spoof_thinking_signature: true,
+            spoof_strip_billing_markers: true,
+            spoof_sanitize_prompt_contents: true,
+            spoof_sanitizer_replacement: default_spoof_sanitizer_replacement(),
+            spoof_custom_sanitizer_markers: String::new(),
+            spoof_hub_cl: String::new(),
+            spoof_datacollection_opt_in: false,
+            spoof_custom_user_agent: String::new(),
+            spoof_inject_official_labels: true,
+            spoof_sanitize_tool_schemas: true,
+            spoof_max_images_per_request: default_spoof_max_images(),
             master_api_key: default_master_api_key(),
             accounts: Vec::new(),
             active_account_id: None,
@@ -387,5 +435,47 @@ impl Default for AppConfig {
             animate_ui_numbers: true,
             auto_quota_reserve_enabled: true,
         }
+    }
+}
+
+impl AppConfig {
+    /// Synchronizes all runtime spoofing & prompt-sanitizer atomics/locks from `self`.
+    pub fn apply_runtime_spoofing(&self) {
+        crate::proxy::antigravity::set_client_marker_sanitization_enabled(
+            self.spoof_sanitize_client_markers,
+        );
+        crate::proxy::antigravity::set_strip_billing_markers_enabled(
+            self.spoof_strip_billing_markers,
+        );
+        crate::proxy::antigravity::set_sanitize_prompt_contents_enabled(
+            self.spoof_sanitize_prompt_contents,
+        );
+        crate::proxy::antigravity::set_sanitizer_replacement(&self.spoof_sanitizer_replacement);
+        crate::proxy::antigravity::set_custom_sanitizer_markers(
+            &self.spoof_custom_sanitizer_markers,
+        );
+        crate::proxy::antigravity::set_spoof_claude_max_tokens(self.spoof_claude_max_tokens);
+        crate::proxy::antigravity::set_spoof_session_id_fnv_enabled(self.spoof_session_id_fnv);
+        crate::proxy::antigravity::set_spoof_thinking_signature_enabled(
+            self.spoof_thinking_signature,
+        );
+        crate::proxy::antigravity::set_spoof_inject_official_labels_enabled(
+            self.spoof_inject_official_labels,
+        );
+        crate::proxy::antigravity::set_spoof_sanitize_tool_schemas_enabled(
+            self.spoof_sanitize_tool_schemas,
+        );
+        crate::proxy::antigravity::set_spoof_max_images_per_request(
+            self.spoof_max_images_per_request,
+        );
+        crate::proxy::antigravity::set_spoof_hub_cl(&self.spoof_hub_cl);
+        crate::proxy::antigravity::set_spoof_datacollection_opt_in(
+            self.spoof_datacollection_opt_in,
+        );
+        crate::proxy::antigravity::set_spoof_custom_user_agent(&self.spoof_custom_user_agent);
+        crate::proxy::server::headers::set_spoof_anthropic_beta_enabled(
+            self.spoof_anthropic_beta,
+        );
+        crate::proxy::antigravity::set_request_type_mode(&self.request_type_mode);
     }
 }

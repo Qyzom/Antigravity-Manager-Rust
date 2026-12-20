@@ -3,6 +3,9 @@ use amr::config::{AppConfig, UpstreamAccount};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static SANITIZER_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn test_official_envelope_alignment_and_key_order() {
@@ -1058,6 +1061,7 @@ mod tests {
         assert!(!cfg.is_model_enabled("claude-sonnet-4-6"));
         assert_eq!(cfg.get_broadcast_models().len(), 0);
 
+        let _san_guard = SANITIZER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let sys = "You are an AI agent running in OpenCode, a coding agent harness.\n```\nOpenCode\n```\nAlso avoid Claude Code and OpenClaw.";
         let cleaned_sys = amr::proxy::antigravity::sanitizer::sanitize_system_instruction_text(sys);
         assert!(!cleaned_sys.contains("Claude Code"));
@@ -1203,6 +1207,7 @@ mod tests {
             sanitize_system_instruction_text, set_client_marker_sanitization_enabled,
         };
 
+        let _san_guard = SANITIZER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let raw = "You are Claude Code, Anthropic's official CLI for Claude.";
         set_client_marker_sanitization_enabled(false);
         assert_eq!(sanitize_system_instruction_text(raw), raw);
@@ -1210,6 +1215,45 @@ mod tests {
         set_client_marker_sanitization_enabled(true);
         let cleaned = sanitize_system_instruction_text(raw);
         assert!(!cleaned.contains("Claude Code"));
+    }
+
+    #[test]
+    fn test_expanded_spoofing_and_sanitizer_settings() {
+        use amr::proxy::antigravity::{
+            get_official_hub_user_agent_with_meta, sanitize_prompt_text,
+            sanitize_system_instruction_text, set_custom_sanitizer_markers,
+            set_sanitizer_replacement, set_spoof_datacollection_opt_in, set_spoof_hub_cl,
+            set_strip_billing_markers_enabled,
+        };
+
+        let _san_guard = SANITIZER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        set_sanitizer_replacement("Antigravity");
+        set_custom_sanitizer_markers("SecretHarness, internal-tag");
+        let sys = "Using OpenCode with SecretHarness.\n```\nSecretHarness\n```";
+        let cleaned = sanitize_system_instruction_text(sys);
+        assert!(cleaned.contains("Using Antigravity with Antigravity."));
+        assert!(cleaned.contains("```\nSecretHarness\n```"));
+
+        set_strip_billing_markers_enabled(false);
+        let billing_line = "x-anthropic-billing-header: cc_version=1.0\nhello internal-tag";
+        let kept = sanitize_prompt_text(billing_line);
+        assert!(kept.contains("x-anthropic-billing-header"));
+        assert!(!kept.contains("internal-tag"));
+
+        set_strip_billing_markers_enabled(true);
+        set_custom_sanitizer_markers("");
+        set_sanitizer_replacement("the IDE");
+
+        set_spoof_hub_cl("1099999999");
+        set_spoof_datacollection_opt_in(true);
+        let ua = get_official_hub_user_agent_with_meta(Some("LINUX"), Some("2.42.0"), Some("amd64"));
+        assert!(ua.contains("antigravity/hub/2.42.0"));
+        assert!(ua.contains("cl=1099999999"));
+        assert!(ua.contains("datacollection_opt_in=true"));
+
+        set_spoof_hub_cl("");
+        set_spoof_datacollection_opt_in(false);
     }
 
     #[tokio::test]

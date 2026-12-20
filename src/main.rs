@@ -433,6 +433,16 @@ fn populate_initial_window_state(
     main_window.set_stealth_claude_max_tokens(cfg.spoof_claude_max_tokens as i32);
     main_window.set_stealth_session_id_fnv(cfg.spoof_session_id_fnv);
     main_window.set_stealth_thinking_signature(cfg.spoof_thinking_signature);
+    main_window.set_stealth_strip_billing_markers(cfg.spoof_strip_billing_markers);
+    main_window.set_stealth_sanitize_prompt_contents(cfg.spoof_sanitize_prompt_contents);
+    main_window.set_stealth_sanitizer_replacement(cfg.spoof_sanitizer_replacement.clone().into());
+    main_window.set_stealth_custom_sanitizer_markers(cfg.spoof_custom_sanitizer_markers.clone().into());
+    main_window.set_stealth_hub_cl(cfg.spoof_hub_cl.clone().into());
+    main_window.set_stealth_datacollection_opt_in(cfg.spoof_datacollection_opt_in);
+    main_window.set_stealth_custom_user_agent(cfg.spoof_custom_user_agent.clone().into());
+    main_window.set_stealth_inject_official_labels(cfg.spoof_inject_official_labels);
+    main_window.set_stealth_sanitize_tool_schemas(cfg.spoof_sanitize_tool_schemas);
+    main_window.set_stealth_max_images_per_request(cfg.spoof_max_images_per_request as i32);
     main_window.set_active_account_refresh_mins(cfg.active_account_refresh_mins as i32);
     main_window.set_pool_account_refresh_mins(cfg.pool_account_refresh_mins as i32);
     main_window.set_setting_minimize_tray(cfg.minimize_to_tray);

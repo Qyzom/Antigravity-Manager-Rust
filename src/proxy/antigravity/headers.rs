@@ -1,5 +1,33 @@
+use parking_lot::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+
 pub const OFFICIAL_HUB_VERSION: &str = "2.38.0";
 pub const OFFICIAL_HUB_CL: &str = "1035709027";
+
+static SPOOF_DATACOLLECTION_OPT_IN: AtomicBool = AtomicBool::new(false);
+
+fn spoof_hub_cl_lock() -> &'static RwLock<String> {
+    static LOCK: OnceLock<RwLock<String>> = OnceLock::new();
+    LOCK.get_or_init(|| RwLock::new(String::new()))
+}
+
+fn spoof_custom_ua_lock() -> &'static RwLock<String> {
+    static LOCK: OnceLock<RwLock<String>> = OnceLock::new();
+    LOCK.get_or_init(|| RwLock::new(String::new()))
+}
+
+pub fn set_spoof_hub_cl(cl: &str) {
+    *spoof_hub_cl_lock().write() = cl.trim().to_string();
+}
+
+pub fn set_spoof_datacollection_opt_in(enabled: bool) {
+    SPOOF_DATACOLLECTION_OPT_IN.store(enabled, Ordering::Relaxed);
+}
+
+pub fn set_spoof_custom_user_agent(ua: &str) {
+    *spoof_custom_ua_lock().write() = ua.trim().to_string();
+}
 
 /// `os_type` is the only part of the official User-Agent derived from the host OS;
 /// version, CL and `datacollection_opt_in` are build constants shared by all platforms.
@@ -23,6 +51,11 @@ pub fn get_official_hub_user_agent_with_meta(
     ide_version: Option<&str>,
     arch_override: Option<&str>,
 ) -> String {
+    let custom_ua = spoof_custom_ua_lock().read().clone();
+    if !custom_ua.is_empty() && custom_ua.to_ascii_lowercase().contains("antigravity") {
+        return custom_ua;
+    }
+
     // AUTO/None mirrors the official client: the host OS/arch is reported, while
     // version, CL and datacollection_opt_in stay identical across platforms.
     let os_type = match platform
@@ -60,6 +93,7 @@ pub fn get_official_hub_user_agent_with_meta(
     let env_cl = std::env::var("AMR_HUB_CL")
         .ok()
         .filter(|s| !s.trim().is_empty());
+    let cfg_cl = spoof_hub_cl_lock().read().clone();
     let cl_default = match ver {
         "2.23.1" => "998881661",
         "2.28.1" => "1000353293",
@@ -71,7 +105,10 @@ pub fn get_official_hub_user_agent_with_meta(
         "1.107.0" => "987654321",
         _ => OFFICIAL_HUB_CL,
     };
-    let cl = env_cl.as_deref().unwrap_or(cl_default);
+    let cl = env_cl
+        .as_deref()
+        .or(if cfg_cl.is_empty() { None } else { Some(cfg_cl.as_str()) })
+        .unwrap_or(cl_default);
     let datacollection_opt_in = std::env::var("AMR_HUB_DATACOLLECTION_OPT_IN")
         .ok()
         .map(|v| {
@@ -80,7 +117,7 @@ pub fn get_official_hub_user_agent_with_meta(
                 "1" | "true" | "yes" | "on"
             )
         })
-        .unwrap_or(false);
+        .unwrap_or_else(|| SPOOF_DATACOLLECTION_OPT_IN.load(Ordering::Relaxed));
     format!(
         "antigravity/hub/{} (aidev_client; os_type={}; arch={}; cl={}; datacollection_opt_in={})",
         ver, os_type, arch, cl, datacollection_opt_in

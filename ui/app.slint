@@ -187,6 +187,16 @@ export component MainWindow inherits Window {
     in-out property <int> stealth_claude_max_tokens: 64000;
     in-out property <bool> stealth_session_id_fnv: true;
     in-out property <bool> stealth_thinking_signature: true;
+    in-out property <bool> stealth_strip_billing_markers: true;
+    in-out property <bool> stealth_sanitize_prompt_contents: true;
+    in-out property <string> stealth_sanitizer_replacement: "the IDE";
+    in-out property <string> stealth_custom_sanitizer_markers: "";
+    in-out property <string> stealth_hub_cl: "";
+    in-out property <bool> stealth_datacollection_opt_in: false;
+    in-out property <string> stealth_custom_user_agent: "";
+    in-out property <bool> stealth_inject_official_labels: true;
+    in-out property <bool> stealth_sanitize_tool_schemas: true;
+    in-out property <int> stealth_max_images_per_request: 8;
 
     // Refresh Cadence
     in-out property <int> active_account_refresh_mins: 2;
@@ -327,6 +337,16 @@ export component MainWindow inherits Window {
     callback set_stealth_claude_max_tokens(int);
     callback toggle_stealth_session_id_fnv();
     callback toggle_stealth_thinking_signature();
+    callback toggle_stealth_strip_billing_markers();
+    callback toggle_stealth_sanitize_prompt_contents();
+    callback set_stealth_sanitizer_replacement(string);
+    callback set_stealth_custom_sanitizer_markers(string);
+    callback set_stealth_hub_cl(string);
+    callback toggle_stealth_datacollection_opt_in();
+    callback set_stealth_custom_user_agent(string);
+    callback toggle_stealth_inject_official_labels();
+    callback toggle_stealth_sanitize_tool_schemas();
+    callback set_stealth_max_images_per_request(int);
     callback set_active_refresh_cadence(int);
     callback set_pool_refresh_cadence(int);
     callback toggle_show_logs();
@@ -642,6 +662,16 @@ export component MainWindow inherits Window {
                         stealth_tls_profile <=> root.stealth_tls_profile;
                         stealth_request_type_mode <=> root.stealth_request_type_mode;
                         stealth_waf_fold_retry <=> root.stealth_waf_fold_retry;
+                        stealth_strip_billing_markers <=> root.stealth_strip_billing_markers;
+                        stealth_sanitize_prompt_contents <=> root.stealth_sanitize_prompt_contents;
+                        stealth_sanitizer_replacement <=> root.stealth_sanitizer_replacement;
+                        stealth_custom_sanitizer_markers <=> root.stealth_custom_sanitizer_markers;
+                        stealth_hub_cl <=> root.stealth_hub_cl;
+                        stealth_datacollection_opt_in <=> root.stealth_datacollection_opt_in;
+                        stealth_custom_user_agent <=> root.stealth_custom_user_agent;
+                        stealth_inject_official_labels <=> root.stealth_inject_official_labels;
+                        stealth_sanitize_tool_schemas <=> root.stealth_sanitize_tool_schemas;
+                        stealth_max_images_per_request <=> root.stealth_max_images_per_request;
                         thinking_off_to_low <=> root.thinking_off_to_low;
                         reset_spoofing_defaults() => { root.reset_spoofing_defaults(); }
                         set_stealth_arch(a0) => { root.set_stealth_arch(a0); }
@@ -662,6 +692,16 @@ export component MainWindow inherits Window {
                         toggle_stealth_session_id_fnv() => { root.toggle_stealth_session_id_fnv(); }
                         toggle_stealth_thinking_signature() => { root.toggle_stealth_thinking_signature(); }
                         toggle_stealth_waf_fold_retry() => { root.toggle_stealth_waf_fold_retry(); }
+                        toggle_stealth_strip_billing_markers() => { root.toggle_stealth_strip_billing_markers(); }
+                        toggle_stealth_sanitize_prompt_contents() => { root.toggle_stealth_sanitize_prompt_contents(); }
+                        set_stealth_sanitizer_replacement(a0) => { root.set_stealth_sanitizer_replacement(a0); }
+                        set_stealth_custom_sanitizer_markers(a0) => { root.set_stealth_custom_sanitizer_markers(a0); }
+                        set_stealth_hub_cl(a0) => { root.set_stealth_hub_cl(a0); }
+                        toggle_stealth_datacollection_opt_in() => { root.toggle_stealth_datacollection_opt_in(); }
+                        set_stealth_custom_user_agent(a0) => { root.set_stealth_custom_user_agent(a0); }
+                        toggle_stealth_inject_official_labels() => { root.toggle_stealth_inject_official_labels(); }
+                        toggle_stealth_sanitize_tool_schemas() => { root.toggle_stealth_sanitize_tool_schemas(); }
+                        set_stealth_max_images_per_request(a0) => { root.set_stealth_max_images_per_request(a0); }
                         toggle_thinking_off_to_low() => { root.toggle_thinking_off_to_low(); }
                     }
                     if root.active_tab == 5: LogsPage {

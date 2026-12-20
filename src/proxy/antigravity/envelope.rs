@@ -4,6 +4,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 static SPOOF_CLAUDE_MAX_TOKENS: AtomicU32 = AtomicU32::new(64000);
 static SPOOF_SESSION_ID_FNV: AtomicBool = AtomicBool::new(true);
 static SPOOF_THINKING_SIGNATURE: AtomicBool = AtomicBool::new(true);
+static SPOOF_INJECT_OFFICIAL_LABELS: AtomicBool = AtomicBool::new(true);
+static SPOOF_SANITIZE_TOOL_SCHEMAS: AtomicBool = AtomicBool::new(true);
+static SPOOF_MAX_IMAGES_PER_REQUEST: AtomicU32 = AtomicU32::new(8);
 
 pub fn set_spoof_claude_max_tokens(tokens: u32) {
     SPOOF_CLAUDE_MAX_TOKENS.store(tokens.max(1024), Ordering::Relaxed);
@@ -15,6 +18,18 @@ pub fn set_spoof_session_id_fnv_enabled(enabled: bool) {
 
 pub fn set_spoof_thinking_signature_enabled(enabled: bool) {
     SPOOF_THINKING_SIGNATURE.store(enabled, Ordering::Relaxed);
+}
+
+pub fn set_spoof_inject_official_labels_enabled(enabled: bool) {
+    SPOOF_INJECT_OFFICIAL_LABELS.store(enabled, Ordering::Relaxed);
+}
+
+pub fn set_spoof_sanitize_tool_schemas_enabled(enabled: bool) {
+    SPOOF_SANITIZE_TOOL_SCHEMAS.store(enabled, Ordering::Relaxed);
+}
+
+pub fn set_spoof_max_images_per_request(limit: u32) {
+    SPOOF_MAX_IMAGES_PER_REQUEST.store(limit.min(64), Ordering::Relaxed);
 }
 
 pub fn build_official_request_id(
@@ -93,18 +108,20 @@ pub fn align_official_envelope(payload: &mut Value) {
             // Sanitize JSON Schema fields ($schema, const, propertyNames, etc.) across all
             // declarations while keeping the official single `{"functionDeclarations": [...]}`
             // tool entry intact (the 2.38.0 client sends one array with every declaration).
-            if let Some(tools_arr) = req_obj.get_mut("tools").and_then(|v| v.as_array_mut()) {
-                for tool in tools_arr.iter_mut() {
-                    if let Some(decls) = tool
-                        .get_mut("functionDeclarations")
-                        .and_then(|d| d.as_array_mut())
-                    {
-                        for decl in decls.iter_mut() {
-                            if let Some(params) = decl.get_mut("parameters") {
-                                super::sanitize_gemini_schema(params);
-                            }
-                            if let Some(params) = decl.get_mut("parametersJsonSchema") {
-                                super::sanitize_gemini_schema(params);
+            if SPOOF_SANITIZE_TOOL_SCHEMAS.load(Ordering::Relaxed) {
+                if let Some(tools_arr) = req_obj.get_mut("tools").and_then(|v| v.as_array_mut()) {
+                    for tool in tools_arr.iter_mut() {
+                        if let Some(decls) = tool
+                            .get_mut("functionDeclarations")
+                            .and_then(|d| d.as_array_mut())
+                        {
+                            for decl in decls.iter_mut() {
+                                if let Some(params) = decl.get_mut("parameters") {
+                                    super::sanitize_gemini_schema(params);
+                                }
+                                if let Some(params) = decl.get_mut("parametersJsonSchema") {
+                                    super::sanitize_gemini_schema(params);
+                                }
                             }
                         }
                     }
@@ -139,31 +156,34 @@ pub fn align_official_envelope(payload: &mut Value) {
                 }
             }
 
-            // Sliding-window image eviction: keep at most the 8 most recent inlineData images
-            // so long multimodal sessions do not overflow upstream context limits.
-            if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
-                let mut total_images = 0usize;
-                for msg in contents.iter() {
-                    if let Some(parts) = msg.get("parts").and_then(|p| p.as_array()) {
-                        total_images += parts.iter().filter(|p| p.get("inlineData").is_some()).count();
-                    }
-                }
-                if total_images > 8 {
-                    let mut to_evict = total_images - 8;
-                    for msg in contents.iter_mut() {
-                        if to_evict == 0 {
-                            break;
+            // Sliding-window image eviction: keep at most `max_images` most recent inlineData images
+            // so long multimodal sessions do not overflow upstream context limits (0 = unlimited).
+            let max_images = SPOOF_MAX_IMAGES_PER_REQUEST.load(Ordering::Relaxed) as usize;
+            if max_images > 0 {
+                if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
+                    let mut total_images = 0usize;
+                    for msg in contents.iter() {
+                        if let Some(parts) = msg.get("parts").and_then(|p| p.as_array()) {
+                            total_images += parts.iter().filter(|p| p.get("inlineData").is_some()).count();
                         }
-                        if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                            for part in parts.iter_mut() {
-                                if to_evict == 0 {
-                                    break;
-                                }
-                                if part.get("inlineData").is_some() {
-                                    *part = serde_json::json!({
-                                        "text": "[Earlier image omitted to preserve context window]"
-                                    });
-                                    to_evict -= 1;
+                    }
+                    if total_images > max_images {
+                        let mut to_evict = total_images - max_images;
+                        for msg in contents.iter_mut() {
+                            if to_evict == 0 {
+                                break;
+                            }
+                            if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
+                                for part in parts.iter_mut() {
+                                    if to_evict == 0 {
+                                        break;
+                                    }
+                                    if part.get("inlineData").is_some() {
+                                        *part = serde_json::json!({
+                                            "text": "[Earlier image omitted to preserve context window]"
+                                        });
+                                        to_evict -= 1;
+                                    }
                                 }
                             }
                         }
@@ -224,36 +244,38 @@ pub fn align_official_envelope(payload: &mut Value) {
             // Build official labels. The 2.38.0 client always emits the full set,
             // including `cascade_id`/`root_cascade_id` and the three `used_*` flags
             // (explicit "false" for Gemini, "true" for Claude).
-            let mut labels_map = serde_json::Map::new();
-            labels_map.insert("cascade_id".to_string(), serde_json::json!(conv_id));
-            labels_map.insert(
-                "last_step_index".to_string(),
-                serde_json::json!(last_step_index_for(turn_zero_based)),
-            );
-            if let Some(model_enum) = &model_enum {
-                labels_map.insert("model_enum".to_string(), serde_json::json!(model_enum));
+            if SPOOF_INJECT_OFFICIAL_LABELS.load(Ordering::Relaxed) {
+                let mut labels_map = serde_json::Map::new();
+                labels_map.insert("cascade_id".to_string(), serde_json::json!(conv_id));
+                labels_map.insert(
+                    "last_step_index".to_string(),
+                    serde_json::json!(last_step_index_for(turn_zero_based)),
+                );
+                if let Some(model_enum) = &model_enum {
+                    labels_map.insert("model_enum".to_string(), serde_json::json!(model_enum));
+                }
+                labels_map.insert(
+                    "request_id".to_string(),
+                    serde_json::json!(format!("{}-{}", traj_id, turn_zero_based)),
+                );
+                labels_map.insert("root_cascade_id".to_string(), serde_json::json!(conv_id));
+                labels_map.insert("trajectory_id".to_string(), serde_json::json!(traj_id));
+                labels_map.insert(
+                    "trajectory_source".to_string(),
+                    serde_json::json!("CORTEX_TRAJECTORY_SOURCE_AGENT_API"),
+                );
+                let claude_flag = if is_claude { "true" } else { "false" };
+                labels_map.insert("used_claude".to_string(), serde_json::json!(claude_flag));
+                labels_map.insert(
+                    "used_claude_conservative".to_string(),
+                    serde_json::json!(claude_flag),
+                );
+                labels_map.insert(
+                    "used_non_gemini_model".to_string(),
+                    serde_json::json!(claude_flag),
+                );
+                req_obj.insert("labels".to_string(), Value::Object(labels_map));
             }
-            labels_map.insert(
-                "request_id".to_string(),
-                serde_json::json!(format!("{}-{}", traj_id, turn_zero_based)),
-            );
-            labels_map.insert("root_cascade_id".to_string(), serde_json::json!(conv_id));
-            labels_map.insert("trajectory_id".to_string(), serde_json::json!(traj_id));
-            labels_map.insert(
-                "trajectory_source".to_string(),
-                serde_json::json!("CORTEX_TRAJECTORY_SOURCE_AGENT_API"),
-            );
-            let claude_flag = if is_claude { "true" } else { "false" };
-            labels_map.insert("used_claude".to_string(), serde_json::json!(claude_flag));
-            labels_map.insert(
-                "used_claude_conservative".to_string(),
-                serde_json::json!(claude_flag),
-            );
-            labels_map.insert(
-                "used_non_gemini_model".to_string(),
-                serde_json::json!(claude_flag),
-            );
-            req_obj.insert("labels".to_string(), Value::Object(labels_map));
 
             // Reorder inner request keys:
             // contents -> systemInstruction -> tools -> toolConfig -> labels -> generationConfig -> (rest)

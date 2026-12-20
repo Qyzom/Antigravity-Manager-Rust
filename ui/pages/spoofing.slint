@@ -33,6 +33,26 @@ export component SpoofingPage inherits VerticalLayout {
     callback set_stealth_request_type_mode(string);
     in-out property <bool> stealth_waf_fold_retry;
     in-out property <bool> thinking_off_to_low;
+    in-out property <bool> stealth_strip_billing_markers;
+    in-out property <bool> stealth_sanitize_prompt_contents;
+    in-out property <string> stealth_sanitizer_replacement;
+    in-out property <string> stealth_custom_sanitizer_markers;
+    in-out property <string> stealth_hub_cl;
+    in-out property <bool> stealth_datacollection_opt_in;
+    in-out property <string> stealth_custom_user_agent;
+    in-out property <bool> stealth_inject_official_labels;
+    in-out property <bool> stealth_sanitize_tool_schemas;
+    in-out property <int> stealth_max_images_per_request;
+    callback toggle_stealth_strip_billing_markers();
+    callback toggle_stealth_sanitize_prompt_contents();
+    callback set_stealth_sanitizer_replacement(string);
+    callback set_stealth_custom_sanitizer_markers(string);
+    callback set_stealth_hub_cl(string);
+    callback toggle_stealth_datacollection_opt_in();
+    callback set_stealth_custom_user_agent(string);
+    callback toggle_stealth_inject_official_labels();
+    callback toggle_stealth_sanitize_tool_schemas();
+    callback set_stealth_max_images_per_request(int);
     callback reset_spoofing_defaults();
     callback set_stealth_arch(string);
     callback set_stealth_claude_max_tokens(int);
@@ -227,6 +247,80 @@ export component SpoofingPage inherits VerticalLayout {
                                     }
                                 }
 
+                                // Inject Official Request Labels
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_inject_official_labels; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_inject_official_labels_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_inject_official_labels;
+                                            toggled => { root.toggle_stealth_inject_official_labels(); }
+                                        }
+                                    }
+                                }
+
+                                // Sanitize Tool JSON Schemas
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_sanitize_tool_schemas; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_sanitize_tool_schemas_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_sanitize_tool_schemas;
+                                            toggled => { root.toggle_stealth_sanitize_tool_schemas(); }
+                                        }
+                                    }
+                                }
+
+                                // Max Images Per Request Selector
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_max_images_per_request + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_max_images_per_request_desc; font-size: 10px; color: #71717a; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: "0 (Unlimited)";
+                                            is_primary: root.stealth_max_images_per_request == 0;
+                                            is_accent: root.stealth_max_images_per_request == 0;
+                                            clicked => { root.set_stealth_max_images_per_request(0); }
+                                        }
+                                        ActionButton {
+                                            text: "4";
+                                            is_primary: root.stealth_max_images_per_request == 4;
+                                            is_accent: root.stealth_max_images_per_request == 4;
+                                            clicked => { root.set_stealth_max_images_per_request(4); }
+                                        }
+                                        ActionButton {
+                                            text: "8 " + root.i18n.lbl_tag_default;
+                                            is_primary: root.stealth_max_images_per_request == 8;
+                                            is_accent: root.stealth_max_images_per_request == 8;
+                                            clicked => { root.set_stealth_max_images_per_request(8); }
+                                        }
+                                        ActionButton {
+                                            text: "16";
+                                            is_primary: root.stealth_max_images_per_request == 16;
+                                            is_accent: root.stealth_max_images_per_request == 16;
+                                            clicked => { root.set_stealth_max_images_per_request(16); }
+                                        }
+                                        ActionButton {
+                                            text: "32";
+                                            is_primary: root.stealth_max_images_per_request == 32;
+                                            is_accent: root.stealth_max_images_per_request == 32;
+                                            clicked => { root.set_stealth_max_images_per_request(32); }
+                                        }
+                                    }
+                                }
+
                                 // Claude Default maxOutputTokens Selector
                                 VerticalLayout {
                                     spacing: 4px;
@@ -333,6 +427,59 @@ export component SpoofingPage inherits VerticalLayout {
                                         is_primary: root.stealth_spoof_ide_version == "2.33.0";
                                         is_accent: root.stealth_spoof_ide_version == "2.33.0";
                                         clicked => { root.set_stealth_ide_version("2.33.0"); }
+                                    }
+                                    LineEdit {
+                                        width: 110px;
+                                        height: 28px;
+                                        font-size: 11px;
+                                        placeholder-text: "2.38.0";
+                                        text <=> root.stealth_spoof_ide_version;
+                                        edited(v) => { root.set_stealth_ide_version(v); }
+                                    }
+                                }
+
+                                // Hub Piper CL Override
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_hub_cl + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_hub_cl_desc; font-size: 10px; color: #71717a; }
+                                    LineEdit {
+                                        height: 28px;
+                                        font-size: 11px;
+                                        placeholder-text: "Auto (1035709027)";
+                                        text <=> root.stealth_hub_cl;
+                                        edited(v) => { root.set_stealth_hub_cl(v); }
+                                    }
+                                }
+
+                                // Hub Telemetry Opt-In Toggle
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_datacollection_opt_in; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_datacollection_opt_in_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_datacollection_opt_in;
+                                            toggled => { root.toggle_stealth_datacollection_opt_in(); }
+                                        }
+                                    }
+                                }
+
+                                // Custom User-Agent Override
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_custom_user_agent + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_custom_user_agent_desc; font-size: 10px; color: #71717a; }
+                                    LineEdit {
+                                        height: 28px;
+                                        font-size: 11px;
+                                        placeholder-text: "antigravity/hub/2.38.0 (...)";
+                                        text <=> root.stealth_custom_user_agent;
+                                        edited(v) => { root.set_stealth_custom_user_agent(v); }
                                     }
                                 }
 
@@ -676,6 +823,89 @@ export component SpoofingPage inherits VerticalLayout {
                                         is_primary: root.stealth_cooldown_duration == 600;
                                         is_accent: root.stealth_cooldown_duration == 600;
                                         clicked => { root.set_stealth_cooldown_duration(600); }
+                                    }
+                                }
+                            }
+
+                            if !root.spoofing_unlocked: TouchArea {
+                                mouse-cursor: not-allowed;
+                            }
+                        }
+
+                        // Card 4: Prompt & System Instruction Sanitizer
+                        Rectangle {
+                            background: #18181b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: #27272a;
+                            opacity: root.spoofing_unlocked ? 1.0 : 0.45;
+                            animate opacity { duration: 150ms; }
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+
+                                Text { text: root.i18n.lbl_spoof_sec_sanitizer; font-size: 12px; font-weight: 700; color: #38bdf8; }
+
+                                // Strip Billing & Telemetry Headers
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_strip_billing_markers; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_strip_billing_markers_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_strip_billing_markers;
+                                            toggled => { root.toggle_stealth_strip_billing_markers(); }
+                                        }
+                                    }
+                                }
+
+                                // Sanitize Conversation Contents
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_sanitize_prompt_contents; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_sanitize_prompt_contents_desc; font-size: 10px; color: #71717a; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_sanitize_prompt_contents;
+                                            toggled => { root.toggle_stealth_sanitize_prompt_contents(); }
+                                        }
+                                    }
+                                }
+
+                                // Replacement Alias
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_sanitizer_replacement + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_sanitizer_replacement_desc; font-size: 10px; color: #71717a; }
+                                    LineEdit {
+                                        height: 28px;
+                                        font-size: 11px;
+                                        placeholder-text: "the IDE";
+                                        text <=> root.stealth_sanitizer_replacement;
+                                        edited(v) => { root.set_stealth_sanitizer_replacement(v); }
+                                    }
+                                }
+
+                                // Custom Blocked Markers
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    Text { text: root.i18n.lbl_custom_sanitizer_markers + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; }
+                                    Text { text: root.i18n.lbl_custom_sanitizer_markers_desc; font-size: 10px; color: #71717a; }
+                                    LineEdit {
+                                        height: 28px;
+                                        font-size: 11px;
+                                        placeholder-text: "MyCustomHarness, internal-agent-tag";
+                                        text <=> root.stealth_custom_sanitizer_markers;
+                                        edited(v) => { root.set_stealth_custom_sanitizer_markers(v); }
                                     }
                                 }
                             }

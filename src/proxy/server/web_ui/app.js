@@ -376,6 +376,9 @@ function renderAll() {
   setSeg('sClaudeMax', cfg.spoof_claude_max_tokens || 64000, false);
   setSeg('sPlatform', cfg.spoof_platform || 'AUTO', false);
   document.getElementById('sIdeVer').value = cfg.spoof_ide_version || '2.38.0';
+  document.getElementById('sHubCl').value = cfg.spoof_hub_cl || '';
+  document.getElementById('sCustomUa').value = cfg.spoof_custom_user_agent || '';
+  document.getElementById('sDataOptIn').checked = !!cfg.spoof_datacollection_opt_in;
   document.getElementById('sTls').value = cfg.spoof_tls_profile || 'AUTO';
   document.getElementById('sArch').value = cfg.spoof_arch || 'AUTO';
   document.getElementById('sConc').value = cfg.max_concurrent_per_account;
@@ -387,10 +390,17 @@ function renderAll() {
   document.getElementById('sRotFp').checked = !!cfg.auto_rotate_fp_on_limit;
   document.getElementById('sWafFold').checked = !!cfg.waf_429_fold_retry;
   document.getElementById('sSanitize').checked = !!cfg.spoof_sanitize_client_markers;
+  document.getElementById('sStripBill').checked = cfg.spoof_strip_billing_markers !== false;
+  document.getElementById('sSanContents').checked = cfg.spoof_sanitize_prompt_contents !== false;
+  document.getElementById('sSanRepl').value = cfg.spoof_sanitizer_replacement || 'the IDE';
+  document.getElementById('sSanCustom').value = cfg.spoof_custom_sanitizer_markers || '';
   document.getElementById('sFnv').checked = !!cfg.spoof_session_id_fnv;
   document.getElementById('sThinkSig').checked = !!cfg.spoof_thinking_signature;
   document.getElementById('sBeta').checked = !!cfg.spoof_anthropic_beta;
   document.getElementById('sThinkOff').checked = !!cfg.thinking_off_to_low;
+  document.getElementById('sLabels').checked = cfg.spoof_inject_official_labels !== false;
+  document.getElementById('sToolSchema').checked = cfg.spoof_sanitize_tool_schemas !== false;
+  document.getElementById('sMaxImgs').value = cfg.spoof_max_images_per_request ?? 8;
 
   // Logs (diffed by logs_version & max_log_entries for instant rendering)
   const logCap = cfg.max_log_entries || 100;
@@ -746,6 +756,9 @@ async function saveSpoofingSettings() {
       request_type_mode: String(SEG.sRtMode),
       spoof_platform: String(SEG.sPlatform),
       spoof_ide_version: document.getElementById('sIdeVer').value.trim(),
+      spoof_hub_cl: document.getElementById('sHubCl').value.trim(),
+      spoof_custom_user_agent: document.getElementById('sCustomUa').value.trim(),
+      spoof_datacollection_opt_in: document.getElementById('sDataOptIn').checked,
       spoof_tls_profile: document.getElementById('sTls').value,
       spoof_arch: document.getElementById('sArch').value,
       max_concurrent_per_account: Number(document.getElementById('sConc').value),
@@ -758,10 +771,17 @@ async function saveSpoofingSettings() {
       auto_rotate_fp_on_limit: document.getElementById('sRotFp').checked,
       waf_429_fold_retry: document.getElementById('sWafFold').checked,
       spoof_sanitize_client_markers: document.getElementById('sSanitize').checked,
+      spoof_strip_billing_markers: document.getElementById('sStripBill').checked,
+      spoof_sanitize_prompt_contents: document.getElementById('sSanContents').checked,
+      spoof_sanitizer_replacement: document.getElementById('sSanRepl').value.trim(),
+      spoof_custom_sanitizer_markers: document.getElementById('sSanCustom').value.trim(),
       spoof_session_id_fnv: document.getElementById('sFnv').checked,
       spoof_thinking_signature: document.getElementById('sThinkSig').checked,
       spoof_anthropic_beta: document.getElementById('sBeta').checked,
-      thinking_off_to_low: document.getElementById('sThinkOff').checked
+      thinking_off_to_low: document.getElementById('sThinkOff').checked,
+      spoof_inject_official_labels: document.getElementById('sLabels').checked,
+      spoof_sanitize_tool_schemas: document.getElementById('sToolSchema').checked,
+      spoof_max_images_per_request: Number(document.getElementById('sMaxImgs').value ?? 8)
     });
     setDirty(false);
     await loadStatus();

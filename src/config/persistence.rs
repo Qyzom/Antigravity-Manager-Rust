@@ -155,22 +155,7 @@ impl AppConfig {
                 if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&content) {
                     let migrated = cfg.migrate_if_needed();
                     cfg.sanitize_models();
-                    crate::proxy::antigravity::set_client_marker_sanitization_enabled(
-                        cfg.spoof_sanitize_client_markers,
-                    );
-                    crate::proxy::antigravity::set_spoof_claude_max_tokens(
-                        cfg.spoof_claude_max_tokens,
-                    );
-                    crate::proxy::antigravity::set_spoof_session_id_fnv_enabled(
-                        cfg.spoof_session_id_fnv,
-                    );
-                    crate::proxy::antigravity::set_spoof_thinking_signature_enabled(
-                        cfg.spoof_thinking_signature,
-                    );
-                    crate::proxy::server::headers::set_spoof_anthropic_beta_enabled(
-                        cfg.spoof_anthropic_beta,
-                    );
-                    crate::proxy::antigravity::set_request_type_mode(&cfg.request_type_mode);
+                    cfg.apply_runtime_spoofing();
 
                     // Auto-recover accounts and ensure timestamp & tier consistency
                     let now_ts = std::time::SystemTime::now()

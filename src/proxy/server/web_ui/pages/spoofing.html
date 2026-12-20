@@ -23,6 +23,9 @@
     <div class="toggle-row"><div><div class="toggle-title">FNV-1a sessionId &amp; Deterministic conversationId</div><div class="toggle-desc">Derives official negative-integer sessionId and UUIDv5-as-v4 conversationId for multi-turn affinity</div></div><label class="switch"><input id="sFnv" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Thought Signature Validator Spoofing</div><div class="toggle-desc">Injects skip_thought_signature_validator on Gemini functionCalls and strips it for Claude</div></div><label class="switch"><input id="sThinkSig" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Treat 'No Thinking' as Low</div><div class="toggle-desc">Send low-level thinking instead of none (official Antigravity has no off level)</div></div><label class="switch"><input id="sThinkOff" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Inject Official Request Labels</div><div class="toggle-desc">Emit model_enum, trajectory_id, cascade_id and used_claude flags in request.labels</div></div><label class="switch"><input id="sLabels" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Sanitize Tool JSON Schemas</div><div class="toggle-desc">Strip unsupported keywords ($schema, const, propertyNames) from functionDeclarations</div></div><label class="switch"><input id="sToolSchema" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Max Images Per Request</div><div class="toggle-desc">Sliding-window limit for inlineData images before older ones are evicted (0 = unlimited)</div></div><input id="sMaxImgs" type="number" min="0" max="64" style="width:90px" /></div>
     <div style="margin-top:10px">
       <div class="stat-sub" style="margin-bottom:6px">requestType Mode</div>
       <div class="seg-group" id="sRtModeGroup" style="margin-bottom:10px">
@@ -53,18 +56,33 @@
     </div>
     <div class="grid-3" style="margin-bottom:10px">
       <div><div class="stat-sub">Client IDE Version</div><input id="sIdeVer" type="text" style="width:100%;margin-top:4px" /></div>
+      <div><div class="stat-sub">Hub Piper CL Override</div><input id="sHubCl" type="text" placeholder="Auto (1035709027)" style="width:100%;margin-top:4px" class="mono" /></div>
       <div><div class="stat-sub">TLS Profile</div><select id="sTls" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="Chrome134">Chrome134</option><option value="Chrome135">Chrome135</option><option value="Chrome136">Chrome136</option></select></div>
-      <div><div class="stat-sub">CPU Architecture</div><select id="sArch" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="amd64">amd64</option><option value="arm64">arm64</option></select></div>
     </div>
-    <div class="grid-4" style="margin-bottom:10px">
+    <div class="grid-3" style="margin-bottom:10px">
+      <div><div class="stat-sub">CPU Architecture</div><select id="sArch" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="amd64">amd64</option><option value="arm64">arm64</option></select></div>
+      <div style="grid-column:span 2"><div class="stat-sub">Custom User-Agent Override (Optional)</div><input id="sCustomUa" type="text" placeholder="Leave empty for official Hub UA (must contain 'antigravity')" style="width:100%;margin-top:4px" class="mono" /></div>
+    </div>
+    <div class="toggle-row"><div><div class="toggle-title">Hub Telemetry Opt-In (datacollection_opt_in)</div><div class="toggle-desc">Send datacollection_opt_in=true in official Hub User-Agent</div></div><label class="switch"><input id="sDataOptIn" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="grid-4" style="margin-top:10px;margin-bottom:10px">
       <div><div class="stat-sub">Max Concurrent / Account</div><input id="sConc" type="number" min="0" max="32" style="width:100%;margin-top:4px" /></div>
       <div><div class="stat-sub">Request Pacing (ms)</div><input id="sPacing" type="number" min="0" max="10000" style="width:100%;margin-top:4px" /></div>
       <div><div class="stat-sub">429 Cooldown (secs)</div><input id="sCdSecs" type="number" min="10" max="86400" style="width:100%;margin-top:4px" /></div>
       <div><div class="stat-sub">429 Cooldown Jitter (%)</div><input id="sCdJitter" type="number" min="0" max="50" style="width:100%;margin-top:4px" /></div>
     </div>
     <div class="toggle-row"><div><div class="toggle-title">WAF-429 System Prompt Folding</div><div class="toggle-desc">Automatically folds systemInstruction into contents once when Google WAF returns 429 without Retry-After</div></div><label class="switch"><input id="sWafFold" type="checkbox" /><span class="slider"></span></label></div>
-    <div class="toggle-row"><div><div class="toggle-title">Sanitize 3rd-Party Agent Markers</div><div class="toggle-desc">Neutralizes third-party CLI agent names and billing headers</div></div><label class="switch"><input id="sSanitize" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Cooldown on 429</div><div class="toggle-desc">Put rate-limited account into adaptive backoff</div></div><label class="switch"><input id="sCd429" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Auto-Rotate Fingerprint on Limit</div><div class="toggle-desc">Regenerate DeviceProfile on 429 hits</div></div><label class="switch"><input id="sRotFp" type="checkbox" /><span class="slider"></span></label></div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Prompt &amp; System Instruction Sanitizer</h3>
+    <div class="toggle-row"><div><div class="toggle-title">Sanitize 3rd-Party Agent Markers</div><div class="toggle-desc">Neutralizes third-party CLI agent names (Claude Code, OpenCode, Cursor, Windsurf) in systemInstruction outside code fences</div></div><label class="switch"><input id="sSanitize" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Strip Billing &amp; Telemetry Headers</div><div class="toggle-desc">Removes x-anthropic-billing-header, cc_version, cch, claude-agent-sdk lines outside code fences</div></div><label class="switch"><input id="sStripBill" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="toggle-row"><div><div class="toggle-title">Sanitize Conversation Contents</div><div class="toggle-desc">Apply prompt marker stripping to user/assistant message text parts as well as systemInstruction</div></div><label class="switch"><input id="sSanContents" type="checkbox" /><span class="slider"></span></label></div>
+    <div class="grid-3" style="margin-top:10px">
+      <div><div class="stat-sub">Replacement Alias</div><input id="sSanRepl" type="text" placeholder="the IDE" style="width:100%;margin-top:4px" /></div>
+      <div style="grid-column:span 2"><div class="stat-sub">Custom Blocked Markers (comma-separated)</div><input id="sSanCustom" type="text" placeholder="e.g. MyCustomHarness, internal-agent-tag" style="width:100%;margin-top:4px" /></div>
+    </div>
   </div>
 </section>

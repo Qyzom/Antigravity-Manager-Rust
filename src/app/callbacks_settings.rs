@@ -802,11 +802,17 @@ pub fn register_settings_callbacks(
             cfg.max_concurrent_per_account = def.max_concurrent_per_account;
             cfg.request_pacing_ms = def.request_pacing_ms;
             cfg.thinking_off_to_low = def.thinking_off_to_low;
-            amr::proxy::server::headers::set_spoof_anthropic_beta_enabled(cfg.spoof_anthropic_beta);
-            amr::proxy::antigravity::set_request_type_mode(&cfg.request_type_mode);
-            amr::proxy::antigravity::set_client_marker_sanitization_enabled(
-                cfg.spoof_sanitize_client_markers,
-            );
+            cfg.spoof_strip_billing_markers = def.spoof_strip_billing_markers;
+            cfg.spoof_sanitize_prompt_contents = def.spoof_sanitize_prompt_contents;
+            cfg.spoof_sanitizer_replacement = def.spoof_sanitizer_replacement.clone();
+            cfg.spoof_custom_sanitizer_markers = def.spoof_custom_sanitizer_markers.clone();
+            cfg.spoof_hub_cl = def.spoof_hub_cl.clone();
+            cfg.spoof_datacollection_opt_in = def.spoof_datacollection_opt_in;
+            cfg.spoof_custom_user_agent = def.spoof_custom_user_agent.clone();
+            cfg.spoof_inject_official_labels = def.spoof_inject_official_labels;
+            cfg.spoof_sanitize_tool_schemas = def.spoof_sanitize_tool_schemas;
+            cfg.spoof_max_images_per_request = def.spoof_max_images_per_request;
+            cfg.apply_runtime_spoofing();
             let _ = cfg.save();
         }
         if let Some(h) = h_rsd.upgrade() {
@@ -829,6 +835,16 @@ pub fn register_settings_callbacks(
             h.set_stealth_max_concurrent_per_account(def.max_concurrent_per_account as i32);
             h.set_stealth_request_pacing_ms(def.request_pacing_ms as i32);
             h.set_thinking_off_to_low(def.thinking_off_to_low);
+            h.set_stealth_strip_billing_markers(def.spoof_strip_billing_markers);
+            h.set_stealth_sanitize_prompt_contents(def.spoof_sanitize_prompt_contents);
+            h.set_stealth_sanitizer_replacement(def.spoof_sanitizer_replacement.into());
+            h.set_stealth_custom_sanitizer_markers(def.spoof_custom_sanitizer_markers.into());
+            h.set_stealth_hub_cl(def.spoof_hub_cl.into());
+            h.set_stealth_datacollection_opt_in(def.spoof_datacollection_opt_in);
+            h.set_stealth_custom_user_agent(def.spoof_custom_user_agent.into());
+            h.set_stealth_inject_official_labels(def.spoof_inject_official_labels);
+            h.set_stealth_sanitize_tool_schemas(def.spoof_sanitize_tool_schemas);
+            h.set_stealth_max_images_per_request(def.spoof_max_images_per_request as i32);
         }
     });
 
@@ -917,6 +933,143 @@ pub fn register_settings_callbacks(
         }
         if let Some(h) = h_prc.upgrade() {
             h.set_pool_account_refresh_mins(mins);
+        }
+    });
+
+    let c_sbm = Arc::clone(&config_arc);
+    let h_sbm = window_handle.clone();
+    main_window.on_toggle_stealth_strip_billing_markers(move || {
+        let new_val = {
+            let mut cfg = c_sbm.write();
+            cfg.spoof_strip_billing_markers = !cfg.spoof_strip_billing_markers;
+            amr::proxy::antigravity::set_strip_billing_markers_enabled(
+                cfg.spoof_strip_billing_markers,
+            );
+            let _ = cfg.save();
+            cfg.spoof_strip_billing_markers
+        };
+        if let Some(h) = h_sbm.upgrade() {
+            h.set_stealth_strip_billing_markers(new_val);
+        }
+    });
+
+    let c_spc = Arc::clone(&config_arc);
+    let h_spc = window_handle.clone();
+    main_window.on_toggle_stealth_sanitize_prompt_contents(move || {
+        let new_val = {
+            let mut cfg = c_spc.write();
+            cfg.spoof_sanitize_prompt_contents = !cfg.spoof_sanitize_prompt_contents;
+            amr::proxy::antigravity::set_sanitize_prompt_contents_enabled(
+                cfg.spoof_sanitize_prompt_contents,
+            );
+            let _ = cfg.save();
+            cfg.spoof_sanitize_prompt_contents
+        };
+        if let Some(h) = h_spc.upgrade() {
+            h.set_stealth_sanitize_prompt_contents(new_val);
+        }
+    });
+
+    let c_ssr = Arc::clone(&config_arc);
+    main_window.on_set_stealth_sanitizer_replacement(move |val| {
+        let mut cfg = c_ssr.write();
+        let trimmed = val.trim();
+        cfg.spoof_sanitizer_replacement = if trimmed.is_empty() {
+            "the IDE".to_string()
+        } else {
+            trimmed.to_string()
+        };
+        amr::proxy::antigravity::set_sanitizer_replacement(&cfg.spoof_sanitizer_replacement);
+        let _ = cfg.save();
+    });
+
+    let c_scm = Arc::clone(&config_arc);
+    main_window.on_set_stealth_custom_sanitizer_markers(move |val| {
+        let mut cfg = c_scm.write();
+        cfg.spoof_custom_sanitizer_markers = val.trim().to_string();
+        amr::proxy::antigravity::set_custom_sanitizer_markers(&cfg.spoof_custom_sanitizer_markers);
+        let _ = cfg.save();
+    });
+
+    let c_shc = Arc::clone(&config_arc);
+    main_window.on_set_stealth_hub_cl(move |val| {
+        let mut cfg = c_shc.write();
+        cfg.spoof_hub_cl = val.trim().to_string();
+        amr::proxy::antigravity::set_spoof_hub_cl(&cfg.spoof_hub_cl);
+        let _ = cfg.save();
+    });
+
+    let c_sdo = Arc::clone(&config_arc);
+    let h_sdo = window_handle.clone();
+    main_window.on_toggle_stealth_datacollection_opt_in(move || {
+        let new_val = {
+            let mut cfg = c_sdo.write();
+            cfg.spoof_datacollection_opt_in = !cfg.spoof_datacollection_opt_in;
+            amr::proxy::antigravity::set_spoof_datacollection_opt_in(
+                cfg.spoof_datacollection_opt_in,
+            );
+            let _ = cfg.save();
+            cfg.spoof_datacollection_opt_in
+        };
+        if let Some(h) = h_sdo.upgrade() {
+            h.set_stealth_datacollection_opt_in(new_val);
+        }
+    });
+
+    let c_scu = Arc::clone(&config_arc);
+    main_window.on_set_stealth_custom_user_agent(move |val| {
+        let mut cfg = c_scu.write();
+        cfg.spoof_custom_user_agent = val.trim().to_string();
+        amr::proxy::antigravity::set_spoof_custom_user_agent(&cfg.spoof_custom_user_agent);
+        let _ = cfg.save();
+    });
+
+    let c_sil = Arc::clone(&config_arc);
+    let h_sil = window_handle.clone();
+    main_window.on_toggle_stealth_inject_official_labels(move || {
+        let new_val = {
+            let mut cfg = c_sil.write();
+            cfg.spoof_inject_official_labels = !cfg.spoof_inject_official_labels;
+            amr::proxy::antigravity::set_spoof_inject_official_labels_enabled(
+                cfg.spoof_inject_official_labels,
+            );
+            let _ = cfg.save();
+            cfg.spoof_inject_official_labels
+        };
+        if let Some(h) = h_sil.upgrade() {
+            h.set_stealth_inject_official_labels(new_val);
+        }
+    });
+
+    let c_sts = Arc::clone(&config_arc);
+    let h_sts = window_handle.clone();
+    main_window.on_toggle_stealth_sanitize_tool_schemas(move || {
+        let new_val = {
+            let mut cfg = c_sts.write();
+            cfg.spoof_sanitize_tool_schemas = !cfg.spoof_sanitize_tool_schemas;
+            amr::proxy::antigravity::set_spoof_sanitize_tool_schemas_enabled(
+                cfg.spoof_sanitize_tool_schemas,
+            );
+            let _ = cfg.save();
+            cfg.spoof_sanitize_tool_schemas
+        };
+        if let Some(h) = h_sts.upgrade() {
+            h.set_stealth_sanitize_tool_schemas(new_val);
+        }
+    });
+
+    let c_smi = Arc::clone(&config_arc);
+    let h_smi = window_handle.clone();
+    main_window.on_set_stealth_max_images_per_request(move |val| {
+        let clamped = (val.max(0) as u32).min(64);
+        {
+            let mut cfg = c_smi.write();
+            cfg.spoof_max_images_per_request = clamped;
+            amr::proxy::antigravity::set_spoof_max_images_per_request(clamped);
+            let _ = cfg.save();
+        }
+        if let Some(h) = h_smi.upgrade() {
+            h.set_stealth_max_images_per_request(clamped as i32);
         }
     });
 
