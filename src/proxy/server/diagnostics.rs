@@ -489,11 +489,35 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
             }
         }
         StatusCode::BAD_REQUEST => {
-            if lower_raw.contains("context") || lower_raw.contains("too many tokens") || lower_raw.contains("exceeds the maximum") {
+            if lower_raw.contains("location is not supported")
+                || lower_raw.contains("not supported for the api use")
+                || lower_raw.contains("not available in your country")
+                || lower_raw.contains("country_not_supported")
+                || lower_raw.contains("region_not_supported")
+                || (lower_raw.contains("failed_precondition")
+                    && (lower_raw.contains("location")
+                        || lower_raw.contains("region")
+                        || lower_raw.contains("country")))
+            {
+                match lang_norm.as_str() {
+                    "ru" => "Геоблокировка Google: ваш текущий IP / регион (или VPN) не поддерживается для этой модели (HTTP 400 FAILED_PRECONDITION). Смените страну VPN или прокси.".to_string(),
+                    "zh" => "Google 地区限制：当前 IP 所在国家/地区（或 VPN 节点）不支持该 API (HTTP 400 FAILED_PRECONDITION)，请更换代理或 VPN 地区。".to_string(),
+                    _ => "Google Geo-Block: Your current IP location/region (or VPN exit) is not supported for this API (HTTP 400 FAILED_PRECONDITION). Switch VPN region or proxy.".to_string(),
+                }
+            } else if lower_raw.contains("context")
+                || lower_raw.contains("too many tokens")
+                || lower_raw.contains("exceeds the maximum")
+            {
                 match lang_norm.as_str() {
                     "ru" => "Превышен лимит контекста / токенов модели (HTTP 400). Сократите историю или размер запроса.".to_string(),
                     "zh" => "请求上下文或 Token 数量超出模型上限 (HTTP 400)，请精简对话历史后重试。".to_string(),
                     _ => "Context length or token limit exceeded for this model (HTTP 400). Shorten the conversation or payload.".to_string(),
+                }
+            } else if !raw.trim().is_empty() {
+                match lang_norm.as_str() {
+                    "ru" => format!("Некорректный запрос или параметры модели (HTTP 400): {}", raw.trim()),
+                    "zh" => format!("请求格式或模型参数错误 (HTTP 400): {}", raw.trim()),
+                    _ => format!("Invalid request or model parameters (HTTP 400): {}", raw.trim()),
                 }
             } else {
                 match lang_norm.as_str() {
@@ -533,6 +557,17 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             if lower_raw.contains("disabled") && (lower_raw.contains("model") || lower_raw.contains("модел") || lower_raw.contains("unavailable")) {
                 raw.to_string()
+            } else if lower_raw.contains("location is not supported")
+                || lower_raw.contains("not supported for the api use")
+                || lower_raw.contains("not available in your country")
+                || lower_raw.contains("country_not_supported")
+                || lower_raw.contains("region_not_supported")
+            {
+                match lang_norm.as_str() {
+                    "ru" => "Геоблокировка Google: ваш текущий IP / регион (или VPN) не поддерживается для этой модели (HTTP 403). Смените страну VPN или прокси.".to_string(),
+                    "zh" => "Google 地区限制：当前 IP 所在国家/地区（或 VPN 节点）不支持该 API (HTTP 403)，请更换代理或 VPN 地区。".to_string(),
+                    _ => "Google Geo-Block: Your current IP location/region (or VPN exit) is not supported for this API (HTTP 403). Switch VPN region or proxy.".to_string(),
+                }
             } else if lower_raw.contains("validation_required") {
                 match lang_norm.as_str() {
                     "ru" => "Требуется верификация Google-аккаунта (403 VALIDATION_REQUIRED).".to_string(),
