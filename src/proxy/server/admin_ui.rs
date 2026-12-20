@@ -279,6 +279,8 @@ fn settings_snapshot(cfg: &AppConfig) -> Value {
             m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
             m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
             m.insert("request_type_mode".into(), json!(cfg.request_type_mode));
+            m.insert("default_reasoning_mode".into(), json!(cfg.default_reasoning_mode));
+            m.insert("mcp_search_max_results".into(), json!(cfg.mcp_search_max_results));
             m.insert("notify_on_errors".into(), json!(cfg.notify_on_errors));
             m.insert("notify_on_updates".into(), json!(cfg.notify_on_updates));
             m.insert("notify_on_low_quota".into(), json!(cfg.notify_on_low_quota));
@@ -524,6 +526,8 @@ pub(super) struct AdminSettingsUpdate {
     pub notify_quota_threshold: Option<u8>,
     pub notify_quota_scope: Option<String>,
     pub mcp_enabled: Option<bool>,
+    pub mcp_search_max_results: Option<u32>,
+    pub default_reasoning_mode: Option<String>,
     pub standardized_error_handling: Option<bool>,
     pub enable_billing_emulation: Option<bool>,
     pub lock_production_endpoints: Option<bool>,
@@ -683,6 +687,18 @@ pub(super) async fn admin_update_settings(
         }
         if let Some(v) = body.mcp_enabled {
             cfg.mcp_enabled = v;
+        }
+        if let Some(v) = body.mcp_search_max_results {
+            cfg.mcp_search_max_results = v.clamp(1, 20);
+        }
+        if let Some(v) = body.default_reasoning_mode {
+            let norm = match v.trim().to_ascii_lowercase().as_str() {
+                "low" => "low",
+                "medium" => "medium",
+                "high" => "high",
+                _ => "off",
+            };
+            cfg.default_reasoning_mode = norm.to_string();
         }
         if let Some(v) = body.standardized_error_handling {
             cfg.standardized_error_handling = v;

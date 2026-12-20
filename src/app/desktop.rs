@@ -381,31 +381,10 @@ pub(crate) fn capture_and_save_screenshots(target_dir: &str) -> Result<(), Box<d
                 desc.id,
                 "opencode_api" | "opencode_mcp" | "claude_code_api" | "claude_code_mcp"
             );
-            let path_str = match desc.id {
-                "opencode_api" | "opencode_mcp" => "~/.config/opencode/opencode.json",
-                "claude_code_api" => "~/.claude/settings.json",
-                "claude_code_mcp" => "~/.claude.json",
-                "codex_api" | "codex_mcp" => "~/.codex/config.toml",
-                "gemini_cli_api" | "gemini_cli_mcp" => "~/.gemini/settings.json",
-                "deepseek_harness" => "~/.deepseek/config.json",
-                "cursor" => "~/.cursor/mcp.json",
-                "cline" => "~/.amr/connectors/cline-amr.json",
-                _ => "-",
-            };
-            let description = match desc.id {
-                "opencode_api" => t.conn_opencode_desc.clone(),
-                "opencode_mcp" => format!("MCP ({}) -> opencode.json", desc.category),
-                "claude_code_api" => t.conn_claude_code_desc.clone(),
-                "claude_code_mcp" => format!("MCP ({}) -> ~/.claude.json", desc.category),
-                "codex_api" => t.conn_codex_desc.clone(),
-                "codex_mcp" => format!("MCP ({}) -> config.toml", desc.category),
-                "gemini_cli_api" => t.conn_gemini_cli_desc.clone(),
-                "gemini_cli_mcp" => format!("MCP ({}) -> settings.json", desc.category),
-                "deepseek_harness" => t.conn_deepseek_harness_desc.clone(),
-                "cursor" => t.conn_cursor_desc.clone(),
-                "cline" => t.conn_cline_desc.clone(),
-                _ => String::new(),
-            };
+            let path_str = amr::connectors::connector_config_path(desc.id)
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| "-".to_string());
+            let description = crate::app::ui_helpers::connector_description(desc, &t);
             let (status_text, status_kind) = if enabled {
                 (t.conn_status_synced.clone(), "synced")
             } else {

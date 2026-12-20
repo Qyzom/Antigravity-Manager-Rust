@@ -160,14 +160,6 @@ pub fn get_oauth_authorization_url_with_redirect(redirect_uri: &str) -> String {
     )
 }
 
-pub async fn exchange_code(
-    client: &wreq::Client,
-    code: &str,
-    redirect_uri: &str,
-) -> Result<GoogleTokenResponse, String> {
-    exchange_code_with_ua(client, code, redirect_uri, None).await
-}
-
 pub async fn exchange_code_with_ua(
     client: &wreq::Client,
     code: &str,
@@ -245,13 +237,6 @@ pub async fn refresh_token_with_ua(
     resp.json::<GoogleTokenResponse>()
         .await
         .map_err(|e| format!("Failed to parse refreshed token: {}", e))
-}
-
-pub async fn fetch_user_info(
-    client: &wreq::Client,
-    access_token: &str,
-) -> Result<GoogleUserInfo, String> {
-    fetch_user_info_with_ua(client, access_token, None).await
 }
 
 pub async fn fetch_user_info_with_ua(
@@ -360,13 +345,6 @@ pub fn refine_tier_from_models(
         return "PRO PROMO".to_string();
     }
     tier.to_string()
-}
-
-pub async fn fetch_project_and_tier(
-    client: &wreq::Client,
-    access_token: &str,
-) -> (Option<String>, String) {
-    fetch_project_and_tier_with_ua(client, access_token, None).await
 }
 
 pub async fn fetch_project_and_tier_with_ua(

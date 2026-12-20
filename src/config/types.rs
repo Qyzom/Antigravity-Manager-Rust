@@ -381,7 +381,6 @@ pub(crate) fn default_max_log_entries() -> usize {
     100
 }
 
-pub const VERSION_AMR_RELEASE: &str = "2.23.1";
 pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.38.0";
 
 pub(crate) fn default_spoof_platform() -> String {

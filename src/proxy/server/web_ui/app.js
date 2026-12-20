@@ -11,7 +11,7 @@ let ADDING_ACCOUNT = false;
 let ADD_FAIL_TIMER = null;
 const ANIM_CACHE = new Map();
 const SEG = {
-  pStrat: 0, pCache: 1, pProt: 5, pConc: 0, pRt: 'agent',
+  pStrat: 0, pCache: 1, pProt: 5, pConc: 0, pRt: 'agent', pMcpMax: 5, pReason: 'off',
   sRtMode: 'agent', sClaudeMax: 64000, sPlatform: 'AUTO',
   gActRef: 2, gPoolRef: 15, gJitter: 15, gLang: 'en', gQView: 'both',
   gNotifyThr: 20, gNotifyScope: 'active'
@@ -365,6 +365,8 @@ function renderAll() {
   setSeg('pProt', cfg.quota_protection_threshold, false);
   setSeg('pConc', cfg.max_concurrent_per_account || 0, false);
   setSeg('pRt', cfg.request_type_mode || 'agent', false);
+  setSeg('pMcpMax', cfg.mcp_search_max_results || 5, false);
+  setSeg('pReason', cfg.default_reasoning_mode || 'off', false);
   document.getElementById('pFail429').checked = !!cfg.failover_on_429;
   document.getElementById('pStdErr').checked = !!cfg.standardized_error_handling;
   document.getElementById('pBilling').checked = !!cfg.enable_billing_emulation;
@@ -727,6 +729,8 @@ async function saveProxySettings() {
       quota_protection_threshold: Number(SEG.pProt),
       max_concurrent_per_account: Number(SEG.pConc ?? 0),
       request_type_mode: String(SEG.pRt || 'agent'),
+      mcp_search_max_results: Number(SEG.pMcpMax ?? 5),
+      default_reasoning_mode: String(SEG.pReason || 'off'),
       failover_on_429: document.getElementById('pFail429').checked,
       standardized_error_handling: document.getElementById('pStdErr').checked,
       enable_billing_emulation: document.getElementById('pBilling').checked

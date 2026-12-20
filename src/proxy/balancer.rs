@@ -553,13 +553,6 @@ impl LoadBalancer {
         max_rem
     }
 
-    /// Returns true if the account has an account-wide active quota lockout (used to pause
-    /// automatic background syncs until the expected reset time, while manual sync still works).
-    pub fn is_account_quota_locked(&self, account_id: &str) -> bool {
-        self.get_quota_lockout_remaining_secs(account_id, None)
-            .is_some()
-    }
-
     /// Record explicit quota exhaustion until `reset_secs` without capping at 300s and without
     /// entering early `Probing` before the expected reset time passes.
     pub fn record_quota_exhausted(

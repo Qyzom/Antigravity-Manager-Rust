@@ -3,6 +3,33 @@ use amr::config::AppConfig;
 use amr::i18n::{get_translations, Language};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
+pub(crate) fn connector_description(
+    desc: &amr::connectors::ConnectorDescriptor,
+    t: &amr::i18n::TranslationBundle,
+) -> String {
+    match desc.id {
+        "opencode_api" => t.conn_opencode_desc.clone(),
+        "opencode_mcp" => format!("MCP ({}) -> opencode.json", desc.category),
+        "claude_code_api" => t.conn_claude_code_desc.clone(),
+        "claude_code_mcp" => format!("MCP ({}) -> ~/.claude.json", desc.category),
+        "codex_api" => t.conn_codex_desc.clone(),
+        "codex_mcp" => format!("MCP ({}) -> config.toml", desc.category),
+        "gemini_cli_api" => t.conn_gemini_cli_desc.clone(),
+        "gemini_cli_mcp" => format!("MCP ({}) -> settings.json", desc.category),
+        "deepseek_harness" => t.conn_deepseek_harness_desc.clone(),
+        "cursor" => t.conn_cursor_desc.clone(),
+        "cline" => t.conn_cline_desc.clone(),
+        "openclaw_api" => format!("API ({}) -> ~/.openclaw/openclaw.json", desc.category),
+        "windsurf_mcp" => format!(
+            "MCP ({}) -> ~/.codeium/windsurf/mcp_config.json",
+            desc.category
+        ),
+        "factory_droid_api" => format!("API ({}) -> ~/.factory/config.json", desc.category),
+        "hermes_api" => format!("API ({}) -> ~/.hermes/config.json", desc.category),
+        _ => format!("{} ({})", desc.name, desc.category),
+    }
+}
+
 pub(crate) fn refresh_connectors_ui(ui: &MainWindow, config: &AppConfig) {
     let t = get_translations(Language::from_str_code(&config.language));
     let mut items = Vec::new();
@@ -11,24 +38,7 @@ pub(crate) fn refresh_connectors_ui(ui: &MainWindow, config: &AppConfig) {
         let path_str = amr::connectors::connector_config_path(desc.id)
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| "-".to_string());
-        let description = match desc.id {
-            "opencode_api" => t.conn_opencode_desc.clone(),
-            "opencode_mcp" => format!("MCP ({}) -> opencode.json", desc.category),
-            "claude_code_api" => t.conn_claude_code_desc.clone(),
-            "claude_code_mcp" => format!("MCP ({}) -> ~/.claude.json", desc.category),
-            "codex_api" => t.conn_codex_desc.clone(),
-            "codex_mcp" => format!("MCP ({}) -> config.toml", desc.category),
-            "gemini_cli_api" => t.conn_gemini_cli_desc.clone(),
-            "gemini_cli_mcp" => format!("MCP ({}) -> settings.json", desc.category),
-            "deepseek_harness" => t.conn_deepseek_harness_desc.clone(),
-            "cursor" => t.conn_cursor_desc.clone(),
-            "cline" => t.conn_cline_desc.clone(),
-            "openclaw_api" => format!("API ({}) -> ~/.openclaw/openclaw.json", desc.category),
-            "windsurf_mcp" => format!("MCP ({}) -> ~/.codeium/windsurf/mcp_config.json", desc.category),
-            "factory_droid_api" => format!("API ({}) -> ~/.factory/config.json", desc.category),
-            "hermes_api" => format!("API ({}) -> ~/.hermes/config.json", desc.category),
-            _ => format!("{} ({})", desc.name, desc.category),
-        };
+        let description = connector_description(desc, &t);
         let (status_text, status_kind) = if !enabled {
             (t.conn_status_not_synced.clone(), "not_synced")
         } else {

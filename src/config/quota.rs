@@ -1,4 +1,4 @@
-use super::{AppConfig, RoutingStrategy, UpstreamAccount};
+use super::{AppConfig, UpstreamAccount};
 use crate::i18n::{get_translations, Language};
 
 impl AppConfig {
@@ -94,20 +94,6 @@ impl AppConfig {
         }
     }
 
-    pub fn exact_account_gemini_pct(acc: &UpstreamAccount) -> f64 {
-        let vals: Vec<f64> = acc
-            .available_models
-            .iter()
-            .filter(|m| !m.disabled && m.provider == "gemini")
-            .map(|m| (m.remaining_fraction * 100.0).clamp(0.0, 100.0))
-            .collect();
-        if !vals.is_empty() {
-            vals.iter().sum::<f64>() / vals.len() as f64
-        } else {
-            acc.gemini_percent as f64
-        }
-    }
-
     pub fn aggregate_claude_percent_f64(&self) -> f64 {
         let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
         if active.is_empty() {
@@ -158,14 +144,6 @@ impl AppConfig {
         }
         let sum: i32 = active.iter().map(|a| a.claude_weekly_percent).sum();
         sum / active.len() as i32
-    }
-
-    pub fn aggregate_claude_gpt_percent(&self) -> i32 {
-        self.aggregate_claude_percent()
-    }
-
-    pub fn aggregate_claude_gpt_weekly_percent(&self) -> i32 {
-        self.aggregate_claude_weekly_percent()
     }
 
     pub fn aggregate_gemini_percent(&self) -> i32 {
@@ -276,44 +254,6 @@ impl AppConfig {
 
     pub fn nearest_gemini_weekly_reset(&self) -> String {
         self.nearest_reset_details(false, true).0
-    }
-
-    pub fn get_active_account(&self) -> Option<&UpstreamAccount> {
-        match self.routing_strategy {
-            RoutingStrategy::QuotaAware => {
-                self.accounts
-                    .iter()
-                    .filter(|a| a.is_active && a.status.eq_ignore_ascii_case("ACTIVE"))
-                    .max_by_key(|a| a.claude_percent.max(a.gemini_percent))
-                    .or_else(|| self.accounts.iter().find(|a| a.is_active))
-            }
-            RoutingStrategy::Failover | RoutingStrategy::RoundRobin => {
-                if let Some(id) = &self.active_account_id {
-                    self.accounts
-                        .iter()
-                        .find(|a| &a.id == id && a.is_active)
-                        .or_else(|| self.accounts.iter().find(|a| a.is_active))
-                } else {
-                    self.accounts.iter().find(|a| a.is_active)
-                }
-            }
-        }
-    }
-
-    pub fn total_quota_used(&self) -> u64 {
-        self.accounts
-            .iter()
-            .filter(|a| a.is_active)
-            .map(|a| a.quota_used)
-            .sum()
-    }
-
-    pub fn total_quota_limit(&self) -> u64 {
-        self.accounts
-            .iter()
-            .filter(|a| a.is_active)
-            .map(|a| a.quota_limit)
-            .sum()
     }
 
     /// Evaluates an account against `auto_quota_reserve_enabled` and `quota_protection_threshold`:

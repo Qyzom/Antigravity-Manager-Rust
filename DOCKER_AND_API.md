@@ -73,8 +73,11 @@ docker run -d \
 | `AMR_CONFIG` | OS config dir (`/data/config.json` in Docker) | Path to `config.json` |
 | `AMR_MASTER_API_KEY` | Auto-generated in config | Master API key (`Authorization: Bearer <key>` or `x-api-key`). **Required** for non-loopback binds |
 | `AMR_BASE_URL` | `""` | Public base URL (for OAuth callbacks / CORS origin checks) |
-| `AMR_WEB_ADMIN` | `true` unless `false` / `--no-web-admin` | Enables Web Admin HTML UI when compiled with `web-admin` |
+| `AMR_WEB_ADMIN` | `false` (`true` in Docker) | Enables Web Admin HTML UI when compiled with `web-admin` (`--no-web-admin` or `false` disables it) |
 | `AMR_ADMIN_PASSWORD` | `""` | Password for Web Admin UI login (when `web-admin` is enabled) |
+| `AMR_HUB_VERSION` | `2.38.0` | Override official Hub version in egress `User-Agent` |
+| `AMR_HUB_CL` | `1035709027` | Override official Hub Piper CL in egress `User-Agent` |
+| `AMR_HUB_DATACOLLECTION_OPT_IN` | `false` | Set `datacollection_opt_in` flag (`true`/`false`) in Hub `User-Agent` |
 | `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`) |
 
 ### Healthcheck
@@ -109,10 +112,11 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 - `POST /v1beta/models/{model}:streamGenerateContent`
 
 ### Embedded MCP (Model Context Protocol)
-- `POST /mcp` (also `/v1/mcp`) — JSON-RPC MCP endpoint (`web_search`, `web_fetch` with SSRF protection)
+- `POST /mcp` (also `/v1/mcp`) — JSON-RPC MCP endpoint (`google_web_search`, `fetch_web_page` with SSRF protection)
 
 ### OAuth Callback
 - `GET /oauth/callback` — Google OAuth2 callback handler
+- `GET /oauth/status` — Poll pending OAuth state completion
 
 ---
 
@@ -122,7 +126,11 @@ Available only when compiled with `--features web-admin` (excluded from `default
 
 ### Web UI
 - `GET /` & `GET /admin` — Lightweight Web Admin dashboard (when `web_admin_enabled = true`)
-- `POST /admin/api/login`, `POST /admin/api/logout`, `GET /admin/api/status`
+- `POST /admin/api/login`, `POST /admin/api/logout`, `GET /admin/api/status`, `POST /admin/api/settings`
+- `POST /admin/api/accounts/add`, `POST /admin/api/accounts/refresh-all`, `POST /admin/api/accounts/{id}/toggle`, `POST /admin/api/accounts/{id}/refresh`, `POST /admin/api/accounts/{id}/delete`
+- `POST /admin/api/oauth/start`, `POST /admin/api/oauth/complete`
+- `POST /admin/api/models/{id}/toggle`, `POST /admin/api/models/{id}/diagnose`
+- `GET /admin/api/logs/{id}`, `POST /admin/api/logs/clear`, `POST /admin/api/stats/reset`, `POST /admin/api/check-updates`
 
 ### Management REST API (`/api/v1/*`)
 Requires `AMR_MASTER_API_KEY` (works even when `web_admin_enabled = false`):

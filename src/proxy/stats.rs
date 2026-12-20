@@ -237,14 +237,6 @@ impl ProxyStats {
         cfg_path.parent().unwrap_or(&cfg_path).join("logs.jsonl")
     }
 
-    pub fn logs_folder_path() -> PathBuf {
-        let cfg_path = crate::config::AppConfig::config_path();
-        cfg_path
-            .parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| PathBuf::from("."))
-    }
-
     fn load_persistent_stats() -> Option<PersistentStats> {
         let path = Self::stats_file_path();
         if path.exists() {

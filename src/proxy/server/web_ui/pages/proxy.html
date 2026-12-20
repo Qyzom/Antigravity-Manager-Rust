@@ -42,6 +42,15 @@
       <label class="switch"><input id="mMcpEn" type="checkbox" onchange="quickSaveToggle({mcp_enabled:this.checked})" /><span class="slider"></span></label>
     </div>
     <div class="toggle-row">
+      <div><div class="toggle-title">MCP Search Max Results</div><div class="toggle-desc">Maximum number of results returned by google_web_search</div></div>
+      <div class="seg-group" id="pMcpMaxGroup">
+        <button type="button" class="seg-btn" data-val="3" onclick="setSeg('pMcpMax', 3)">3</button>
+        <button type="button" class="seg-btn" data-val="5" onclick="setSeg('pMcpMax', 5)">5</button>
+        <button type="button" class="seg-btn" data-val="10" onclick="setSeg('pMcpMax', 10)">10</button>
+        <button type="button" class="seg-btn" data-val="15" onclick="setSeg('pMcpMax', 15)">15</button>
+      </div>
+    </div>
+    <div class="toggle-row">
       <div><div class="toggle-title">Group Thinking Models</div><div class="toggle-desc">Merge reasoning effort variants (low, medium, high, thinking) into a single model entry</div></div>
       <label class="switch"><input id="mGroupThink" type="checkbox" onchange="quickSaveToggle({group_reasoning_clones:this.checked})" /><span class="slider"></span></label>
     </div>
@@ -73,6 +82,15 @@
         <button type="button" class="seg-btn" data-val="agent" onclick="setSeg('pRt', 'agent')">Agent</button>
         <button type="button" class="seg-btn" data-val="standard" onclick="setSeg('pRt', 'standard')">Standard</button>
         <button type="button" class="seg-btn" data-val="none" onclick="setSeg('pRt', 'none')">None</button>
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div><div class="toggle-title">Default Reasoning Interpretation</div><div class="toggle-desc">Default thinking effort when client omits reasoning_effort</div></div>
+      <div class="seg-group" id="pReasonGroup">
+        <button type="button" class="seg-btn" data-val="off" onclick="setSeg('pReason', 'off')">Off</button>
+        <button type="button" class="seg-btn" data-val="low" onclick="setSeg('pReason', 'low')">Low</button>
+        <button type="button" class="seg-btn" data-val="medium" onclick="setSeg('pReason', 'medium')">Medium</button>
+        <button type="button" class="seg-btn" data-val="high" onclick="setSeg('pReason', 'high')">High</button>
       </div>
     </div>
   </div>

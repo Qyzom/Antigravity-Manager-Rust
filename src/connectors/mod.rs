@@ -168,10 +168,6 @@ pub fn connector_config_path(id: &str) -> Option<PathBuf> {
     }
 }
 
-pub fn is_model_unavailable(m: &crate::config::ModelCatalogItem) -> bool {
-    m.is_unavailable()
-}
-
 pub(crate) fn model_has_xhigh_variant(config: &AppConfig, model_id: &str) -> bool {
     let base = model_id.trim_end_matches("-disabled");
     config.accounts.iter().filter(|a| a.is_active).any(|acc| {

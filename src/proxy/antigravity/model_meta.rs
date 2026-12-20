@@ -220,6 +220,14 @@ fn alias_meta(key: &str) -> Option<OfficialModelMeta> {
         } else {
             builtin_meta("gemini-4-hydrogen-medium")
         }
+    } else if key.starts_with("gemini-pro-orchestrator") {
+        if key.contains("neon") {
+            builtin_meta("gemini-4-neon")
+        } else if key.contains("argon") || key.contains("g1-pro") {
+            builtin_meta("gemini-4-hydrogen-high")
+        } else {
+            builtin_meta("gemini-4-carbon")
+        }
     } else if key.contains("claude-sonnet") {
         builtin_meta("claude-sonnet-5-5")
     } else if key.contains("claude-opus") {

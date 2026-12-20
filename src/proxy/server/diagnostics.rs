@@ -697,17 +697,6 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
         };
     }
 
-    let _client_id = account
-        .device_profile
-        .as_ref()
-        .map(|p| p.dev_device_id.clone())
-        .unwrap_or_else(|| "device-id-fallback".to_string());
-    let _machine_id = account
-        .device_profile
-        .as_ref()
-        .map(|p| p.machine_id.clone())
-        .unwrap_or_else(|| "machine-id-fallback".to_string());
-
     let platform = cfg.resolved_platform();
     let ide_ver = cfg.spoof_ide_version.clone();
     let spoof_arch = cfg.spoof_arch.clone();

@@ -332,13 +332,6 @@ pub struct DetailedQuotaInfo {
     pub gemini_weekly_reset: String,
 }
 
-pub async fn fetch_user_quota_summary(
-    client: &wreq::Client,
-    access_token: &str,
-) -> DetailedQuotaInfo {
-    fetch_user_quota_summary_with_ua(client, access_token, None).await
-}
-
 pub async fn fetch_user_quota_summary_with_ua(
     client: &wreq::Client,
     access_token: &str,
@@ -498,16 +491,6 @@ pub async fn fetch_user_quota_summary_with_ua(
         gemini_weekly_percent: 100,
         gemini_weekly_reset: "7d 00h".to_string(),
     }
-}
-
-pub async fn fetch_models_and_quota(
-    client: &wreq::Client,
-    access_token: &str,
-    project_id: Option<&str>,
-) -> Result<(Vec<ModelCatalogItem>, u64, u64, String, DetailedQuotaInfo), String> {
-    let (_, models, quota_used, quota_limit, nearest_reset, quota_summary) =
-        fetch_account_models_and_quota(client, access_token, project_id).await?;
-    Ok((models, quota_used, quota_limit, nearest_reset, quota_summary))
 }
 
 pub async fn fetch_account_models_and_quota(

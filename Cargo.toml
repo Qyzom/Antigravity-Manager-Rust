@@ -40,7 +40,6 @@ i-slint-backend-winit = { version = "1.9", default-features = false, optional = 
 # Async runtime & HTTP Server
 tokio = { version = "1", features = ["full"] }
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "http2", "json", "query", "macros", "multipart"] }
-tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
 wreq = { version = "6.0.0-rc.31", features = ["json", "stream", "socks", "multipart", "form", "gzip", "deflate", "brotli"] }
 wreq-util = "3.0.0-rc.14"
@@ -109,3 +108,6 @@ assets = [
     { source = "packaging/linux/amr.desktop", dest = "/usr/share/applications/amr.desktop", mode = "644" },
     { source = "assets/icons/logo_256.png", dest = "/usr/share/icons/hicolor/256x256/apps/amr.png", mode = "644" },
 ]
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

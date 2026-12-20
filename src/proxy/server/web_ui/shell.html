@@ -106,8 +106,8 @@
     <div class="between" style="margin-bottom:12px"><h3 style="margin:0;color:#ffffff" id="logModalTitle">Request Details</h3><button class="btn sm" onclick="closeModal('logModal')">Close</button></div>
     <div id="logModalMeta" style="margin-bottom:10px;color:var(--muted)"></div>
     <div id="logModalErrWrap" class="hidden"><div class="stat-lbl" style="color:var(--red)">Error</div><pre id="logModalErr"></pre></div>
-    <div class="stat-lbl">Request Body</div><pre id="logModalReq"></pre>
-    <div class="stat-lbl">Response Body</div><pre id="logModalResp"></pre>
+    <div class="between" style="margin-top:8px"><div class="stat-lbl">Request Body</div><button class="btn sm" onclick="copyText(document.getElementById('logModalReq').textContent)">Copy</button></div><pre id="logModalReq"></pre>
+    <div class="between" style="margin-top:8px"><div class="stat-lbl">Response Body</div><button class="btn sm" onclick="copyText(document.getElementById('logModalResp').textContent)">Copy</button></div><pre id="logModalResp"></pre>
   </div>
 </div>
 

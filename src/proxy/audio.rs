@@ -188,7 +188,8 @@ pub(crate) async fn execute_generate_content(
             &GENERATE_ENDPOINTS[..]
         };
 
-        let payload = build_payload(&account);
+        let mut payload = build_payload(&account);
+        crate::proxy::antigravity::align_official_envelope(&mut payload);
         let mut last_res: Option<wreq::Response> = None;
 
         for endpoint_url in endpoints {
