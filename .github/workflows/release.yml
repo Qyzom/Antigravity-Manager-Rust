@@ -286,7 +286,17 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.4.3":
+          if ver == "1.5.0":
+              print("""AMR 1.5.0 is a major feature, security, and reliability release featuring an expanded Spoofing & Prompt Sanitizer suite, safety-block and geo-block error diagnostics, full codebase audit fixes, and Desktop/Web Admin parity improvements.\n""")
+              print("### New Features & Spoofing Controls\n")
+              print("- **Expanded Spoofing & Prompt Sanitizer Suite (Desktop + Web Admin):** added independent controls for billing/telemetry header stripping (`spoof_strip_billing_markers`), conversation content sanitization (`spoof_sanitize_prompt_contents`), customizable replacement alias (`spoof_sanitizer_replacement`), custom blocked markers (`spoof_custom_sanitizer_markers`), Hub Piper CL override (`spoof_hub_cl`), `datacollection_opt_in` toggle, custom `User-Agent` override, official `request.labels` toggle, tool JSON Schema sanitization toggle, and configurable sliding-window image limit (`spoof_max_images_per_request`).")
+              print("- **Safety-Block & Thought-Only Empty Stop Detection:** detects upstream `SAFETY` / `RECITATION` / `PROHIBITED_CONTENT` / `BLOCKLIST` / `SPII` and silent thought-only `STOP` aborts, logs them with HTTP `422`, and returns localized `AMR: Safety Block` (`content_filter` / `refusal`) errors across streaming and non-streaming OpenAI & Claude handlers.")
+              print("- **Accurate Google Geo-Block / VPN Diagnostics:** HTTP `400`/`403` `FAILED_PRECONDITION` / `location is not supported` responses now surface clear localized Geo-Block guidance (EN/RU/ZH) instead of a generic `INVALID_ARGUMENT` message, and other 400 responses preserve upstream detail.")
+              print("- **Desktop & Web Admin Parity:** added `default_reasoning_mode` and `mcp_search_max_results` to Web Admin Proxy Layer, added Copy buttons to the Web Admin Traffic Log modal, fixed Dashboard `quota_show_hundredths` precision, and unified Desktop's default Hub version preset on the calibrated `2.38.0` baseline.\n")
+              print("### Reliability, Protocol & Audit Fixes\n")
+              print("- **Streaming & Protocol Alignment:** added `SseByteBuffer::terminate_eof()` so trailing SSE frames without `\\n\\n` are never dropped, prevented duplicate `finish_reason`/usage chunks in Claude->OpenAI streams, logged upstream transport errors as `502` instead of `200`, removed fabricated `fastrand` thinking signatures, preserved explicit `max_tokens: 65536`, and aligned `build_antigravity_payload_from_claude` `functionResponse` turns and audio `align_official_envelope`.")
+              print("- **Balancer, MCP, Audio & Persistence:** fixed UTF-8 slicing in `parse_retry_delay_secs`, `SseByteBuffer` / `stats.rs` range caching and `logs.jsonl` clearing race, IPv6 literal & `<script>`/`<style>` parsing and `Content-Type` validation in MCP, 25 MiB cap and `whisper-1` routing in Audio STT, atomic portable storage migration, and Desktop/Web Admin clamping & connector sync parity.")
+          elif ver == "1.4.3":
               print("""AMR 1.4.3 is a focused bug-fix and hardening release across the proxy handlers, quota/model catalog, config persistence, connectors, Web Admin UI, and CI/Docker builds.\n""")
               print("### Proxy and Routing Fixes\n")
               print("- **Media & STT Model Isolation:** image generation, STT/TTS, audio, and video models are always treated as experimental and excluded from `/v1/models`, `/v1beta/models`, UI catalogs, and chat connector auto-sync when `show_experimental_models` is disabled, regardless of upstream curated/recommended flags.")

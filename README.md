@@ -4,7 +4,7 @@
 
 # Antigravity-Manager-Rust (AMR)
 
-[![Version](https://img.shields.io/badge/Version-v1.4.3-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.5.0-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
@@ -82,7 +82,7 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 <summary><b>Protocol Parity &amp; API Endpoints</b> — OpenAI, Codex CLI, Claude, Gemini, Images, STT, MCP</summary>
 <br/>
 
-- **OpenAI Chat &amp; Codex CLI:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming &amp; non-streaming `SseByteBuffer` framing with full `tool_calls` lifecycle), `GET /v1/models`.
+- **OpenAI Chat &amp; Codex CLI:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming &amp; non-streaming `SseByteBuffer` framing with full `tool_calls` lifecycle), `GET /v1/models`, plus automatic `AMR: Safety Block` (`422 content_filter` / `refusal`) detection and localized Google Geo-Block / VPN diagnostics (`EN`, `RU`, `ZH`).
 - **Image Generation:** `POST /v1/images/generations` mapping `size`, `aspect_ratio`, `quality`, and reference images into Gemini `imageConfig` with `b64_json`/`url` output and safety diagnostics.
 - **Anthropic Claude &amp; Google Gemini:** `POST /v1/messages` (tool use, thinking blocks, usage emulation) and native `POST /v1beta/models/{*model_action}` / `GET /v1beta/models`.
 - **Audio Transcription (STT):** `POST /v1/audio/transcriptions` powered by Gemini audio transcription.
@@ -105,8 +105,8 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 <br/>
 
 - **Unified BoringSSL Transport:** Single `wreq 6` client pool with HTTP/2 &amp; TLS fingerprint profiles (`AUTO`, `Chrome134`, `Chrome135`, `Chrome136`) and per-account `DeviceProfile` (`machine_id`, `mac_machine_id`, `dev_device_id`, `sqm_id`) with auto-rotation on rate limits.
-- **Official 2.38.0 Protocol Emulation:** `align_official_envelope` (`preserve_order`), Hub `2.38.0` (`CL 1035709027`) `User-Agent` with host OS/arch mirroring (`AUTO`, `LINUX`, `WINDOWS`, `MACOS`, `amd64`/`arm64`), `OfficialModelMeta` catalog (`model_enum`, `thinkingLevel`, `maxOutputTokens: 64000` for Claude), FNV-1a `sessionId`, deterministic UUIDv5 `conversationId`, optional `anthropic-beta` header, `thinking_off_to_low` mapping, and persistent atomic `thoughtSignature` cache (`skip_thought_signature_validator`).
-- **Anti-WAF &amp; Traffic Shaping:** Markdown-fence-safe prompt &amp; client-marker sanitization (`sanitize_prompt_text`), `retry-after`-aware WAF-429 `systemInstruction` folding, adaptive 429 cooldown with configurable jitter, and per-account max concurrency &amp; request pacing.
+- **Official 2.38.0 Protocol Emulation:** `align_official_envelope` (`preserve_order`), Hub `2.38.0` (`CL 1035709027`) `User-Agent` with host OS/arch mirroring (`AUTO`, `LINUX`, `WINDOWS`, `MACOS`, `amd64`/`arm64`), optional Hub Piper CL override, `datacollection_opt_in` toggle, custom `User-Agent` override, `OfficialModelMeta` catalog (`model_enum`, `thinkingLevel`, `maxOutputTokens: 64000` for Claude), FNV-1a `sessionId`, deterministic UUIDv5 `conversationId`, optional `anthropic-beta` header, `thinking_off_to_low` mapping, toggleable `request.labels` &amp; tool JSON Schema sanitization, configurable sliding-window image limit (`spoof_max_images_per_request`), and persistent atomic `thoughtSignature` cache (`skip_thought_signature_validator`).
+- **Anti-WAF &amp; Configurable Prompt Sanitizer:** Markdown-fence-safe prompt &amp; client-marker sanitization with independent billing-header stripping, conversation-content sanitization, customizable replacement alias, and custom blocked markers (`sanitize_prompt_text`), `retry-after`-aware WAF-429 `systemInstruction` folding, adaptive 429 cooldown with configurable jitter, and per-account max concurrency &amp; request pacing.
 
 </details>
 
