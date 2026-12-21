@@ -255,8 +255,6 @@
   "lbl_badge_thinking": "Thinking",
   "lbl_auto_rotate_fp": "429 시 지문 자동 순환",
   "lbl_auto_rotate_fp_desc": "속도 제한 도달 시 새 장치 및 하드웨어 머신 ID를 생성합니다",
-  "lbl_version_amr_release": "AMR 릴리스 (기본값)",
-  "lbl_version_antigravity_latest": "최신 Antigravity (2.38.0)",
   "lbl_modal_health_title": "상태 & 격리 현황",
   "lbl_modal_quarantine_remaining": "남은 쿨다운",
   "lbl_modal_quarantine_reason": "실패 원인",

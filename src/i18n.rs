@@ -359,8 +359,6 @@ pub struct TranslationBundle {
     pub lbl_badge_thinking: String,
     pub lbl_auto_rotate_fp: String,
     pub lbl_auto_rotate_fp_desc: String,
-    pub lbl_version_amr_release: String,
-    pub lbl_version_antigravity_latest: String,
     pub lbl_modal_health_title: String,
     pub lbl_modal_quarantine_remaining: String,
     pub lbl_modal_quarantine_reason: String,

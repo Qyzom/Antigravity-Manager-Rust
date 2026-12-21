@@ -381,7 +381,7 @@ pub(crate) fn default_max_log_entries() -> usize {
     100
 }
 
-pub const VERSION_ANTIGRAVITY_LATEST: &str = "2.38.0";
+pub const VERSION_ANTIGRAVITY_LATEST: &str = crate::proxy::antigravity::OFFICIAL_HUB_VERSION;
 
 pub(crate) fn default_spoof_platform() -> String {
     "AUTO".to_string()

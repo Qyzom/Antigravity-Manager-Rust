@@ -255,8 +255,6 @@
   "lbl_badge_thinking": "Thinking",
   "lbl_auto_rotate_fp": "429 時にフィンガープリント自動ローテーション",
   "lbl_auto_rotate_fp_desc": "レート制限時に新しいデバイス ID とマシン ID を生成します",
-  "lbl_version_amr_release": "AMR リリース (デフォルト)",
-  "lbl_version_antigravity_latest": "最新 Antigravity (2.38.0)",
   "lbl_modal_health_title": "健全性 & 隔離ステータス",
   "lbl_modal_quarantine_remaining": "残りクールダウン",
   "lbl_modal_quarantine_reason": "失敗原因",

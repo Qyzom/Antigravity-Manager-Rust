@@ -417,22 +417,16 @@ export component SpoofingPage inherits VerticalLayout {
                                     spacing: 8px;
                                     Text { text: root.i18n.lbl_spoof_ide_version + ":"; font-size: 11px; font-weight: 600; color: #a1a1aa; vertical-alignment: center; }
                                     ActionButton {
-                                        text: root.i18n.lbl_version_amr_release;
-                                        is_primary: root.stealth_spoof_ide_version == "2.38.0";
-                                        is_accent: root.stealth_spoof_ide_version == "2.38.0";
-                                        clicked => { root.set_stealth_ide_version("2.38.0"); }
-                                    }
-                                    ActionButton {
-                                        text: root.i18n.lbl_version_antigravity_latest;
-                                        is_primary: root.stealth_spoof_ide_version == "2.33.0";
-                                        is_accent: root.stealth_spoof_ide_version == "2.33.0";
-                                        clicked => { root.set_stealth_ide_version("2.33.0"); }
+                                        text: "Antigravity " + root.i18n.default_hub_version + " " + root.i18n.lbl_tag_default;
+                                        is_primary: root.stealth_spoof_ide_version == root.i18n.default_hub_version;
+                                        is_accent: self.is_primary;
+                                        clicked => { root.set_stealth_ide_version(root.i18n.default_hub_version); }
                                     }
                                     LineEdit {
                                         width: 110px;
                                         height: 28px;
                                         font-size: 11px;
-                                        placeholder-text: "2.38.0";
+                                        placeholder-text: root.i18n.default_hub_version;
                                         text <=> root.stealth_spoof_ide_version;
                                         edited(v) => { root.set_stealth_ide_version(v); }
                                     }

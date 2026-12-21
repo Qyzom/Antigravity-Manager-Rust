@@ -255,8 +255,6 @@
   "lbl_badge_thinking": "Thinking",
   "lbl_auto_rotate_fp": "Ruota impronta automaticamente su 429",
   "lbl_auto_rotate_fp_desc": "Genera nuovi ID dispositivo e macchina hardware quando un account raggiunge il rate limit",
-  "lbl_version_amr_release": "Release AMR (Predefinito)",
-  "lbl_version_antigravity_latest": "Ultimo Antigravity (2.38.0)",
   "lbl_modal_health_title": "STATO SALUTE E QUARANTENA",
   "lbl_modal_quarantine_remaining": "Cooldown rimanente",
   "lbl_modal_quarantine_reason": "Causa errore",

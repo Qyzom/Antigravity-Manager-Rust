@@ -255,8 +255,6 @@
   "lbl_badge_thinking": "Thinking",
   "lbl_auto_rotate_fp": "Auto-rotacja odcisku przy 429",
   "lbl_auto_rotate_fp_desc": "Generuje nowe ID urządzenia i maszyny przy przekroczeniu limitu",
-  "lbl_version_amr_release": "Wydanie AMR (Domyślne)",
-  "lbl_version_antigravity_latest": "Najnowszy Antigravity (2.38.0)",
   "lbl_modal_health_title": "STAN ZDROWIA I KWARANTANNY",
   "lbl_modal_quarantine_remaining": "Pozostały cooldown",
   "lbl_modal_quarantine_reason": "Przyczyna błędu",

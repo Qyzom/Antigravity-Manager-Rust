@@ -255,8 +255,6 @@
   "lbl_badge_thinking": "Thinking",
   "lbl_auto_rotate_fp": "Tự động xoay dấu vân tay khi gặp 429",
   "lbl_auto_rotate_fp_desc": "Tạo ID thiết bị và ID máy phần cứng mới khi tài khoản chạm giới hạn tốc độ",
-  "lbl_version_amr_release": "Bản phát hành AMR (Mặc định)",
-  "lbl_version_antigravity_latest": "Antigravity mới nhất (2.38.0)",
   "lbl_modal_health_title": "TÌNH TRẠNG SỨC KHỎE & CÁCH LY",
   "lbl_modal_quarantine_remaining": "Thời gian nghỉ còn lại",
   "lbl_modal_quarantine_reason": "Nguyên nhân lỗi",

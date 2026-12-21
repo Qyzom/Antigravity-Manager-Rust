@@ -255,8 +255,6 @@
   "lbl_badge_thinking": "Thinking",
   "lbl_auto_rotate_fp": "429'da Parmak İzini Otomatik Döndür",
   "lbl_auto_rotate_fp_desc": "Bir hesap hız sınırına ulaştığında yeni cihaz ve donanım makine kimlikleri oluşturur",
-  "lbl_version_amr_release": "AMR Sürümü (Varsayılan)",
-  "lbl_version_antigravity_latest": "En Son Antigravity (2.38.0)",
   "lbl_modal_health_title": "SAĞLIK VE KARANTİNA DURUMU",
   "lbl_modal_quarantine_remaining": "Kalan Bekleme",
   "lbl_modal_quarantine_reason": "Hata Nedeni",
