@@ -499,7 +499,7 @@ platform_str,
                                 state.balancer.record_success(&account.id);
                                 break;
                             }
-                            if is_429 {
+                            if is_429 || is_auth_error {
                                 break;
                             }
                         }
@@ -655,12 +655,6 @@ platform_str,
                 .and_then(|u| u.prompt_tokens_details.as_ref())
                 .map(|d| d.cached_tokens)
                 .unwrap_or(0);
-            let _full_text = oai_resp
-                .choices
-                .first()
-                .and_then(|c| c.message.content.as_str())
-                .unwrap_or("")
-                .to_string();
 
             let lat = start_time.elapsed().as_millis() as u64;
             let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);

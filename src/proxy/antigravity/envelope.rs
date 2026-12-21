@@ -209,7 +209,7 @@ pub fn align_official_envelope(payload: &mut Value) {
                     .or_insert_with(|| serde_json::json!({}));
                 if let Some(gc_obj) = gc.as_object_mut() {
                     let cur = gc_obj.get("maxOutputTokens").and_then(|v| v.as_u64());
-                    if cur.is_none() || cur == Some(65536) {
+                    if cur.is_none() {
                         gc_obj.insert("maxOutputTokens".to_string(), serde_json::json!(target_max));
                     }
                 }
@@ -224,7 +224,7 @@ pub fn align_official_envelope(payload: &mut Value) {
                     .or_insert_with(|| serde_json::json!({}));
                 if let Some(gc_obj) = gc.as_object_mut() {
                     let cur = gc_obj.get("maxOutputTokens").and_then(|v| v.as_u64());
-                    if (cur.is_none() || cur == Some(65536)) && !is_claude {
+                    if cur.is_none() && !is_claude {
                         if let Some(max_out) = meta.max_output_tokens {
                             gc_obj
                                 .insert("maxOutputTokens".to_string(), serde_json::json!(max_out));

@@ -169,7 +169,8 @@ pub fn connector_config_path(id: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn model_has_xhigh_variant(config: &AppConfig, model_id: &str) -> bool {
-    let base = model_id.trim_end_matches("-disabled");
+    let clean_req = model_id.strip_suffix("-disabled").unwrap_or(model_id);
+    let (base, _) = AppConfig::strip_effort_suffix(clean_req);
     config.accounts.iter().filter(|a| a.is_active).any(|acc| {
         acc.available_models.iter().any(|am| {
             let clean = am.id.strip_suffix("-disabled").unwrap_or(&am.id);
@@ -186,6 +187,7 @@ pub fn active_chat_models(config: &AppConfig) -> Vec<(String, String)> {
         .filter(|m| m.is_enabled && !m.id.is_empty())
         .filter(|m| !m.is_media_or_utility())
         .filter(|m| config.is_model_visible_in_catalog(m))
+        .filter(|m| config.is_model_enabled(&m.id))
         .map(|m| {
             let name = if m.display_name.trim().is_empty() {
                 m.id.clone()
@@ -195,7 +197,7 @@ pub fn active_chat_models(config: &AppConfig) -> Vec<(String, String)> {
             (m.id.clone(), name)
         })
         .collect();
-    items.sort_by(|a, b| a.0.cmp(&b.0));
+    items.sort_by(|a, b| AppConfig::compare_model_ids_by_effort(&a.0, &b.0));
     items.dedup_by(|a, b| a.0 == b.0);
     items
 }

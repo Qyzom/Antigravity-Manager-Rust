@@ -45,7 +45,9 @@ fn build_opencode_amr_provider(config: &AppConfig) -> Value {
         let supports_thinking = catalog_item
             .map(|m| m.supports_thinking)
             .unwrap_or(false);
-        if supports_thinking {
+        if supports_thinking
+            && (config.group_reasoning_clones || AppConfig::strip_effort_suffix(&id).1.is_none())
+        {
             let mut variants = Map::new();
             for level in ["low", "medium", "high"] {
                 let mut v = Map::new();
@@ -271,11 +273,30 @@ pub(crate) const CODEX_API_END: &str = "# <<< AMR API END <<<";
 pub(crate) const CODEX_MCP_START: &str = "# >>> AMR MCP START >>>";
 pub(crate) const CODEX_MCP_END: &str = "# <<< AMR MCP END <<<";
 
+fn escape_toml_basic(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 pub(crate) fn build_codex_api_block(config: &AppConfig) -> String {
     let base_url = format!("{}/v1", base_http_url(config));
     format!(
         "{}\n[model_providers.AMR]\nname = \"AMR\"\nbase_url = \"{}\"\nexperimental_bearer_token = \"{}\"\nwire_api = \"chat\"\n{}\n",
-        CODEX_API_START, base_url, config.master_api_key, CODEX_API_END
+        CODEX_API_START,
+        escape_toml_basic(&base_url),
+        escape_toml_basic(&config.master_api_key),
+        CODEX_API_END
     )
 }
 
@@ -283,7 +304,7 @@ pub(crate) fn build_codex_mcp_block(config: &AppConfig) -> String {
     format!(
         "{}\n[mcp_servers.AMR]\nurl = \"{}\"\n{}\n",
         CODEX_MCP_START,
-        mcp_http_url(config),
+        escape_toml_basic(&mcp_http_url(config)),
         CODEX_MCP_END
     )
 }
@@ -417,8 +438,16 @@ pub(crate) fn sync_gemini_cli_api(path: &Path, config: &AppConfig, enable: bool)
         .map(|l| l.to_string())
         .collect();
     if enable {
-        lines.push(format!("GOOGLE_GEMINI_BASE_URL={}", base_http_url(config)));
-        lines.push(format!("GEMINI_API_KEY={}", config.master_api_key));
+        let url_val = base_http_url(config);
+        let key_clean = config
+            .master_api_key
+            .replace(['\r', '\n'], "");
+        lines.push(format!("GOOGLE_GEMINI_BASE_URL={}", url_val));
+        if key_clean.contains([' ', '#', '"', '\'']) {
+            lines.push(format!("GEMINI_API_KEY=\"{}\"", escape_toml_basic(&key_clean)));
+        } else {
+            lines.push(format!("GEMINI_API_KEY={}", key_clean));
+        }
     }
     let content = if lines.is_empty() {
         String::new()

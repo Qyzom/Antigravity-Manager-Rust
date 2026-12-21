@@ -835,7 +835,10 @@ pub fn build_web_search_payload(
         Some(dom) if !query.contains("site:") => format!("{} site:{}", query.trim(), dom),
         _ => query.trim().to_string(),
     };
-    let pid = project_id.unwrap_or("aicode-consumers");
+    let pid = project_id
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .unwrap_or("aicode-consumers");
     let (request_id, _) = build_official_request_id("search", None, None, 1);
 
     let mut payload = serde_json::json!({
@@ -1201,11 +1204,9 @@ pub fn build_antigravity_payload(
     if let Some(temp) = req.temperature {
         gen_config["temperature"] = serde_json::json!(temp);
     }
-    let max_output_tok = req
-        .max_completion_tokens
-        .or(req.max_tokens)
-        .unwrap_or(65536);
-    gen_config["maxOutputTokens"] = serde_json::json!(max_output_tok);
+    if let Some(max_output_tok) = req.max_completion_tokens.or(req.max_tokens) {
+        gen_config["maxOutputTokens"] = serde_json::json!(max_output_tok);
+    }
 
     // Configure image generation options when targeting Gemini Flash Image
     if is_image_request {
@@ -1439,7 +1440,10 @@ pub fn build_antigravity_payload(
         }
     }
 
-    let pid = project_id.unwrap_or("aicode-consumers");
+    let pid = project_id
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .unwrap_or("aicode-consumers");
     let prefix = if is_web_search_model {
         "search"
     } else {
@@ -1593,19 +1597,41 @@ pub fn build_antigravity_payload_from_claude(
 
             if !parts.is_empty() {
                 // Official 2.38.0 carries functionResponse in a `model` role message.
-                // A Claude tool_result block arrives in a user message, so promote
-                // tool-result-only messages to `model`.
-                let has_tool_result = parts.iter().any(|p| p.get("functionResponse").is_some());
-                let has_text = parts.iter().any(|p| p.get("text").is_some());
-                let gemini_role = if role == "assistant" || (has_tool_result && !has_text) {
-                    "model"
-                } else {
-                    "user"
+                // Split mixed tool_result + text messages so functionResponse is always
+                // emitted in a `model` turn, and merge adjacent same-role entries.
+                let mut fr_parts = Vec::new();
+                let mut other_parts = Vec::new();
+                for p in parts {
+                    if p.get("functionResponse").is_some() {
+                        fr_parts.push(p);
+                    } else {
+                        other_parts.push(p);
+                    }
+                }
+                let mut push_merged = |target_role: &str, new_parts: Vec<Value>| {
+                    if new_parts.is_empty() {
+                        return;
+                    }
+                    if let Some(last) = contents.last_mut() {
+                        if last.get("role").and_then(|r| r.as_str()) == Some(target_role) {
+                            if let Some(arr) = last.get_mut("parts").and_then(|p| p.as_array_mut()) {
+                                arr.extend(new_parts);
+                                return;
+                            }
+                        }
+                    }
+                    contents.push(serde_json::json!({
+                        "role": target_role,
+                        "parts": new_parts
+                    }));
                 };
-                contents.push(serde_json::json!({
-                    "role": gemini_role,
-                    "parts": parts
-                }));
+                if !fr_parts.is_empty() {
+                    push_merged("model", fr_parts);
+                }
+                if !other_parts.is_empty() {
+                    let gemini_role = if role == "assistant" { "model" } else { "user" };
+                    push_merged(gemini_role, other_parts);
+                }
             }
         }
     }
@@ -1625,8 +1651,6 @@ pub fn build_antigravity_payload_from_claude(
         .and_then(|v| v.as_u64())
     {
         gen_config["maxOutputTokens"] = serde_json::json!(max_tok);
-    } else {
-        gen_config["maxOutputTokens"] = serde_json::json!(65536);
     }
 
     if !is_image_request {
@@ -1814,7 +1838,10 @@ pub fn build_antigravity_payload_from_claude(
         }
     }
 
-    let pid = project_id.unwrap_or("aicode-consumers");
+    let pid = project_id
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .unwrap_or("aicode-consumers");
     let prefix = if is_web_search_model {
         "search"
     } else {

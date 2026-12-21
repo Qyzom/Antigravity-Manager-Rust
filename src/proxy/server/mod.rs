@@ -891,7 +891,10 @@ async fn complete_oauth_callback(
     {
         let mut jobs = oauth_jobs_map().write();
         if jobs.len() > 128 {
-            jobs.clear();
+            jobs.retain(|_, status| matches!(status, OAuthJobStatus::Pending));
+            if jobs.len() > 256 {
+                jobs.clear();
+            }
         }
         jobs.insert(oauth_state.clone(), OAuthJobStatus::Pending);
     }
@@ -1450,15 +1453,6 @@ async fn gemini_content(
             Err(_) => return proxy_client_error(&state),
         };
 
-        let (client_id, machine_id) = if let Some(ref dp) = account.device_profile {
-            (dp.dev_device_id.clone(), dp.machine_id.clone())
-        } else {
-            (
-                uuid::Uuid::new_v4().to_string(),
-                uuid::Uuid::new_v4().simple().to_string(),
-            )
-        };
-
         let is_chat = !crate::proxy::antigravity::is_image_generation_model(&target_model)
             && target_model != "web-search";
         let use_stream_endpoint = is_stream || is_chat;
@@ -1475,8 +1469,6 @@ async fn gemini_content(
         };
 
         let mut req_token = account.api_key.clone();
-        let _client_id_str = client_id.clone();
-        let _machine_id_str = machine_id.clone();
         let mut res_opt = None;
         let mut hit_429 = false;
         let mut hit_auth = false;
@@ -1757,29 +1749,56 @@ async fn gemini_content(
                     })
                     .unwrap_or((0, 0, 0, 0));
 
-                state.stats.record_detailed_request_full(
-                    "POST",
-                    "/v1beta/models:generateContent",
-                    &requested_model,
-                    200,
-                    in_tok.saturating_add(out_tok).saturating_add(think_tok),
-                    in_tok,
-                    out_tok,
-                    cached_tok,
-                    lat,
-                    &account.name,
-                    "",
-                    "",
-                    "",
-                    "",
-                    None,
-                );
-
                 if let Some(val) = parsed_json {
+                    state.stats.record_detailed_request_full(
+                        "POST",
+                        "/v1beta/models:generateContent",
+                        &requested_model,
+                        200,
+                        in_tok.saturating_add(out_tok).saturating_add(think_tok),
+                        in_tok,
+                        out_tok,
+                        cached_tok,
+                        lat,
+                        &account.name,
+                        "",
+                        "",
+                        "",
+                        "",
+                        None,
+                    );
                     let actual = val.get("response").unwrap_or(&val);
                     return Json(actual.clone()).into_response();
                 } else {
-                    return (StatusCode::OK, body_text).into_response();
+                    let (lang, standardized) = {
+                        let c = state.config.read();
+                        (c.language.clone(), c.standardized_error_handling)
+                    };
+                    let err_msg = format_amr_error_message(
+                        "Empty or invalid JSON response from upstream Gemini endpoint",
+                        StatusCode::BAD_GATEWAY,
+                        &lang,
+                        standardized,
+                    );
+                    state.stats.record_detailed_request(
+                        "POST",
+                        "/v1beta/models:generateContent",
+                        &requested_model,
+                        502,
+                        0,
+                        lat,
+                        &account.name,
+                        "",
+                        "",
+                        "",
+                        &body_text,
+                        Some(&err_msg),
+                    );
+                    return (
+                        StatusCode::BAD_GATEWAY,
+                        Json(json!({ "error": { "code": 502, "message": err_msg, "status": "BAD_GATEWAY" } })),
+                    )
+                        .into_response();
                 }
             }
         }

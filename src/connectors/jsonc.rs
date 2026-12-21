@@ -5,12 +5,17 @@ use std::io::Write;
 use std::path::Path;
 
 pub(crate) fn base_http_url(config: &AppConfig) -> String {
-    let host = if config.host == "0.0.0.0" {
-        "127.0.0.1"
-    } else {
-        config.host.as_str()
+    let raw_host = config.host.trim();
+    let host = match raw_host {
+        "" | "0.0.0.0" => "127.0.0.1",
+        "::" | "[::]" => "::1",
+        other => other.trim_matches(['[', ']']),
     };
-    format!("http://{}:{}", host, config.port)
+    if host.contains(':') {
+        format!("http://[{}]:{}", host, config.port)
+    } else {
+        format!("http://{}:{}", host, config.port)
+    }
 }
 
 pub(crate) fn mcp_http_url(config: &AppConfig) -> String {

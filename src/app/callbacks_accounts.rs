@@ -214,6 +214,9 @@ pub fn register_account_callbacks(
                 {
                     let mut cfg = c_clone.write();
                     cfg.accounts.push(new_acc);
+                    if cfg.active_account_id.is_none() {
+                        cfg.active_account_id = Some(new_acc_id.clone());
+                    }
                     cfg.rebuild_models_from_accounts();
                 }
                 AppConfig::save_async(&c_clone).await;
@@ -738,12 +741,17 @@ pub fn register_account_callbacks(
     });
 
     let c_del = Arc::clone(&config_arc);
+    let b_del = Arc::clone(&balancer_arc);
     let v_del = Arc::clone(&cfg_version);
     main_window.on_delete_account(move |id_slint| {
         let id_str = id_slint.to_string();
+        b_del.clear_session_bindings(&id_str);
         {
             let mut cfg = c_del.write();
             cfg.accounts.retain(|a| a.id != id_str);
+            if cfg.active_account_id.as_deref() == Some(id_str.as_str()) {
+                cfg.active_account_id = cfg.accounts.first().map(|a| a.id.clone());
+            }
             cfg.rebuild_models_from_accounts();
         }
         AppConfig::save_in_background(&c_del);

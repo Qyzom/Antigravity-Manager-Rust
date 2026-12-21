@@ -24,10 +24,14 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
             if enable {
                 let _ = std::fs::create_dir_all(&autostart_dir);
                 let current_exe = current_executable_path();
-                let exe_str = current_exe.to_string_lossy();
+                let exe_escaped = current_exe
+                    .to_string_lossy()
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace('%', "%%");
                 let entry_content = format!(
                     "[Desktop Entry]\nType=Application\nVersion=1.0\nName=AMR\nComment=AMR (Antigravity Manager Rust) AI Protocol Proxy Daemon\nExec=\"{}\" --start-minimized\nTerminal=false\nIcon=amr\nCategories=Utility;Development;\n",
-                    exe_str
+                    exe_escaped
                 );
                 std::fs::write(&desktop_file, entry_content)
                     .map_err(|e| format!("Failed to create autostart entry: {}", e))?;
@@ -71,7 +75,13 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
             if enable {
                 let _ = std::fs::create_dir_all(&agents_dir);
                 let current_exe = current_executable_path();
-                let exe_str = current_exe.to_string_lossy();
+                let exe_escaped = current_exe
+                    .to_string_lossy()
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+                    .replace('"', "&quot;")
+                    .replace('\'', "&apos;");
                 let plist = format!(
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
@@ -88,7 +98,7 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
     <true/>\n\
 </dict>\n\
 </plist>\n",
-                    exe_str
+                    exe_escaped
                 );
                 std::fs::write(&plist_path, plist)
                     .map_err(|e| format!("Failed to create LaunchAgent plist: {}", e))?;

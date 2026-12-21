@@ -663,7 +663,10 @@ impl ProxyStats {
         }
         self.logs_version.fetch_add(1, Ordering::Relaxed);
         let log_path = Self::logs_file_path();
-        let _ = std::fs::remove_file(log_path);
+        run_blocking_io(move || {
+            let _guard = log_file_mutex().lock();
+            let _ = std::fs::remove_file(log_path);
+        });
     }
 
     /// Computes statistics filtered by time range:
@@ -697,7 +700,7 @@ impl ProxyStats {
             }
         }
 
-        let computed = self.compute_stats_for_range(range_index, balancer_hit_rate, now_ms);
+        let computed = self.compute_stats_for_range(slot as i32, balancer_hit_rate, now_ms);
         {
             let mut cache = self.range_cache.write();
             cache[slot] = Some((
@@ -792,7 +795,7 @@ impl ProxyStats {
         let hist = self.history.read();
         if !hist.is_empty() {
             for s in hist.iter() {
-                if s.ts > 0 && s.ts < cutoff_ms {
+                if s.ts <= 0 || s.ts < cutoff_ms {
                     continue;
                 }
                 reqs += 1;
@@ -820,7 +823,7 @@ impl ProxyStats {
         } else {
             let logs = self.recent_logs.read();
             for l in logs.iter() {
-                if l.timestamp_ms > 0 && l.timestamp_ms < cutoff_ms {
+                if l.timestamp_ms <= 0 || l.timestamp_ms < cutoff_ms {
                     continue;
                 }
                 reqs += 1;

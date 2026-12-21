@@ -236,6 +236,7 @@ impl AppConfig {
         }
         let mut default_cfg = Self::default();
         default_cfg.apply_env_overrides();
+        default_cfg.apply_runtime_spoofing();
         let _ = default_cfg.save();
         Ok(default_cfg)
     }
@@ -259,7 +260,7 @@ impl AppConfig {
         if !self.admin_password_hash.is_empty() {
             if let Some(rest) = self.admin_password_hash.strip_prefix("sha256:") {
                 if let Some((salt, expected_hex)) = rest.split_once(':') {
-                    let actual_hex = sha256_hex(format!("{}:{}", salt, candidate).as_bytes());
+                    let actual_hex = sha256_hex(format!("{}:{}", salt, trimmed).as_bytes());
                     return const_time_eq_bytes(actual_hex.as_bytes(), expected_hex.as_bytes());
                 }
             }
@@ -363,7 +364,20 @@ impl AppConfig {
                 let src = from.join(name);
                 if src.exists() {
                     let dst = to.join(name);
-                    fs::copy(&src, &dst)?;
+                    let bytes = fs::read(&src)?;
+                    let mut tmp = tempfile::NamedTempFile::new_in(to)?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = tmp
+                            .as_file()
+                            .set_permissions(fs::Permissions::from_mode(0o600));
+                    }
+                    use std::io::Write;
+                    tmp.write_all(&bytes)?;
+                    tmp.flush()?;
+                    let _ = tmp.as_file().sync_all();
+                    tmp.persist(&dst).map_err(|e| e.error)?;
                 }
             }
             Ok(())

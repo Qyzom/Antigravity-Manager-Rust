@@ -26,7 +26,9 @@ pub fn get_process_memory_mb() -> f64 {
             let parts: Vec<&str> = content.split_whitespace().collect();
             if parts.len() >= 2 {
                 if let Ok(resident_pages) = parts[1].parse::<u64>() {
-                    let bytes = resident_pages * 4096;
+                    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+                    let page_bytes = if page_size > 0 { page_size as u64 } else { 4096 };
+                    let bytes = resident_pages * page_bytes;
                     return (bytes as f64) / (1024.0 * 1024.0);
                 }
             }

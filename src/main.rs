@@ -177,12 +177,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &t_init.lbl_tray_tooltip,
             move |action| {
                 let vis = Arc::clone(&vis_tray);
-                if action == TrayAction::Exit {
-                    std::thread::spawn(|| {
-                        std::thread::sleep(Duration::from_millis(350));
-                        std::process::exit(0);
-                    });
-                }
                 let _ = slint::invoke_from_event_loop(move || match action {
                     TrayAction::Show => {
                         if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {

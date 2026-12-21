@@ -10,13 +10,13 @@ use std::pin::Pin;
 use std::time::Duration;
 use tokio::time::interval;
 
-fn claude_signature_delta_sse(block_index: usize) -> Bytes {
+fn claude_signature_delta_sse(block_index: usize, sig: &str) -> Bytes {
     let sig_delta = serde_json::json!({
         "type": "content_block_delta",
         "index": block_index,
         "delta": {
             "type": "signature_delta",
-            "signature": format!("sig_{:016x}", fastrand::u64(..))
+            "signature": sig
         }
     });
     Bytes::from(format!("event: content_block_delta\ndata: {}\n\n", sig_delta))
@@ -50,6 +50,8 @@ pub fn process_antigravity_to_claude_stream(
         let mut estimated_thinking_tokens: u64 = 0;
         let mut accumulated_response = String::new();
         let mut has_emitted_tools = false;
+        let mut last_thought_signature: Option<String> = None;
+        let mut stream_err: Option<String> = None;
 
         loop {
             tokio::select! {
@@ -57,17 +59,30 @@ pub fn process_antigravity_to_claude_stream(
                     yield Ok(Bytes::from(": ping\n\n"));
                 }
                 item = upstream_stream.next() => {
-                    match item {
+                    let eof = match item {
                         Some(Ok(bytes)) => {
                             sse_buf.push_bytes(&bytes);
-                            while let Some(event_chunk) = sse_buf.next_frame() {
+                            false
+                        }
+                        Some(Err(e)) => {
+                            log::warn!("[Antigravity->Claude Stream] Upstream transport error: {}", e);
+                            stream_err = Some(format!("Upstream stream error: {}", e));
+                            sse_buf.terminate_eof();
+                            true
+                        }
+                        None => {
+                            sse_buf.terminate_eof();
+                            true
+                        }
+                    };
+                    while let Some(event_chunk) = sse_buf.next_frame() {
                                 for line in event_chunk.lines() {
                                     if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
                                         let trimmed = data.trim();
                                         if trimmed == "[DONE]" {
                                             if let Some(active) = active_block {
                                                 if active == "thinking" {
-                                                    yield Ok(claude_signature_delta_sse(block_index));
+                                                    if let Some(sig) = last_thought_signature.take() { yield Ok(claude_signature_delta_sse(block_index, &sig)); }
                                                 }
                                                 yield Ok(claude_block_stop_sse(block_index));
                                             }
@@ -143,7 +158,7 @@ pub fn process_antigravity_to_claude_stream(
                                                             if let Some(fc) = part.get("functionCall") {
                                                                 if let Some(active) = active_block {
                                                                     if active == "thinking" {
-                                                                        yield Ok(claude_signature_delta_sse(block_index));
+                                                                        if let Some(sig) = last_thought_signature.take() { yield Ok(claude_signature_delta_sse(block_index, &sig)); }
                                                                     }
                                                                     yield Ok(claude_block_stop_sse(block_index));
                                                                     block_index += 1;
@@ -161,6 +176,7 @@ pub fn process_antigravity_to_claude_stream(
                                                                     .or_else(|| candidate.get("thought_signature"))
                                                                     .and_then(|s| s.as_str())
                                                                 {
+                                                                    last_thought_signature = Some(sig.to_string());
                                                                     crate::proxy::antigravity::record_thought_signature(&call_id, name, sig);
                                                                 }
 
@@ -230,7 +246,7 @@ pub fn process_antigravity_to_claude_stream(
                                                                     yield Ok(Bytes::from(format!("event: content_block_delta\ndata: {}\n\n", delta)));
                                                                 } else {
                                                                     if active_block == Some("thinking") {
-                                                                        yield Ok(claude_signature_delta_sse(block_index));
+                                                                        if let Some(sig) = last_thought_signature.take() { yield Ok(claude_signature_delta_sse(block_index, &sig)); }
                                                                         yield Ok(claude_block_stop_sse(block_index));
                                                                         block_index += 1;
                                                                         active_block = None;
@@ -266,7 +282,7 @@ pub fn process_antigravity_to_claude_stream(
                                                                     }
                                                                     if active_block != Some("text") {
                                                                         if active_block == Some("thinking") {
-                                                                            yield Ok(claude_signature_delta_sse(block_index));
+                                                                            if let Some(sig) = last_thought_signature.take() { yield Ok(claude_signature_delta_sse(block_index, &sig)); }
                                                                             yield Ok(claude_block_stop_sse(block_index));
                                                                             block_index += 1;
                                                                         }
@@ -298,7 +314,7 @@ pub fn process_antigravity_to_claude_stream(
                                                     if let Some(finish) = candidate.get("finishReason").and_then(|f| f.as_str()) {
                                                         if let Some(active) = active_block {
                                                             if active == "thinking" {
-                                                                yield Ok(claude_signature_delta_sse(block_index));
+                                                                if let Some(sig) = last_thought_signature.take() { yield Ok(claude_signature_delta_sse(block_index, &sig)); }
                                                             }
                                                             yield Ok(claude_block_stop_sse(block_index));
                                                         }
@@ -369,8 +385,8 @@ pub fn process_antigravity_to_claude_stream(
                                     }
                                 }
                             }
-                        }
-                        Some(Err(_)) | None => break,
+                    if eof {
+                        break;
                     }
                 }
             }
@@ -378,9 +394,29 @@ pub fn process_antigravity_to_claude_stream(
 
         if let Some(active) = active_block {
             if active == "thinking" {
-                yield Ok(claude_signature_delta_sse(block_index));
+                if let Some(sig) = last_thought_signature.take() { yield Ok(claude_signature_delta_sse(block_index, &sig)); }
             }
             yield Ok(claude_block_stop_sse(block_index));
+        }
+        if let Some(ref err_msg) = stream_err {
+            let err_sse = format!(
+                "event: error\ndata: {}\n\n",
+                serde_json::json!({
+                    "type": "error",
+                    "error": {
+                        "type": "api_error",
+                        "message": err_msg
+                    }
+                })
+            );
+            yield Ok(Bytes::from(err_sse));
+            let resp_display = if accumulated_response.is_empty() {
+                err_msg.as_str()
+            } else {
+                accumulated_response.as_str()
+            };
+            record_stream_completion_with_status(&log_ctx, 502, total_input_tokens, total_output_tokens, total_cached_tokens, resp_display, Some(err_msg));
+            return;
         }
         if message_start_sent {
             let stop_reason = if has_emitted_tools { "tool_use" } else { "end_turn" };

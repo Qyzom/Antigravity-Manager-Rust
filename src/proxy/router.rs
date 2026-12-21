@@ -413,9 +413,22 @@ pub fn convert_openai_to_claude(
             });
             if let Some(last) = claude_messages.last_mut() {
                 if last.role == "user" {
-                    if let Value::Array(ref mut arr) = last.content {
-                        arr.push(tool_res);
-                        continue;
+                    match &mut last.content {
+                        Value::Array(arr) => {
+                            arr.push(tool_res);
+                            continue;
+                        }
+                        Value::String(s) => {
+                            let prev_text = std::mem::take(s);
+                            let mut arr = Vec::with_capacity(2);
+                            if !prev_text.is_empty() {
+                                arr.push(serde_json::json!({ "type": "text", "text": prev_text }));
+                            }
+                            arr.push(tool_res);
+                            last.content = Value::Array(arr);
+                            continue;
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -425,10 +438,20 @@ pub fn convert_openai_to_claude(
             });
         } else if msg.role == "assistant" && msg.tool_calls.as_ref().is_some_and(|tc| !tc.is_empty()) {
             let mut blocks: Vec<Value> = Vec::new();
-            if let Value::String(s) = &msg.content {
-                if !s.is_empty() {
+            match &msg.content {
+                Value::String(s) if !s.is_empty() => {
                     blocks.push(serde_json::json!({ "type": "text", "text": s }));
                 }
+                Value::Array(arr) => {
+                    for part in arr {
+                        if let Some(t) = part.get("text").and_then(|v| v.as_str()) {
+                            if !t.is_empty() {
+                                blocks.push(serde_json::json!({ "type": "text", "text": t }));
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
             if let Some(tcs) = &msg.tool_calls {
                 for tc in tcs {

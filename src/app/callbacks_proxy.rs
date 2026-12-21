@@ -34,8 +34,22 @@ pub fn register_proxy_callbacks(
         let id_str = id_slint.to_string();
         let snapshot = {
             let mut cfg = c_mod.write();
+            let mut new_enabled = None;
             if let Some(item) = cfg.models.iter_mut().find(|m| m.id == id_str) {
                 item.is_enabled = !item.is_enabled;
+                new_enabled = Some(item.is_enabled);
+            }
+            if let Some(enabled) = new_enabled {
+                for acc in &mut cfg.accounts {
+                    for am in &mut acc.available_models {
+                        if am.id == id_str
+                            || amr::config::AppConfig::canonical_catalog_id(&am.id) == id_str
+                        {
+                            am.disabled = !enabled;
+                        }
+                    }
+                }
+                cfg.rebuild_models_from_accounts();
             }
             cfg.clone()
         };
@@ -795,31 +809,53 @@ pub fn register_proxy_callbacks(
     let c_ptim = Arc::clone(&config_arc);
     main_window.on_set_proxy_timeout_str(move |s| {
         if let Ok(t) = s.to_string().trim().parse::<u64>() {
-            let mut cfg = c_ptim.write();
-            cfg.request_timeout_secs = t;
-            let _ = cfg.save();
+            {
+                let mut cfg = c_ptim.write();
+                cfg.request_timeout_secs = t.clamp(10, 3600);
+            }
+            AppConfig::save_in_background(&c_ptim);
         }
     });
 
     let c_phb = Arc::clone(&config_arc);
     main_window.on_set_proxy_heartbeat_str(move |s| {
         if let Ok(hb) = s.to_string().trim().parse::<u64>() {
-            let mut cfg = c_phb.write();
-            cfg.heartbeat_interval_secs = hb;
-            let _ = cfg.save();
+            {
+                let mut cfg = c_phb.write();
+                cfg.heartbeat_interval_secs = hb.clamp(1, 300);
+            }
+            AppConfig::save_in_background(&c_phb);
         }
     });
 
     let c_qpt = Arc::clone(&config_arc);
+    let v_qpt = Arc::clone(&cfg_version);
     let h_qpt = window_handle.clone();
     main_window.on_set_quota_protection_threshold(move |val| {
-        {
+        let clamped = val.clamp(0, 95) as u8;
+        let snapshot = {
             let mut cfg = c_qpt.write();
-            cfg.quota_protection_threshold = val as u8;
-            let _ = cfg.save();
-        }
+            cfg.quota_protection_threshold = clamped;
+            if cfg.apply_quota_reserve_all() {
+                cfg.rebuild_models_from_accounts();
+            }
+            cfg.clone()
+        };
+        AppConfig::save_in_background(&c_qpt);
+        v_qpt.fetch_add(1, Ordering::SeqCst);
+        let h_bg = h_qpt.clone();
+        let c_bg = Arc::clone(&c_qpt);
+        tokio::task::spawn_blocking(move || {
+            amr::connectors::sync_all_enabled(&snapshot);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(h) = h_bg.upgrade() {
+                    let cfg = c_bg.read();
+                    refresh_connectors_ui(&h, &cfg);
+                }
+            });
+        });
         if let Some(h) = h_qpt.upgrade() {
-            h.set_quota_protection_threshold(val);
+            h.set_quota_protection_threshold(clamped as i32);
         }
     });
 }

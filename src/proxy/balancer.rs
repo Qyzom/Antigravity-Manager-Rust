@@ -648,21 +648,23 @@ impl LoadBalancer {
                 .iter()
                 .any(|(k, (until, _))| (k == account_id || k.starts_with(&prefix)) && *until > now)
         };
-        let mut health_map = self.account_health.write();
-        if let Some(record) = health_map.get_mut(account_id) {
-            record.total_successes += 1;
-            if !has_active_quota_lock
-                && (record.failure_count > 0 || record.stage != HealthStage::Healthy)
-            {
-                log::info!(
-                    "[LoadBalancer] Auto-Heal triggered for account {}: trial probe succeeded! Resetting failure counter (was {}) to 0. Restored to Healthy.",
-                    account_id, record.failure_count
-                );
-                record.failure_count = 0;
-                record.stage = HealthStage::Healthy;
-                record.cooldown_until = None;
-                record.last_failure_reason = None;
-                record.last_status_code = None;
+        {
+            let mut health_map = self.account_health.write();
+            if let Some(record) = health_map.get_mut(account_id) {
+                record.total_successes += 1;
+                if !has_active_quota_lock
+                    && (record.failure_count > 0 || record.stage != HealthStage::Healthy)
+                {
+                    log::info!(
+                        "[LoadBalancer] Auto-Heal triggered for account {}: trial probe succeeded! Resetting failure counter (was {}) to 0. Restored to Healthy.",
+                        account_id, record.failure_count
+                    );
+                    record.failure_count = 0;
+                    record.stage = HealthStage::Healthy;
+                    record.cooldown_until = None;
+                    record.last_failure_reason = None;
+                    record.last_status_code = None;
+                }
             }
         }
         if !has_active_quota_lock {
@@ -691,7 +693,7 @@ impl LoadBalancer {
         if let Some(record) = health_map.get(account_id) {
             let cd_rem = record
                 .cooldown_until
-                .and_then(|until| (until > now).then(|| until.duration_since(now).as_secs()));
+                .and_then(|until| (until > now).then(|| until.duration_since(now).as_secs().max(1)));
             let effective_rem = match (cd_rem, quota_rem) {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (Some(a), None) => Some(a),
@@ -866,7 +868,7 @@ impl LoadBalancer {
     /// supporting Google `quotaResetDelay` ("58h24m53s"), `quotaResetTimeStamp` / `resetTime` (RFC3339),
     /// `retryDelay`, and natural-language reset messages.
     pub fn parse_retry_delay_secs(body: &str) -> Option<u64> {
-        let lower = body.to_lowercase();
+        let lower = body.to_ascii_lowercase();
 
         // 1. Check RFC3339 timestamp fields first (most authoritative for quota resets)
         for ts_marker in [

@@ -464,7 +464,7 @@ platform_str,
                                 state.balancer.record_success(&account.id);
                                 break;
                             }
-                            if is_429 {
+                            if is_429 || is_auth_error {
                                 break;
                             }
                         }
@@ -597,33 +597,74 @@ platform_str,
                 .pointer("/usage/cache_read_input_tokens")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0);
-            let _full_text = claude_resp
-                .get("content")
-                .and_then(|c| c.as_array())
-                .and_then(|arr| arr.iter().find_map(|b| b.get("text").and_then(|t| t.as_str())))
-                .unwrap_or("")
-                .to_string();
 
             let lat = start_time.elapsed().as_millis() as u64;
             let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
             let resp_body_str = serde_json::to_string_pretty(&claude_resp).unwrap_or_default();
-            state.stats.record_detailed_request_full(
-                "POST",
-                "/v1/messages",
-                requested_model,
-                200,
-                in_tok + out_tok,
-                in_tok,
-                out_tok,
-                cached_tok,
-                lat,
-                &account.name,
-                effort_str,
-                "Content-Type: application/json",
-                &req_body_str,
-                &resp_body_str,
-                None,
-            );
+            let is_safety_block = claude_resp.get("stop_reason").and_then(|v| v.as_str()) == Some("refusal");
+            if is_safety_block {
+                let (lang, standardized) = {
+                    let c = state.config.read();
+                    (c.language.clone(), c.standardized_error_handling)
+                };
+                let safety_msg = format_amr_error_message(
+                    "safety_block: Model aborted generation due to its built-in safety filter (content_filter).",
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    &lang,
+                    standardized,
+                );
+                state.stats.record_detailed_request_full(
+                    "POST",
+                    "/v1/messages",
+                    requested_model,
+                    422,
+                    in_tok + out_tok,
+                    in_tok,
+                    out_tok,
+                    cached_tok,
+                    lat,
+                    &account.name,
+                    effort_str,
+                    "Content-Type: application/json",
+                    &req_body_str,
+                    &resp_body_str,
+                    Some(&safety_msg),
+                );
+                if standardized {
+                    return (
+                        (
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            Json(json!({
+                                "type": "error",
+                                "error": {
+                                    "type": "content_filter",
+                                    "message": safety_msg
+                                }
+                            })),
+                        )
+                            .into_response(),
+                        false,
+                    );
+                }
+            } else {
+                state.stats.record_detailed_request_full(
+                    "POST",
+                    "/v1/messages",
+                    requested_model,
+                    200,
+                    in_tok + out_tok,
+                    in_tok,
+                    out_tok,
+                    cached_tok,
+                    lat,
+                    &account.name,
+                    effort_str,
+                    "Content-Type: application/json",
+                    &req_body_str,
+                    &resp_body_str,
+                    None,
+                );
+            }
             let thinking_text: Option<String> = claude_resp
                 .get("content")
                 .and_then(|c| c.as_array())

@@ -288,7 +288,6 @@ fn settings_snapshot(cfg: &AppConfig) -> Value {
             m.insert("dash_show_gemini_quota".into(), json!(cfg.dash_show_gemini_quota));
             m.insert("dash_show_nearest_reset".into(), json!(cfg.dash_show_nearest_reset));
             m.insert("log_web_admin_requests".into(), json!(cfg.log_web_admin_requests));
-            m.insert("request_type_mode".into(), json!(cfg.request_type_mode));
             m.insert("default_reasoning_mode".into(), json!(cfg.default_reasoning_mode));
             m.insert("mcp_search_max_results".into(), json!(cfg.mcp_search_max_results));
             m.insert("notify_on_errors".into(), json!(cfg.notify_on_errors));
@@ -1647,9 +1646,8 @@ pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response 
 pub(super) async fn admin_api_logs(State(state): State<AppState>) -> Response {
     let logs: Vec<Value> = state
         .stats
-        .get_recent_logs()
+        .get_recent_log_summaries(200)
         .into_iter()
-        .take(200)
         .map(|l| {
             json!({
                 "id": l.id,

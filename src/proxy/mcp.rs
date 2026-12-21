@@ -197,6 +197,7 @@ pub async fn mcp_handler(
                         .trim();
 
                     if url_str.is_empty() {
+                        state.stats.mcp_error_calls.fetch_add(1, Ordering::Relaxed);
                         return Json(JsonRpcResponse {
                             jsonrpc: "2.0",
                             id: req_id,
@@ -210,6 +211,15 @@ pub async fn mcp_handler(
                     }
 
                     let res = execute_mcp_fetch_url(&state, url_str).await;
+                    let is_err = res.starts_with("Security error:")
+                        || res.starts_with("Error")
+                        || res.starts_with("Failed to fetch")
+                        || res.starts_with("Could not resolve")
+                        || res.starts_with("Invalid URL")
+                        || res.starts_with("URL ");
+                    if is_err {
+                        state.stats.mcp_error_calls.fetch_add(1, Ordering::Relaxed);
+                    }
                     Json(JsonRpcResponse {
                         jsonrpc: "2.0",
                         id: req_id,
@@ -219,35 +229,43 @@ pub async fn mcp_handler(
                                     "type": "text",
                                     "text": res
                                 }
-                            ]
+                            ],
+                            "isError": is_err
                         })),
                         error: None,
                     })
                     .into_response()
                 }
 
-                _ => Json(JsonRpcResponse {
-                    jsonrpc: "2.0",
-                    id: req_id,
-                    result: None,
-                    error: Some(json!({
-                        "code": -32601,
-                        "message": format!("Tool '{}' not found", tool_name)
-                    })),
-                })
-                .into_response(),
+                _ => {
+                    state.stats.mcp_error_calls.fetch_add(1, Ordering::Relaxed);
+                    Json(JsonRpcResponse {
+                        jsonrpc: "2.0",
+                        id: req_id,
+                        result: None,
+                        error: Some(json!({
+                            "code": -32601,
+                            "message": format!("Tool '{}' not found", tool_name)
+                        })),
+                    })
+                    .into_response()
+                }
             }
         }
 
-        _ => Json(JsonRpcResponse {
-            jsonrpc: "2.0",
-            id: req_id,
-            result: None,
-            error: Some(json!({
-                "code": -32601,
-                "message": format!("Method '{}' not implemented", req.method)
-            })),
-        })
+        _ => {
+            state.stats.mcp_error_calls.fetch_add(1, Ordering::Relaxed);
+            Json(JsonRpcResponse {
+                jsonrpc: "2.0",
+                id: req_id,
+                result: None,
+                error: Some(json!({
+                    "code": -32601,
+                    "message": format!("Method '{}' not implemented", req.method)
+                })),
+            })
+            .into_response()
+        }
         .into_response(),
     }
 }
@@ -367,11 +385,18 @@ async fn execute_mcp_fetch_url(_state: &AppState, url_str: &str) -> String {
         let Some(port) = current_url.port_or_known_default() else {
             return format!("URL has no port: '{}'", current_url);
         };
-
-        // Async DNS resolution + IP pinning per hop to prevent SSRF & DNS-rebinding TOCTOU
-        let addresses: Vec<_> = match tokio::net::lookup_host((host.as_str(), port)).await {
-            Ok(addrs) => addrs.collect(),
-            Err(e) => return format!("Could not resolve URL host '{}': {}", host, e),
+        let (host, addresses): (String, Vec<std::net::SocketAddr>) = match current_url.host() {
+            Some(url::Host::Ipv6(ip)) => (ip.to_string(), vec![std::net::SocketAddr::new(std::net::IpAddr::V6(ip), port)]),
+            Some(url::Host::Ipv4(ip)) => (ip.to_string(), vec![std::net::SocketAddr::new(std::net::IpAddr::V4(ip), port)]),
+            Some(url::Host::Domain(dom)) => {
+                let d = dom.to_string();
+                let addrs: Vec<_> = match tokio::net::lookup_host((d.as_str(), port)).await {
+                    Ok(a) => a.collect(),
+                    Err(e) => return format!("Could not resolve URL host '{}': {}", d, e),
+                };
+                (d, addrs)
+            }
+            None => return format!("URL has no host: '{}'", current_url),
         };
 
         if addresses.is_empty() || addresses.iter().any(|a| !is_public_address(a.ip())) {
@@ -433,6 +458,24 @@ async fn execute_mcp_fetch_url(_state: &AppState, url_str: &str) -> String {
     match final_resp {
         Some(resp) => {
             if resp.status().is_success() {
+                if let Some(ct) = resp
+                    .headers()
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                {
+                    let mime = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+                    let is_textual = mime.is_empty()
+                        || mime.starts_with("text/")
+                        || mime == "application/xhtml+xml"
+                        || mime == "application/json"
+                        || mime == "application/xml";
+                    if !is_textual {
+                        return format!(
+                            "Error: Unsupported binary or non-text Content-Type '{}' at '{}'.",
+                            mime, target_url
+                        );
+                    }
+                }
                 use futures_util::StreamExt;
                 const MAX_BYTES: usize = 2 * 1024 * 1024; // 2 MiB limit
                 let mut body = Vec::new();
@@ -496,10 +539,31 @@ pub fn is_public_address(ip: std::net::IpAddr) -> bool {
 pub fn strip_html_tags(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut in_tag = false;
-    let mut in_script_or_style = false;
+    let mut in_script_or_style: Option<&'static str> = None;
     let mut tag_buffer = String::new();
 
     for c in html.chars() {
+        if let Some(closing) = in_script_or_style {
+            if c == '<' {
+                tag_buffer.clear();
+                tag_buffer.push('<');
+            } else if !tag_buffer.is_empty() {
+                if tag_buffer.len() < 16 {
+                    tag_buffer.push(c);
+                } else {
+                    tag_buffer.clear();
+                }
+                if c == '>' {
+                    let check = tag_buffer.to_ascii_lowercase();
+                    if check.starts_with(closing) {
+                        in_script_or_style = None;
+                    }
+                    tag_buffer.clear();
+                }
+            }
+            continue;
+        }
+
         if c == '<' {
             in_tag = true;
             tag_buffer.clear();
@@ -509,22 +573,20 @@ pub fn strip_html_tags(html: &str) -> String {
         if in_tag {
             if c == '>' {
                 in_tag = false;
-                let tag_lower = tag_buffer.trim().to_lowercase();
-                if tag_lower.starts_with("script") || tag_lower.starts_with("style") {
-                    in_script_or_style = true;
-                } else if tag_lower.starts_with("/script") || tag_lower.starts_with("/style") {
-                    in_script_or_style = false;
-                } else {
-                    let bare_tag = tag_lower.strip_prefix('/').unwrap_or(&tag_lower);
-                    let tag_name = bare_tag.split_whitespace().next().unwrap_or("");
-                    if matches!(
-                        tag_name,
-                        "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
-                            | "li" | "tr" | "br" | "hr" | "header" | "footer"
-                            | "article" | "section" | "blockquote"
-                    ) {
-                        out.push(' ');
-                    }
+                let tag_lower = tag_buffer.trim().to_ascii_lowercase();
+                let bare_tag = tag_lower.strip_prefix('/').unwrap_or(&tag_lower);
+                let tag_name = bare_tag.split_whitespace().next().unwrap_or("");
+                if !tag_lower.starts_with('/') && tag_name == "script" {
+                    in_script_or_style = Some("</script");
+                } else if !tag_lower.starts_with('/') && tag_name == "style" {
+                    in_script_or_style = Some("</style");
+                } else if matches!(
+                    tag_name,
+                    "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+                        | "li" | "tr" | "br" | "hr" | "header" | "footer"
+                        | "article" | "section" | "blockquote"
+                ) {
+                    out.push(' ');
                 }
                 tag_buffer.clear();
             } else if tag_buffer.len() < 32 {
@@ -533,9 +595,7 @@ pub fn strip_html_tags(html: &str) -> String {
             continue;
         }
 
-        if !in_script_or_style {
-            out.push(c);
-        }
+        out.push(c);
     }
 
     // Collapse multi-newlines and spaces preserving UTF-8 cleanly

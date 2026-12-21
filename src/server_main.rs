@@ -62,7 +62,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.no_web_admin {
         config.web_admin_enabled = false;
     } else if let Some(enabled) = env_web_admin {
-        config.web_admin_enabled = enabled;
+        if config.web_admin_enabled != enabled {
+            config.web_admin_enabled = enabled;
+            let _ = config.save();
+        }
     }
     // Otherwise keep the persisted config.web_admin_enabled value.
     if let Some(host) = args.host {
@@ -83,7 +86,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.admin_password_hash = AppConfig::hash_admin_password(trimmed);
         }
     }
-    let _ = config.save();
 
     let bind_addr = format!("{}:{}", config.host, config.port);
     let public_url = if !config.base_url.trim().is_empty() {
@@ -107,7 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         proxy_clients: Arc::new(RwLock::new(HashMap::new())),
     };
 
-    let (stop_tx, mut stop_rx) = watch::channel(false);
+    let (stop_tx, stop_rx) = watch::channel(false);
 
     // Startup quota & model catalog sync
     {
@@ -208,6 +210,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_graceful_shutdown(graceful)
         .await?;
 
-    let _ = stop_rx.changed().await;
     Ok(())
 }

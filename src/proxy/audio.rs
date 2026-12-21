@@ -57,6 +57,8 @@ pub(crate) fn pick_dynamic_gemini_model(state: &AppState, modality: &str, reques
     if let Some(req_m) = requested.filter(|s| !s.trim().is_empty()) {
         let lower = req_m.to_lowercase();
         if lower != "gemini-3.5-transcribe"
+            && lower != "whisper-1"
+            && lower != "whisper"
             && lower != "web-search"
             && lower != "google-search"
         {
@@ -315,10 +317,15 @@ target_model_for_headers,
                 return Err((status, formatted));
             }
             None => {
-                return Err((
+                let err_pair = (
                     StatusCode::BAD_GATEWAY,
                     "Network error reaching Antigravity upstream".to_string(),
-                ));
+                );
+                if failover_enabled && _attempt + 1 < max_attempts {
+                    final_err = Some(err_pair);
+                    continue;
+                }
+                return Err(err_pair);
             }
         }
     }
@@ -401,8 +408,25 @@ pub async fn handle_audio_transcriptions(
                 if let Some(fname) = field.file_name() {
                     filename = Some(fname.to_string());
                 }
-                if let Ok(bytes) = field.bytes().await {
-                    audio_bytes = Some(bytes.to_vec());
+                const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
+                match field.bytes().await {
+                    Ok(bytes) => {
+                        if bytes.len() > MAX_AUDIO_BYTES {
+                            return error_response(
+                                StatusCode::PAYLOAD_TOO_LARGE,
+                                "Audio file exceeds 25 MiB transcription limit.".to_string(),
+                                "payload_too_large",
+                            );
+                        }
+                        audio_bytes = Some(bytes.to_vec());
+                    }
+                    Err(e) => {
+                        return error_response(
+                            StatusCode::BAD_REQUEST,
+                            format!("Failed to read audio upload: {}", e),
+                            "invalid_multipart",
+                        );
+                    }
                 }
             }
             "model" => {

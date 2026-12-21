@@ -282,9 +282,24 @@ pub(super) async fn images_generations(
     let account = match selected_account {
         Ok(acc) if !acc.api_key.is_empty() => acc,
         Ok(_) => {
+            let msg = "Active upstream account has empty API token in AMR.";
+            state.stats.record_detailed_request(
+                "POST",
+                "/v1/images/generations",
+                &requested_model,
+                502,
+                0,
+                start_time.elapsed().as_millis() as u64,
+                "Dispatcher",
+                "-",
+                "",
+                &req.prompt,
+                msg,
+                Some(msg),
+            );
             return (
                 StatusCode::BAD_GATEWAY,
-                Json(json!({"error": {"message": "Active upstream account has empty API token in AMR.", "type": "upstream_error", "code": 502}})),
+                Json(json!({"error": {"message": msg, "type": "upstream_error", "code": 502}})),
             )
                 .into_response();
         }
@@ -298,6 +313,20 @@ pub(super) async fn images_generations(
                 StatusCode::SERVICE_UNAVAILABLE,
                 &lang,
                 standardized,
+            );
+            state.stats.record_detailed_request(
+                "POST",
+                "/v1/images/generations",
+                &requested_model,
+                503,
+                0,
+                start_time.elapsed().as_millis() as u64,
+                "Dispatcher",
+                "-",
+                "",
+                &req.prompt,
+                &msg,
+                Some(&msg),
             );
             return (
                 StatusCode::SERVICE_UNAVAILABLE,

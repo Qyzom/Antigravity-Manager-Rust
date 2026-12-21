@@ -33,6 +33,8 @@ pub fn process_claude_to_openai_stream(
         let mut tool_call_index: usize = 0;
         let mut current_tool_index: Option<usize> = None;
         let mut has_emitted_tools = false;
+        let mut sent_finish = false;
+        let mut stream_err: Option<String> = None;
 
         loop {
             tokio::select! {
@@ -40,10 +42,23 @@ pub fn process_claude_to_openai_stream(
                     yield Ok(Bytes::from(": ping\n\n"));
                 }
                 item = upstream_stream.next() => {
-                    match item {
+                    let eof = match item {
                         Some(Ok(bytes)) => {
                             sse_buf.push_bytes(&bytes);
-                            while let Some(event_chunk) = sse_buf.next_frame() {
+                            false
+                        }
+                        Some(Err(e)) => {
+                            log::warn!("[Claude->OpenAI Stream] Upstream transport error: {}", e);
+                            stream_err = Some(format!("Upstream stream error: {}", e));
+                            sse_buf.terminate_eof();
+                            true
+                        }
+                        None => {
+                            sse_buf.terminate_eof();
+                            true
+                        }
+                    };
+                    while let Some(event_chunk) = sse_buf.next_frame() {
                                 current_event_type.clear();
                                 for line in event_chunk.lines() {
                                     if let Some(event) = line.strip_prefix("event:") {
@@ -140,6 +155,7 @@ pub fn process_claude_to_openai_stream(
                                                     yield Ok(Bytes::from(chunk));
                                                     let u_chunk = create_stream_usage_chunk(&stream_id, &model_name, usage_val);
                                                     yield Ok(Bytes::from(u_chunk));
+                                                    sent_finish = true;
                                                 }
                                             } else if current_event_type == "message_stop" {
                                                 yield Ok(Bytes::from("data: [DONE]\n\n"));
@@ -157,8 +173,8 @@ pub fn process_claude_to_openai_stream(
                                     }
                                 }
                             }
-                        }
-                        Some(Err(_)) | None => break,
+                    if eof {
+                        break;
                     }
                 }
             }
@@ -166,12 +182,35 @@ pub fn process_claude_to_openai_stream(
 
         let in_tok = resolve_input_tokens(total_input_tokens, &log_ctx);
         let out_tok = total_output_tokens.max(1);
-        let usage_val = build_openai_usage(in_tok, out_tok, total_cached_tokens);
-        let fallback_stop = if has_emitted_tools { "tool_calls" } else { "stop" };
-        let chunk = create_stream_chunk_with_usage(&stream_id, &model_name, None, None, Some(fallback_stop), Some(usage_val.clone()));
-        yield Ok(Bytes::from(chunk));
-        let u_chunk = create_stream_usage_chunk(&stream_id, &model_name, usage_val);
-        yield Ok(Bytes::from(u_chunk));
+        if let Some(ref err_msg) = stream_err {
+            let err_evt = format!(
+                "data: {}\n\n",
+                serde_json::json!({
+                    "error": {
+                        "message": err_msg,
+                        "type": "upstream_error",
+                        "code": "stream_error"
+                    }
+                })
+            );
+            yield Ok(Bytes::from(err_evt));
+            yield Ok(Bytes::from("data: [DONE]\n\n"));
+            let resp_display = if accumulated_response.is_empty() {
+                err_msg.as_str()
+            } else {
+                accumulated_response.as_str()
+            };
+            record_stream_completion_with_status(&log_ctx, 502, in_tok, out_tok, total_cached_tokens, resp_display, Some(err_msg));
+            return;
+        }
+        if !sent_finish {
+            let usage_val = build_openai_usage(in_tok, out_tok, total_cached_tokens);
+            let fallback_stop = if has_emitted_tools { "tool_calls" } else { "stop" };
+            let chunk = create_stream_chunk_with_usage(&stream_id, &model_name, None, None, Some(fallback_stop), Some(usage_val.clone()));
+            yield Ok(Bytes::from(chunk));
+            let u_chunk = create_stream_usage_chunk(&stream_id, &model_name, usage_val);
+            yield Ok(Bytes::from(u_chunk));
+        }
         yield Ok(Bytes::from("data: [DONE]\n\n"));
 
         let resp_display = if accumulated_response.is_empty() {
@@ -204,6 +243,7 @@ pub fn process_antigravity_to_openai_stream(
         let mut tool_call_index: usize = 0;
         let mut has_emitted_tools: bool = false;
         let mut sent_role: bool = false;
+        let mut stream_err: Option<String> = None;
 
         loop {
             tokio::select! {
@@ -211,10 +251,23 @@ pub fn process_antigravity_to_openai_stream(
                     yield Ok(Bytes::from(": ping\n\n"));
                 }
                 item = upstream_stream.next() => {
-                    match item {
+                    let eof = match item {
                         Some(Ok(bytes)) => {
                             sse_buf.push_bytes(&bytes);
-                            while let Some(event_chunk) = sse_buf.next_frame() {
+                            false
+                        }
+                        Some(Err(e)) => {
+                            log::warn!("[Antigravity->OpenAI Stream] Upstream transport error: {}", e);
+                            stream_err = Some(format!("Upstream stream error: {}", e));
+                            sse_buf.terminate_eof();
+                            true
+                        }
+                        None => {
+                            sse_buf.terminate_eof();
+                            true
+                        }
+                    };
+                    while let Some(event_chunk) = sse_buf.next_frame() {
                                 for line in event_chunk.lines() {
                                     if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
                                         let trimmed = data.trim();
@@ -481,8 +534,8 @@ pub fn process_antigravity_to_openai_stream(
                                     }
                                 }
                             }
-                        }
-                        Some(Err(_)) | None => break,
+                    if eof {
+                        break;
                     }
                 }
             }
@@ -490,6 +543,31 @@ pub fn process_antigravity_to_openai_stream(
 
         let in_tok = resolve_input_tokens(total_input_tokens, &log_ctx);
         let out_tok = if total_output_tokens > 0 { total_output_tokens } else { estimated_output_tokens.max(1) };
+        if let Some(ref err_msg) = stream_err {
+            let err_evt = format!(
+                "data: {}\n\n",
+                serde_json::json!({
+                    "error": {
+                        "message": err_msg,
+                        "type": "upstream_error",
+                        "code": "stream_error"
+                    }
+                })
+            );
+            yield Ok(Bytes::from(err_evt));
+            yield Ok(Bytes::from("data: [DONE]\n\n"));
+            let resp_display = format_stream_response_json(
+                &stream_id,
+                &model_name,
+                &accumulated_response,
+                &accumulated_reasoning,
+                in_tok,
+                out_tok,
+                total_cached_tokens,
+            );
+            record_stream_completion_with_status(&log_ctx, 502, in_tok, out_tok, total_cached_tokens, &resp_display, Some(err_msg));
+            return;
+        }
         let usage_val = build_openai_usage(in_tok, out_tok, total_cached_tokens);
         let fallback_stop = if has_emitted_tools { "tool_calls" } else { "stop" };
         let chunk = create_stream_chunk_with_usage(&stream_id, &model_name, None, None, Some(fallback_stop), Some(usage_val.clone()));

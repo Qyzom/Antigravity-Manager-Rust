@@ -9,7 +9,7 @@ pub fn base64_decoded_len(b64: &str) -> usize {
         .filter(|b| !b.is_ascii_whitespace())
         .collect();
     let padding = clean.iter().rev().take_while(|&&b| b == b'=').count().min(2);
-    (clean.len() / 4) * 3 - padding
+    ((clean.len() / 4) * 3).saturating_sub(padding)
 }
 
 fn image_size_label(b64: &str) -> usize {
@@ -82,6 +82,11 @@ pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value
     }
 
     let mut content_blocks = Vec::new();
+    let (_gq, _gr, sources_md) = extract_grounding_info(actual);
+    if !sources_md.is_empty() {
+        text_parts.push_str(&sources_md);
+    }
+
     if !thinking_parts.is_empty() {
         content_blocks.push(serde_json::json!({
             "type": "thinking",
@@ -96,8 +101,18 @@ pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value
     }
     content_blocks.extend(tool_use_blocks.iter().cloned());
 
+    let is_explicit_safety = matches!(
+        finish_reason_raw,
+        Some("SAFETY" | "RECITATION" | "PROHIBITED_CONTENT" | "BLOCKLIST" | "SPII")
+    );
+    let is_thought_only_safety_stop = (finish_reason_raw == Some("STOP") || finish_reason_raw.is_none())
+        && tool_use_blocks.is_empty()
+        && text_parts.trim().is_empty()
+        && !thinking_parts.is_empty();
     let stop_reason = if !tool_use_blocks.is_empty() {
         "tool_use"
+    } else if is_explicit_safety || is_thought_only_safety_stop {
+        "refusal"
     } else if finish_reason_raw == Some("MAX_TOKENS") {
         "max_tokens"
     } else {

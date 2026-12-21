@@ -684,12 +684,12 @@ pub fn register_settings_callbacks(
     let c_smc = Arc::clone(&config_arc);
     let h_smc = window_handle.clone();
     main_window.on_set_stealth_max_concurrent(move |val| {
-        let clamped = (val.max(0) as u32).min(16);
+        let clamped = (val.max(0) as u32).min(32);
         {
             let mut cfg = c_smc.write();
             cfg.max_concurrent_per_account = clamped;
-            let _ = cfg.save();
         }
+        AppConfig::save_in_background(&c_smc);
         if let Some(h) = h_smc.upgrade() {
             h.set_stealth_max_concurrent_per_account(clamped as i32);
         }
@@ -870,13 +870,13 @@ pub fn register_settings_callbacks(
     let c_scmt = Arc::clone(&config_arc);
     let h_scmt = window_handle.clone();
     main_window.on_set_stealth_claude_max_tokens(move |val| {
-        let clamped = (val.max(1024) as u32).min(128000);
+        let clamped = (val.max(1024) as u32).min(200000);
         {
             let mut cfg = c_scmt.write();
             cfg.spoof_claude_max_tokens = clamped;
             amr::proxy::antigravity::set_spoof_claude_max_tokens(clamped);
-            let _ = cfg.save();
         }
+        AppConfig::save_in_background(&c_scmt);
         if let Some(h) = h_scmt.upgrade() {
             h.set_stealth_claude_max_tokens(clamped as i32);
         }

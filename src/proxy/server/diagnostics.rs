@@ -196,6 +196,8 @@ pub async fn run_account_health_check(
     let project_id = account
         .project_id
         .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
         .unwrap_or("aicode-consumers");
     let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, 1);
     let mut payload = serde_json::json!({
@@ -207,8 +209,10 @@ pub async fn run_account_health_check(
         },
         "model": crate::proxy::antigravity::normalize_antigravity_upstream_model(&test_model),
         "userAgent": "antigravity",
-        "requestType": "agent",
     });
+    if let Some(rt) = crate::proxy::antigravity::configured_request_type_mode() {
+        payload["requestType"] = serde_json::json!(rt);
+    }
     crate::proxy::antigravity::align_official_envelope(&mut payload);
 
     let mut last_err = "No response from upstream".to_string();
@@ -712,6 +716,11 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
             return (code, t0.elapsed().as_millis() as u64, format!("Routing failed: {}", e));
         }
     };
+
+    let _slot_guard = state
+        .balancer
+        .acquire_account_slot(&account.id, cfg.max_concurrent_per_account, cfg.request_pacing_ms)
+        .await;
 
     let (target_model, _) = crate::proxy::router::resolve_model_with_effort(model_id, &account, None);
     let client = match state.get_client_for_account(&account) {

@@ -43,6 +43,12 @@ impl SseByteBuffer {
         self.buf.drain(..pos + 2);
         Some(frame)
     }
+
+    pub(crate) fn terminate_eof(&mut self) {
+        if !self.buf.is_empty() && !self.buf.ends_with(b"\n\n") {
+            self.buf.extend_from_slice(b"\n\n");
+        }
+    }
 }
 
 pub(crate) fn record_stream_completion(

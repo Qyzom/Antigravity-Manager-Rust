@@ -250,8 +250,8 @@ function renderAll() {
   const quotaMode = cfg.quota_view_mode || 'both';
   const quotaFormat = n => cfg.quota_show_hundredths ? Number(n).toFixed(2) : String(Math.round(Number(n)));
   const activeAccs = DATA.accounts.filter(a => a.is_active);
-  const clAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.claude_percent, 0) / activeAccs.length) : 0;
-  const gmAvg = activeAccs.length ? Math.round(activeAccs.reduce((x, a) => x + a.gemini_percent, 0) / activeAccs.length) : 0;
+  const clAvg = activeAccs.length ? (activeAccs.reduce((x, a) => x + a.claude_percent, 0) / activeAccs.length) : 0;
+  const gmAvg = activeAccs.length ? (activeAccs.reduce((x, a) => x + a.gemini_percent, 0) / activeAccs.length) : 0;
   const clReset = DATA.nearest_resets.claude;
   const gmReset = DATA.nearest_resets.gemini;
 
@@ -268,7 +268,7 @@ function renderAll() {
   document.getElementById('dGm5hBar').firstElementChild.style.width = gmAvg + '%';
 
   for (const [prefix, field] of [['Cl', 'claude'], ['Gm', 'gemini']]) {
-    const weekly = activeAccs.length ? Math.round(activeAccs.reduce((sum, a) => sum + a[field + '_weekly_percent'], 0) / activeAccs.length) : 0;
+    const weekly = activeAccs.length ? (activeAccs.reduce((sum, a) => sum + a[field + '_weekly_percent'], 0) / activeAccs.length) : 0;
     document.getElementById('d' + prefix + '5hWindow').classList.toggle('hidden', quotaMode === 'weekly');
     document.getElementById('d' + prefix + '5hReset').classList.toggle('hidden', quotaMode === 'weekly');
     document.getElementById('d' + prefix + 'WeekWindow').classList.toggle('hidden', quotaMode === '5hour');
