@@ -23,7 +23,13 @@ mkdir -p "$APPDIR/usr/share/appdata"
 
 cp target/release/amr "$APPDIR/usr/bin/"
 cp packaging/linux/amr.desktop "$APPDIR/usr/share/applications/amr.desktop"
-echo "X-AppImage-Version=${VERSION}" >> "$APPDIR/usr/share/applications/amr.desktop"
+cat << EOF >> "$APPDIR/usr/share/applications/amr.desktop"
+X-AppImage-Name=AMR
+X-AppImage-Version=${VERSION}
+X-AppImage-Arch=${ARCH}
+X-AppImage-Homepage=https://github.com/Qyzom/Antigravity-Manager-Rust
+X-AppImage-UpdateURL=https://github.com/Qyzom/Antigravity-Manager-Rust
+EOF
 cp "$APPDIR/usr/share/applications/amr.desktop" "$APPDIR/amr.desktop"
 
 sed -e "s/@VERSION@/${VERSION}/g" -e "s/@DATE@/${BUILD_DATE}/g" packaging/linux/amr.metainfo.xml > "$APPDIR/usr/share/metainfo/amr.metainfo.xml"
@@ -47,14 +53,22 @@ if [ -f "target/runtime-${ARCH}" ]; then
     RUNTIME_FLAG="--runtime-file target/runtime-${ARCH}"
 fi
 
+UPDATE_INFO="gh-releases-zsync|Qyzom|Antigravity-Manager-Rust|latest|AMR-*-${ARCH}.AppImage.zsync"
+UPDATE_ARGS=()
+if command -v zsyncmake &> /dev/null; then
+    UPDATE_ARGS=(-u "$UPDATE_INFO")
+else
+    echo "Warning: zsyncmake not found; building AppImage without embedded update info or .zsync"
+fi
+
 if command -v appimagetool &> /dev/null; then
-    ARCH=${ARCH} appimagetool $RUNTIME_FLAG "$APPDIR" "AMR-${VERSION}-${ARCH}.AppImage"
+    ARCH=${ARCH} appimagetool --no-appstream "${UPDATE_ARGS[@]}" $RUNTIME_FLAG "$APPDIR" "AMR-${VERSION}-${ARCH}.AppImage"
     echo "==> AppImage created successfully: AMR-${VERSION}-${ARCH}.AppImage"
 elif [ -f "target/squashfs-root/AppRun" ]; then
-    ARCH=${ARCH} target/squashfs-root/AppRun --no-appstream $RUNTIME_FLAG "$APPDIR" "AMR-${VERSION}-${ARCH}.AppImage"
+    ARCH=${ARCH} target/squashfs-root/AppRun --no-appstream "${UPDATE_ARGS[@]}" $RUNTIME_FLAG "$APPDIR" "AMR-${VERSION}-${ARCH}.AppImage"
     echo "==> AppImage created successfully: AMR-${VERSION}-${ARCH}.AppImage"
 elif [ -f "squashfs-root/AppRun" ]; then
-    ARCH=${ARCH} ./squashfs-root/AppRun --no-appstream $RUNTIME_FLAG "$APPDIR" "AMR-${VERSION}-${ARCH}.AppImage"
+    ARCH=${ARCH} ./squashfs-root/AppRun --no-appstream "${UPDATE_ARGS[@]}" $RUNTIME_FLAG "$APPDIR" "AMR-${VERSION}-${ARCH}.AppImage"
     echo "==> AppImage created successfully: AMR-${VERSION}-${ARCH}.AppImage"
 else
     echo "Notice: appimagetool not found locally. Ready for CI packaging."

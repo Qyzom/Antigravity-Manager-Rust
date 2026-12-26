@@ -28,7 +28,7 @@ jobs:
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev cmake clang libclang-dev perl nasm
+          sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev cmake clang libclang-dev perl nasm zsync
 
       - name: Build AMR Release
         run: cargo build --release --locked --bin amr
@@ -43,7 +43,8 @@ jobs:
           chmod +x appimagetool
           ./appimagetool --appimage-extract
           ./packaging/linux/build_appimage.sh "$VERSION" "x86_64"
-          ARCH=x86_64 ./squashfs-root/AppRun --no-appstream target/AppDir "AMR-${VERSION}-x86_64.AppImage"
+          test -f "AMR-${VERSION}-x86_64.AppImage"
+          test -f "AMR-${VERSION}-x86_64.AppImage.zsync"
           ./packaging/linux/build_deb.sh "$VERSION" "amd64"
           cargo install cargo-generate-rpm --locked
           cargo-generate-rpm --auto-req disabled -o "AMR-${VERSION}-1.x86_64.rpm"
@@ -54,6 +55,7 @@ jobs:
           name: linux-artifacts
           path: |
             AMR-*-x86_64.AppImage
+            AMR-*-x86_64.AppImage.zsync
             AMR_*_amd64.deb
             AMR-*-1.x86_64.rpm
 
@@ -72,7 +74,7 @@ jobs:
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev cmake clang libclang-dev perl nasm
+          sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev cmake clang libclang-dev perl nasm zsync
 
       - name: Build AMR ARM64 Release
         run: cargo build --release --locked --bin amr
@@ -89,9 +91,6 @@ jobs:
             ./appimagetool --appimage-extract || true
           fi
           ./packaging/linux/build_appimage.sh "$VERSION" "aarch64"
-          if [ -d squashfs-root ]; then
-            ARCH=aarch64 ./squashfs-root/AppRun --no-appstream target/AppDir "AMR-${VERSION}-aarch64.AppImage"
-          fi
           ./packaging/linux/build_deb.sh "$VERSION" "arm64"
           cargo install cargo-generate-rpm --locked || true
           cargo-generate-rpm --auto-req disabled -o "AMR-${VERSION}-1.aarch64.rpm" || true
@@ -102,6 +101,7 @@ jobs:
           name: linux-arm64-artifacts
           path: |
             AMR-*-aarch64.AppImage
+            AMR-*-aarch64.AppImage.zsync
             AMR_*_arm64.deb
             AMR-*-1.aarch64.rpm
 
@@ -263,7 +263,8 @@ jobs:
 
           required = [
               f"AMR_{ver}_amd64.deb", f"AMR-{ver}-1.x86_64.rpm",
-              f"AMR-{ver}-x86_64.AppImage", f"AMR-{ver}-x86_64.exe",
+              f"AMR-{ver}-x86_64.AppImage", f"AMR-{ver}-x86_64.AppImage.zsync",
+              f"AMR-{ver}-x86_64.exe",
               f"AMR-{ver}-arm64.dmg", f"AMR-{ver}-x86_64.dmg",
           ]
           missing = [name for name in required if not (Path("dist") / name).is_file()]
