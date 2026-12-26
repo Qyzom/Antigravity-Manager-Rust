@@ -287,7 +287,15 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.5.0":
+          if ver == "1.5.1":
+              print("""AMR 1.5.1 is a focused packaging, desktop integration, and bug-fix release.\n""")
+              print("### Packaging & Linux Desktop Fixes\n")
+              print("- **AppImage Auto-Update & `.zsync` Support:** `build_appimage.sh` and the release workflow now embed `gh-releases-zsync` update information into the AppImage, populate `X-AppImage-*` desktop metadata (`Name`, `Version`, `Arch`, `Homepage`, `UpdateURL`), and publish `.AppImage.zsync` files alongside every AppImage release for Shelly, Gear Lever, and AppImageUpdate.")
+              print("- **Duplicate Desktop Shortcut Fix:** `setup_linux_desktop_integration` now detects externally managed AMR `.desktop` entries (by filename and `StartupWMClass=amr` / `X-AppImage-Name=AMR` / `.AppImage` metadata) so AMR no longer creates a duplicate `amr.desktop` entry alongside Shelly or other AppImage integrators.")
+              print("\n### Proxy, Catalog & UI Fixes\n")
+              print("- **Grouped Model Toggle & Visibility:** Web Admin `admin_toggle_model` now updates `disabled` across grouped canonical model variants, and `AppConfig::is_model_enabled` prioritizes exact model ID matches over base-name fallbacks.")
+              print("- **Protocol, Audio & Connector Sync:** `align_official_envelope` strips snake_case `thought_signature` for Claude, `convert_antigravity_response_to_openai` classifies thought-only empty stops as `content_filter`, `audio.rs` clears probing state on errors and respects `is_non_retryable_auth_block`, and Desktop experimental/unavailable model toggles refresh connector UI after background sync completes.")
+          elif ver == "1.5.0":
               print("""AMR 1.5.0 is a major feature, security, and reliability release featuring an expanded Spoofing & Prompt Sanitizer suite, safety-block and geo-block error diagnostics, full codebase audit fixes, and Desktop/Web Admin parity improvements.\n""")
               print("### New Features & Spoofing Controls\n")
               print("- **Expanded Spoofing & Prompt Sanitizer Suite (Desktop + Web Admin):** added independent controls for billing/telemetry header stripping (`spoof_strip_billing_markers`), conversation content sanitization (`spoof_sanitize_prompt_contents`), customizable replacement alias (`spoof_sanitizer_replacement`), custom blocked markers (`spoof_custom_sanitizer_markers`), Hub Piper CL override (`spoof_hub_cl`), `datacollection_opt_in` toggle, custom `User-Agent` override, official `request.labels` toggle, tool JSON Schema sanitization toggle, and configurable sliding-window image limit (`spoof_max_images_per_request`).")
