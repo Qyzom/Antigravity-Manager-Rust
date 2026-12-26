@@ -1434,7 +1434,7 @@ pub(super) async fn admin_toggle_model(
         if let Some(enabled) = target_state {
             for acc in &mut cfg.accounts {
                 for am in &mut acc.available_models {
-                    if am.id == id {
+                    if am.id == id || AppConfig::canonical_catalog_id(&am.id) == id {
                         am.disabled = !enabled;
                     }
                 }

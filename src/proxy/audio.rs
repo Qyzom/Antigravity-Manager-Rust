@@ -216,6 +216,7 @@ target_model_for_headers,
                     if s.is_success() {
                         state.balancer.record_success(&account.id);
                         let parsed = r.json::<Value>().await.map_err(|e| {
+                            state.balancer.clear_probing(&account.id);
                             (
                                 StatusCode::BAD_GATEWAY,
                                 format!("Invalid JSON response from Antigravity upstream: {}", e),
@@ -260,6 +261,7 @@ target_model_for_headers,
                                 if retry_res.status().is_success() {
                                     state.balancer.record_success(&account.id);
                                     let parsed = retry_res.json::<Value>().await.map_err(|e| {
+                                        state.balancer.clear_probing(&account.id);
                                         (
                                             StatusCode::BAD_GATEWAY,
                                             format!(
@@ -289,6 +291,9 @@ target_model_for_headers,
                 let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
                 let is_auth = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
 
+                let is_non_retryable =
+                    crate::proxy::server::is_non_retryable_auth_block(status, &raw_err);
+
                 crate::proxy::server::record_upstream_failure_and_lockout(
                     state,
                     &account,
@@ -297,7 +302,7 @@ target_model_for_headers,
                     &raw_err,
                     &clean_msg,
                     is_auth,
-                    false,
+                    is_non_retryable,
                     cooldown_429,
                     cooldown_secs,
                     cooldown_jitter,
@@ -310,13 +315,14 @@ target_model_for_headers,
                     &lang,
                     standardized,
                 );
-                if (is_429 || is_auth) && failover_enabled {
+                if (is_429 || (is_auth && !is_non_retryable)) && failover_enabled {
                     final_err = Some((status, formatted));
                     continue;
                 }
                 return Err((status, formatted));
             }
             None => {
+                state.balancer.clear_probing(&account.id);
                 let err_pair = (
                     StatusCode::BAD_GATEWAY,
                     "Network error reaching Antigravity upstream".to_string(),

@@ -125,11 +125,16 @@ impl AppConfig {
         {
             return false;
         }
-        if let Some(m) = self.models.iter().find(|m| {
-            m.id.eq_ignore_ascii_case(id)
-                || m.id.eq_ignore_ascii_case(base)
-                || m.id.eq_ignore_ascii_case(clean_base)
-        }) {
+        if let Some(m) = self
+            .models
+            .iter()
+            .find(|m| m.id.eq_ignore_ascii_case(id))
+            .or_else(|| {
+                self.models.iter().find(|m| {
+                    m.id.eq_ignore_ascii_case(base) || m.id.eq_ignore_ascii_case(clean_base)
+                })
+            })
+        {
             if !self.show_experimental_models && m.is_media_or_utility() {
                 return false;
             }

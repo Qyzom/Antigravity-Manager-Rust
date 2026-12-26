@@ -140,6 +140,7 @@ pub fn align_official_envelope(payload: &mut Value) {
                                 if let Some(part_obj) = part.as_object_mut() {
                                     if is_claude {
                                         part_obj.shift_remove("thoughtSignature");
+                                        part_obj.shift_remove("thought_signature");
                                     } else if is_model_role
                                         && part_obj.contains_key("functionCall")
                                         && !part_obj.contains_key("thoughtSignature")

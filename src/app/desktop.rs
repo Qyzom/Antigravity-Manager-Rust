@@ -80,11 +80,24 @@ pub(crate) fn setup_linux_desktop_integration() {
         let has_external_desktop = if let Ok(entries) = std::fs::read_dir(&app_dir) {
             entries.filter_map(|e| e.ok()).any(|e| {
                 let name = e.file_name().to_string_lossy().to_string();
-                name != "amr.desktop"
-                    && (name.starts_with("amr-")
-                        || name.starts_with("io.github.amr")
-                        || name.starts_with("appimagekit_amr"))
-                    && name.ends_with(".desktop")
+                let lower = name.to_ascii_lowercase();
+                if name == "amr.desktop" || !lower.ends_with(".desktop") {
+                    return false;
+                }
+                if lower.starts_with("amr-")
+                    || lower.starts_with("io.github.amr")
+                    || (lower.starts_with("appimagekit_") && lower.contains("amr"))
+                    || (lower.starts_with("shelly-") && lower.contains("amr"))
+                {
+                    return true;
+                }
+                std::fs::read_to_string(e.path())
+                    .map(|c| {
+                        c.contains("StartupWMClass=amr")
+                            || c.contains("X-AppImage-Name=AMR")
+                            || (c.contains("Name=AMR") && c.contains(".AppImage"))
+                    })
+                    .unwrap_or(false)
             })
         } else {
             false

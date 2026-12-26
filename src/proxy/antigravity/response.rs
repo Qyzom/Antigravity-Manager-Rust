@@ -229,8 +229,17 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
         full_text.push_str(&sources_md);
     }
 
+    let is_thought_only_safety_stop = finish_reason_raw == Some("STOP")
+        && full_text.trim().is_empty()
+        && tool_calls.is_empty()
+        && thinking_text
+            .as_deref()
+            .is_some_and(|t| !t.trim().is_empty());
+
     let finish_reason = if !tool_calls.is_empty() {
         Some("tool_calls".to_string())
+    } else if is_thought_only_safety_stop {
+        Some("content_filter".to_string())
     } else {
         Some(
             match finish_reason_raw {

@@ -454,10 +454,15 @@ pub fn register_settings_callbacks(
         m_show_exp.set_vec(display_models);
         if let Some(h) = h_show_exp.upgrade() {
             h.set_show_experimental_models(next_val);
-            refresh_connectors_ui(&h, &cfg_snapshot);
         }
+        let h_show_exp_done = h_show_exp.clone();
         tokio::task::spawn_blocking(move || {
             amr::connectors::sync_all_enabled(&cfg_snapshot);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(h) = h_show_exp_done.upgrade() {
+                    refresh_connectors_ui(&h, &cfg_snapshot);
+                }
+            });
         });
     });
 
@@ -479,10 +484,15 @@ pub fn register_settings_callbacks(
         m_hide_unavail.set_vec(display_models);
         if let Some(h) = h_hide_unavail.upgrade() {
             h.set_hide_unavailable_models(next_val);
-            refresh_connectors_ui(&h, &cfg_snapshot);
         }
+        let h_hide_unavail_done = h_hide_unavail.clone();
         tokio::task::spawn_blocking(move || {
             amr::connectors::sync_all_enabled(&cfg_snapshot);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(h) = h_hide_unavail_done.upgrade() {
+                    refresh_connectors_ui(&h, &cfg_snapshot);
+                }
+            });
         });
     });
 
