@@ -242,7 +242,6 @@ function renderAll() {
   document.getElementById('dashNearestCard').classList.toggle('hidden', cfg.dash_show_nearest_reset === false);
 
   // Dashboard
-  animateNumber('dReqs', document.getElementById('dReqs'), s.all_requests, v => Math.round(v).toLocaleString());
   document.getElementById('dMem').textContent = DATA.memory;
   document.getElementById('dPort').textContent = 'ONLINE (' + DATA.port + ')';
   document.getElementById('dBaseSub').textContent = DATA.effective_base_url;
@@ -421,6 +420,7 @@ function renderAll() {
   }
 
   // Stats (stepped number animations)
+  animateNumber('stReqs', document.getElementById('stReqs'), s.total_requests, v => Math.round(v).toLocaleString());
   animateNumber('stPrompt', document.getElementById('stPrompt'), s.prompt_tokens, v => Math.round(v).toLocaleString());
   animateNumber('stComp', document.getElementById('stComp'), s.completion_tokens, v => Math.round(v).toLocaleString());
   animateNumber('stThink', document.getElementById('stThink'), s.thinking_tokens, v => Math.round(v).toLocaleString());
@@ -430,7 +430,7 @@ function renderAll() {
   const errRate = s.total_requests > 0 ? (s.error_requests / s.total_requests) * 100 : 0;
   animateNumber('stSucc', document.getElementById('stSucc'), succRate, v => v.toFixed(1) + '%');
   animateNumber('stSuccTop', document.getElementById('stSuccTop'), succRate, v => v.toFixed(1) + '%');
-  animateNumber('stSucc2', document.getElementById('stSucc2'), succRate, v => v.toFixed(1) + '%');
+  animateNumber('stSucc2', document.getElementById('stSucc2'), succRate, v => `${v.toFixed(1)}% (${s.successful_requests.toLocaleString()})`);
   document.getElementById('stSuccBar').style.width = succRate.toFixed(1) + '%';
   animateNumber('stErr', document.getElementById('stErr'), s.error_requests, v => Math.round(v).toLocaleString());
   animateNumber('stErrPct', document.getElementById('stErrPct'), errRate, v => `${v.toFixed(1)}% (${s.error_requests})`);

@@ -213,6 +213,7 @@ export component MainWindow inherits Window {
     in-out property <int> stat_prompt_pct: 50;
     in-out property <int> stat_comp_pct: 40;
     in-out property <int> stat_think_pct: 10;
+    in-out property <string> stat_success_count: "0";
     in-out property <string> stat_success_rate: "100%";
     in-out property <int> stat_success_pct: 100;
     in-out property <string> stat_error_count: "0";
@@ -562,7 +563,6 @@ export component MainWindow inherits Window {
                         proxy_port <=> root.proxy_port;
                         proxy_running <=> root.proxy_running;
                         quota_view_mode <=> root.quota_view_mode;
-                        total_requests <=> root.total_requests;
                     }
                     if root.active_tab == 1: AccountsPage {
                         accounts <=> root.accounts;
@@ -732,11 +732,13 @@ export component MainWindow inherits Window {
                         stat_p99_latency <=> root.stat_p99_latency;
                         stat_prompt_pct <=> root.stat_prompt_pct;
                         stat_prompt_tokens <=> root.stat_prompt_tokens;
+                        stat_success_count <=> root.stat_success_count;
                         stat_success_pct <=> root.stat_success_pct;
                         stat_success_rate <=> root.stat_success_rate;
                         stat_think_pct <=> root.stat_think_pct;
                         stat_thinking_tokens <=> root.stat_thinking_tokens;
                         stat_time_range_index <=> root.stat_time_range_index;
+                        total_requests <=> root.total_requests;
                         total_tokens <=> root.total_tokens;
                     }
                     if root.active_tab == 7: SettingsPage {

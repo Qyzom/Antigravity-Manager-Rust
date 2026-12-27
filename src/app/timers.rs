@@ -112,6 +112,7 @@ struct UiAnimationState {
     think_pct: SteppedTween,
     success_rate: SteppedTween,
     success_pct: SteppedTween,
+    success_count: SteppedTween,
     error_count: SteppedTween,
     error_pct: SteppedTween,
     max_latency_ms: SteppedTween,
@@ -163,6 +164,7 @@ impl UiAnimationState {
             || self.think_pct.is_active()
             || self.success_rate.is_active()
             || self.success_pct.is_active()
+            || self.success_count.is_active()
             || self.error_count.is_active()
             || self.error_pct.is_active()
             || self.max_latency_ms.is_active()
@@ -253,6 +255,9 @@ impl UiAnimationState {
         };
         w.set_stat_success_rate(sr_str.into());
         w.set_stat_success_pct(self.success_pct.i32_val());
+        w.set_stat_success_count(
+            amr::proxy::stats::format_with_commas(self.success_count.u64_val()).into(),
+        );
         w.set_stat_error_count(
             amr::proxy::stats::format_with_commas(self.error_count.u64_val()).into(),
         );
@@ -332,6 +337,7 @@ impl UiAnimationState {
             &mut self.think_pct,
             &mut self.success_rate,
             &mut self.success_pct,
+            &mut self.success_count,
             &mut self.error_count,
             &mut self.error_pct,
             &mut self.max_latency_ms,
@@ -583,7 +589,6 @@ pub fn setup_ui_timer(
             );
             if last_stats_key != Some(stats_key) {
                 last_stats_key = Some(stats_key);
-                let (all_reqs, _, _) = s_timer.get_metrics();
                 let rs = s_timer.get_stats_for_range(range_idx, balancer_hit_rate);
                 w.set_app_memory(get_process_memory_string().into());
 
@@ -622,7 +627,7 @@ pub fn setup_ui_timer(
 
                 let mut st = anim_state.borrow_mut();
                 st.enabled = animate;
-                st.all_reqs.set_target(all_reqs as f64, animate);
+                st.all_reqs.set_target(reqs as f64, animate);
                 st.total_tokens.set_target(rs.total_tokens as f64, animate);
                 st.avg_latency_ms
                     .set_target(rs.avg_latency_ms as f64, animate);
@@ -634,6 +639,7 @@ pub fn setup_ui_timer(
                 st.think_pct.set_target(t_pct as f64, animate);
                 st.success_rate.set_target(succ_rate_val, animate);
                 st.success_pct.set_target(succ_pct as f64, animate);
+                st.success_count.set_target(succ as f64, animate);
                 st.error_count.set_target(errs as f64, animate);
                 st.error_pct.set_target(err_pct as f64, animate);
                 st.max_latency_ms

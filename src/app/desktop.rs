@@ -425,6 +425,7 @@ pub(crate) fn capture_and_save_screenshots(target_dir: &str) -> Result<(), Box<d
     main_window.set_stat_think_pct(17);
     main_window.set_stat_success_rate("99.4%".into());
     main_window.set_stat_success_pct(99);
+    main_window.set_stat_success_count("1,426".into());
     main_window.set_stat_error_count("2".into());
     main_window.set_stat_error_pct(1);
     main_window.set_stat_max_latency("3210 ms".into());

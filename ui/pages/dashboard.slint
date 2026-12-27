@@ -33,20 +33,14 @@ export component DashboardPage inherits VerticalLayout {
     in-out property <int> proxy_port;
     in-out property <bool> proxy_running;
     in-out property <string> quota_view_mode;
-    in-out property <string> total_requests;
 
                     VerticalLayout {
                         alignment: start;
                         spacing: 14px;
 
-                        // 3 Clean, Focused Metric Cards
+                        // 2 Clean, Focused Metric Cards
                         if root.dash_show_metrics: HorizontalLayout {
                             spacing: 12px;
-                            StatCard {
-                                title: root.i18n.stat_requests;
-                                value: root.total_requests;
-                                subtext: root.i18n.lbl_inbound_reqs;
-                            }
                             StatCard {
                                 title: root.i18n.stat_app_ram;
                                 value: root.app_memory;

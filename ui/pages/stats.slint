@@ -28,11 +28,13 @@ export component StatsPage inherits VerticalLayout {
     in-out property <string> stat_p99_latency;
     in-out property <int> stat_prompt_pct;
     in-out property <string> stat_prompt_tokens;
+    in-out property <string> stat_success_count;
     in-out property <int> stat_success_pct;
     in-out property <string> stat_success_rate;
     in-out property <int> stat_think_pct;
     in-out property <string> stat_thinking_tokens;
     in-out property <int> stat_time_range_index;
+    in-out property <string> total_requests;
     in-out property <string> total_tokens;
 
                     VerticalLayout {
@@ -111,6 +113,11 @@ export component StatsPage inherits VerticalLayout {
 
                         HorizontalLayout {
                             spacing: 10px;
+                            StatCard {
+                                title: root.i18n.stat_requests;
+                                value: root.total_requests;
+                                subtext: root.i18n.lbl_inbound_reqs;
+                            }
                             StatCard {
                                 title: root.i18n.stat_card_failovers;
                                 value: root.stat_error_count;
@@ -256,7 +263,7 @@ export component StatsPage inherits VerticalLayout {
                                                 Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #10b981; y: 4px; }
                                                 Text { text: root.i18n.lbl_stat_success; font-size: 11px; color: #e4e4e7; }
                                             }
-                                            Text { text: root.stat_success_rate; font-size: 11px; font-weight: 700; color: #10b981; }
+                                            Text { text: root.stat_success_rate + " (" + root.stat_success_count + ")"; font-size: 11px; font-weight: 700; color: #10b981; }
                                         }
                                         Rectangle {
                                             height: 6px;

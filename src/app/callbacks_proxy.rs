@@ -729,6 +729,7 @@ pub fn register_proxy_callbacks(
             h.set_avg_latency("0 ms".into());
             h.set_stat_success_rate("0%".into());
             h.set_stat_success_pct(0);
+            h.set_stat_success_count("0".into());
             h.set_stat_error_count("0".into());
             h.set_stat_error_pct(0);
             h.set_stat_max_latency("0 ms".into());
