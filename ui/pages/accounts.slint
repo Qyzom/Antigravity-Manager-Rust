@@ -140,7 +140,7 @@ export component AccountsPage inherits VerticalLayout {
                                         VerticalLayout {
                                             alignment: center;
                                             Badge {
-                                                text: acc.status == "ACTIVE" ? root.i18n.lbl_status_active : (acc.status == "ERROR" ? root.i18n.lbl_status_error : (acc.status == "DISABLED" ? root.i18n.lbl_status_disabled : acc.status));
+                                                text: acc.status == "ACTIVE" ? root.i18n.lbl_status_active : (acc.status == "ERROR" ? root.i18n.lbl_status_error : (acc.status == "DISABLED" ? root.i18n.lbl_status_disabled : (acc.status == "QUOTA_RESERVE" ? "QUOTA RESERVE" : acc.status)));
                                                 is_green: acc.status == "ACTIVE";
                                                 is_danger: acc.status == "ERROR";
                                                 is_amber: acc.status != "ACTIVE" && acc.status != "ERROR" && acc.status != "DISABLED";

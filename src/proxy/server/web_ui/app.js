@@ -304,7 +304,7 @@ function renderAll() {
             <div class="row">
               <strong style="font-size:13px;color:#ffffff">${esc(a.name)}</strong>
               <span class="badge ${a.tier==='PRO PROMO'?'warn':(a.tier==='PRO'||a.tier==='PLUS'?'ok':'')}">${esc(a.tier)}</span>
-              <span class="badge ${badgeCls}" id="accSt_${esc(a.id)}">${esc(a.status)}</span>
+              <span class="badge ${badgeCls}" id="accSt_${esc(a.id)}">${esc(a.status === 'QUOTA_RESERVE' ? 'QUOTA RESERVE' : a.status)}</span>
               ${a.proxy_url ? `<span class="badge warn">Proxy: ${esc(a.proxy_url)}</span>` : ''}
               ${a.error_message ? `<span style="color:var(--red);font-size:11px">${esc(a.error_message)}</span>` : ''}
             </div>

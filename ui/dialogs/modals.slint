@@ -142,7 +142,7 @@ export component AppModals inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             Badge {
-                                text: root.info_account_status == "ACTIVE" ? root.i18n.lbl_status_active : (root.info_account_status == "ERROR" ? root.i18n.lbl_status_error : root.i18n.lbl_status_disabled);
+                                text: root.info_account_status == "ACTIVE" ? root.i18n.lbl_status_active : (root.info_account_status == "ERROR" ? root.i18n.lbl_status_error : (root.info_account_status == "QUOTA_RESERVE" ? "QUOTA RESERVE" : root.i18n.lbl_status_disabled));
                                 is_green: root.info_account_status == "ACTIVE";
                                 is_danger: root.info_account_status == "ERROR";
                                 is_amber: root.info_account_status != "ACTIVE" && root.info_account_status != "ERROR";
