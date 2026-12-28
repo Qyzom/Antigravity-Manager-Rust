@@ -70,6 +70,7 @@
 │       ├── server/
 │       │   ├── mod.rs          # Axum router, auth middleware, GFE-tuned wreq pool, Gemini handler, WAF retry
 │       │   ├── account_sync.rs # Account quota and model synchronization
+│       │   ├── upstream.rs     # Shared generation dispatch, OAuth retry, endpoint selection and utility requests
 │       │   ├── headers.rs      # Upstream header builders & x-goog-user-project governance
 │       │   ├── diagnostics.rs  # Localized API error normalization (400..504), health checks & diagnostics
 │       │   ├── openai_handler.rs # OpenAI /v1/chat/completions handler
@@ -90,7 +91,7 @@
 │       ├── fingerprint.rs      # Client fingerprint profiles
 │       ├── balancer.rs         # Quota-aware load balancing, single-probe guard, KV cache affinity, lockouts
 │       ├── router.rs           # Model name resolution, regex/series routing & reasoning effort parsing
-│       ├── stream/             # Modular SSE streaming (mod.rs, sse_buffer.rs, openai.rs, claude.rs)
+│       ├── stream/             # SSE framing, OpenAI/Claude adapters, Gemini Native streaming and response aggregation
 │       ├── stats.rs            # Lock-free atomic metrics, time-range stats, thinking tokens, atomic stats.json
 │       ├── audio.rs            # STT (/v1/audio/transcriptions via gemini-3.5-transcribe)
 │       ├── mcp.rs              # Embedded MCP server (/mcp, /v1/mcp) with SSRF-hardened web fetch & search

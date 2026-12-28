@@ -1,8 +1,4 @@
-use super::{
-    build_upstream_headers_json, format_amr_error_message, is_non_retryable_auth_block,
-    model_rejection_message, post_upstream_with_waf_retry, refresh_account_token_and_save,
-    AppState,
-};
+use super::{format_amr_error_message, model_rejection_message, AppState, upstream::{dispatch, Generation}};
 use crate::proxy::antigravity::{
     align_official_envelope, build_official_request_id, normalize_antigravity_upstream_model,
 };
@@ -339,29 +335,9 @@ pub(super) async fn images_generations(
     let upstream_model =
         crate::proxy::router::resolve_model_with_effort(&requested_model, &account, None).0;
 
-    let (
-        lock_prod,
-        platform_str,
-        ide_ver,
-        spoof_arch,
-        max_concurrent,
-        pacing_ms,
-        waf_fold_retry,
-        lang,
-        standardized,
-    ) = {
+    let (lang, standardized) = {
         let cfg = state.config.read();
-        (
-            cfg.lock_production_endpoints,
-            cfg.resolved_platform(),
-            cfg.spoof_ide_version.clone(),
-            cfg.spoof_arch.clone(),
-            cfg.max_concurrent_per_account,
-            cfg.request_pacing_ms,
-            cfg.waf_429_fold_retry,
-            cfg.language.clone(),
-            cfg.standardized_error_handling,
-        )
+        (cfg.language.clone(), cfg.standardized_error_handling)
     };
 
     let mut parts = extract_reference_image_parts(req.image.as_ref());
@@ -404,223 +380,105 @@ pub(super) async fn images_generations(
     });
     align_official_envelope(&mut payload);
 
-    let _slot_guard = state
-        .balancer
-        .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
-        .await;
-
-    let client = match state.get_client_for_account(&account) {
-        Ok(client) => client,
-        Err(_) => return super::proxy_client_error(&state),
-    };
-    let mut token = account.api_key.clone();
-    let endpoints: &[&str] = if lock_prod {
-        &crate::proxy::antigravity::GENERATE_ENDPOINTS[..1]
-    } else {
-        &crate::proxy::antigravity::GENERATE_ENDPOINTS[..]
-    };
-
-    let mut last_err = String::from("No upstream endpoints reachable");
-    let mut last_status = StatusCode::BAD_GATEWAY;
-
-    for attempt_refresh in [false, true] {
-        if attempt_refresh {
-            if let Some(new_tok) = refresh_account_token_and_save(&state, &account).await {
-                token = new_tok;
-            } else {
-                break;
-            }
-        }
-
-        for endpoint in endpoints {
-            let mut req_headers = build_upstream_headers_json(
-                &token,
-                platform_str,
-                &ide_ver,
-                &spoof_arch,
-                &upstream_model,
-            );
-            super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
-
-            match post_upstream_with_waf_retry(
-                &client,
-                endpoint,
-                req_headers,
-                &mut payload,
-                waf_fold_retry,
-            )
-            .await
-            {
-                Ok(resp) => {
-                    let status = resp.status();
-                    let text = resp.text().await.unwrap_or_default();
-                    if status.is_success() {
-                        match serde_json::from_str::<Value>(&text) {
-                            Ok(val) => {
-                                let actual = val.get("response").unwrap_or(&val);
-                                let mut images = Vec::new();
-                                if let Some(cands) =
-                                    actual.get("candidates").and_then(Value::as_array)
+    let (last_status, last_err, error_type) = match dispatch(
+        &state, &account, &upstream_model, &mut payload, Generation::Json,
+    ).await {
+        Err(failure) => (failure.status, failure.message, if failure.auth { "auth_error" } else { "upstream_error" }),
+        Ok((resp, _slot_guard)) => match resp.json::<Value>().await {
+            Err(_) => (StatusCode::BAD_GATEWAY, "Upstream returned invalid JSON".to_string(), "upstream_error"),
+            Ok(val) => {
+                let actual = val.get("response").unwrap_or(&val);
+                let mut images = Vec::new();
+                if let Some(cands) =
+                    actual.get("candidates").and_then(Value::as_array)
+                {
+                    for cand in cands {
+                        if let Some(parts) =
+                            cand.pointer("/content/parts").and_then(Value::as_array)
+                        {
+                            for part in parts {
+                                let inline = part
+                                    .get("inlineData")
+                                    .or_else(|| part.get("inline_data"));
+                                if let Some(b64) = inline
+                                    .and_then(|d| d.get("data"))
+                                    .and_then(Value::as_str)
+                                    .filter(|s| !s.is_empty())
                                 {
-                                    for cand in cands {
-                                        if let Some(parts) =
-                                            cand.pointer("/content/parts").and_then(Value::as_array)
-                                        {
-                                            for part in parts {
-                                                let inline = part
-                                                    .get("inlineData")
-                                                    .or_else(|| part.get("inline_data"));
-                                                if let Some(b64) = inline
-                                                    .and_then(|d| d.get("data"))
-                                                    .and_then(Value::as_str)
-                                                    .filter(|s| !s.is_empty())
-                                                {
-                                                    let mime = inline
-                                                        .and_then(|d| d.get("mimeType"))
-                                                        .and_then(Value::as_str)
-                                                        .unwrap_or("image/png");
-                                                    if return_url {
-                                                        images.push(json!({
-                                                            "url": format!("data:{};base64,{}", mime, b64)
-                                                        }));
-                                                    } else {
-                                                        images.push(json!({ "b64_json": b64 }));
-                                                    }
-                                                }
-                                            }
-                                        }
+                                    let mime = inline
+                                        .and_then(|d| d.get("mimeType"))
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("image/png");
+                                    if return_url {
+                                        images.push(json!({
+                                            "url": format!("data:{};base64,{}", mime, b64)
+                                        }));
+                                    } else {
+                                        images.push(json!({ "b64_json": b64 }));
                                     }
                                 }
-                                if !images.is_empty() {
-                                    state.balancer.record_success(&account.id);
-                                    let created = SystemTime::now()
-                                        .duration_since(UNIX_EPOCH)
-                                        .map(|d| d.as_secs())
-                                        .unwrap_or(0);
-                                    let elapsed = start_time.elapsed().as_millis() as u64;
-                                    state.stats.record_detailed_request(
-                                        "POST",
-                                        "/v1/images/generations",
-                                        &upstream_model,
-                                        200,
-                                        0,
-                                        elapsed,
-                                        &account.name,
-                                        "-",
-                                        "",
-                                        &req.prompt,
-                                        &format!("[Generated {} image(s)]", images.len()),
-                                        None,
-                                    );
-                                    return (
-                                        StatusCode::OK,
-                                        Json(json!({
-                                            "created": created,
-                                            "data": images
-                                        })),
-                                    )
-                                        .into_response();
-                                }
-                                let (diag_status, diag_msg) = diagnose_empty_image_response(&val);
-                                let friendly = format_amr_error_message(
-                                    &diag_msg,
-                                    diag_status,
-                                    &lang,
-                                    standardized,
-                                );
-                                state.stats.record_detailed_request(
-                                    "POST",
-                                    "/v1/images/generations",
-                                    &upstream_model,
-                                    diag_status.as_u16(),
-                                    0,
-                                    start_time.elapsed().as_millis() as u64,
-                                    &account.name,
-                                    "-",
-                                    "",
-                                    &req.prompt,
-                                    &friendly,
-                                    Some(&friendly),
-                                );
-                                return (
-                                    diag_status,
-                                    Json(json!({"error": {"message": friendly, "type": "image_generation_error", "code": diag_status.as_u16()}})),
-                                )
-                                    .into_response();
-                            }
-                            Err(_) => {
-                                last_status = StatusCode::BAD_GATEWAY;
-                                last_err = "Upstream returned non-JSON HTTP 200 body".to_string();
                             }
                         }
-                    } else if status == StatusCode::UNAUTHORIZED {
-                        last_status = status;
-                        last_err = text;
-                        break;
-                    } else if is_non_retryable_auth_block(status, &text) {
-                        super::mark_account_auth_error(&state, &account, status, &text);
-                        let friendly =
-                            format_amr_error_message(&text, status, &lang, standardized);
-                        state.stats.record_detailed_request(
-                            "POST",
-                            "/v1/images/generations",
-                            &upstream_model,
-                            status.as_u16(),
-                            0,
-                            start_time.elapsed().as_millis() as u64,
-                            &account.name,
-                            "-",
-                            "",
-                            &req.prompt,
-                            &friendly,
-                            Some(&friendly),
-                        );
-                        return (
-                            status,
-                            Json(json!({"error": {"message": friendly, "type": "auth_error", "code": status.as_u16()}})),
-                        )
-                            .into_response();
-                    } else if status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
-                        let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
-                        crate::proxy::server::record_upstream_failure_and_lockout(
-                            &state,
-                            &account,
-                            Some(&upstream_model),
-                            status,
-                            &text,
-                            &clean,
-                            false,
-                            false,
-                            true,
-                            300,
-                            15,
-                            false,
-                        );
-                        last_status = status;
-                        last_err = text;
-                        break;
-                    } else {
-                        last_status = status;
-                        last_err = text;
                     }
                 }
-                Err(e) => {
-                    last_err = e.to_string();
+                if !images.is_empty() {
+                    let created = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let elapsed = start_time.elapsed().as_millis() as u64;
+                    state.stats.record_detailed_request(
+                        "POST",
+                        "/v1/images/generations",
+                        &upstream_model,
+                        200,
+                        0,
+                        elapsed,
+                        &account.name,
+                        "-",
+                        "",
+                        &req.prompt,
+                        &format!("[Generated {} image(s)]", images.len()),
+                        None,
+                    );
+                    return (
+                        StatusCode::OK,
+                        Json(json!({
+                            "created": created,
+                            "data": images
+                        })),
+                    )
+                        .into_response();
                 }
+                let (diag_status, diag_msg) = diagnose_empty_image_response(&val);
+                let friendly = format_amr_error_message(
+                    &diag_msg,
+                    diag_status,
+                    &lang,
+                    standardized,
+                );
+                state.stats.record_detailed_request(
+                    "POST",
+                    "/v1/images/generations",
+                    &upstream_model,
+                    diag_status.as_u16(),
+                    0,
+                    start_time.elapsed().as_millis() as u64,
+                    &account.name,
+                    "-",
+                    "",
+                    &req.prompt,
+                    &friendly,
+                    Some(&friendly),
+                );
+                return (
+                    diag_status,
+                    Json(json!({"error": {"message": friendly, "type": "image_generation_error", "code": diag_status.as_u16()}})),
+                )
+                    .into_response();
             }
-        }
-        if last_status != StatusCode::UNAUTHORIZED {
-            break;
-        }
-    }
-
-    if matches!(
-        last_status,
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
-    ) && is_non_retryable_auth_block(last_status, &last_err)
-    {
-        super::mark_account_auth_error(&state, &account, last_status, &last_err);
-    }
+        },
+    };
 
     let friendly = format_amr_error_message(&last_err, last_status, &lang, standardized);
     state.stats.record_detailed_request(
@@ -639,7 +497,7 @@ pub(super) async fn images_generations(
     );
     (
         last_status,
-        Json(json!({"error": {"message": friendly, "type": "upstream_error", "code": last_status.as_u16()}})),
+        Json(json!({"error": {"message": friendly, "type": error_type, "code": last_status.as_u16()}})),
     )
         .into_response()
 }

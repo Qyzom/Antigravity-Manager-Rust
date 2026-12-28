@@ -268,8 +268,9 @@ pub fn process_antigravity_to_openai_stream(
                         }
                     };
                     while let Some(event_chunk) = sse_buf.next_frame() {
-                                for line in event_chunk.lines() {
-                                    if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
+                                {
+                                    let data = super::sse_buffer::event_data(&event_chunk);
+                                    if !data.is_empty() {
                                         let trimmed = data.trim();
                                         if trimmed == "[DONE]" {
                                             if !accumulated_response.is_empty() || tool_call_index > 0 {

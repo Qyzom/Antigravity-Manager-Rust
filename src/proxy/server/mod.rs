@@ -1,7 +1,7 @@
 use crate::config::AppConfig;
 use crate::proxy::fingerprint::apply_fingerprint;
 use crate::proxy::stats::ProxyStats;
-use crate::proxy::stream::StreamLoggingContext;
+use crate::proxy::stream::{gemini::merge_sse_or_json_response, StreamLoggingContext};
 use axum::body::Body;
 pub mod headers;
 pub use headers::*;
@@ -14,6 +14,7 @@ pub use diagnostics::*;
 #[cfg(feature = "web-admin")]
 pub mod admin_ui;
 mod account_sync;
+pub(crate) mod upstream;
 pub use account_sync::sync_account_quota_and_models;
 pub mod images_handler;
 use images_handler::images_generations;
@@ -231,7 +232,6 @@ pub(crate) fn mark_model_quota_exhausted_in_config(
 
 /// Unified upstream failure handler across OpenAI / Claude / Gemini / Images / Audio handlers.
 /// Returns `true` if the failure was classified as an auth/credential block (`401`/`403`/`ToS`).
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn record_upstream_failure_and_lockout(
     state: &AppState,
     account: &crate::config::UpstreamAccount,
@@ -239,18 +239,20 @@ pub(crate) fn record_upstream_failure_and_lockout(
     status: StatusCode,
     err_text: &str,
     error_msg: &str,
-    initial_is_auth: bool,
-    is_non_retryable_auth: bool,
-    cooldown_429: bool,
-    cooldown_secs: u64,
-    cooldown_jitter: u8,
-    auto_rotate_fp: bool,
+    retry_after: Option<u64>,
 ) -> bool {
+    let (cooldown_429, cooldown_secs, cooldown_jitter, auto_rotate_fp) = {
+        let cfg = state.config.read();
+        (cfg.cooldown_on_429, cfg.cooldown_duration_secs, cfg.cooldown_jitter_percent, cfg.auto_rotate_fp_on_limit)
+    };
     let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
-    let mut is_auth_error = initial_is_auth;
+    let is_auth_error = matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+        || is_non_retryable_auth_block(status, err_text);
+    let retry_hint = || crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(err_text)
+        .into_iter().chain(retry_after).max().map(|delay| delay.clamp(1, 30 * 86400));
 
     if is_429 && cooldown_429 {
-        let retry_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(err_text);
+        let retry_hint = retry_hint();
         if crate::proxy::balancer::LoadBalancer::is_quota_exhaustion_body(err_text) {
             let lock_secs = retry_hint.unwrap_or_else(|| cooldown_secs.max(300));
             state.balancer.record_quota_exhausted(
@@ -279,8 +281,7 @@ pub(crate) fn record_upstream_failure_and_lockout(
             }
             AppConfig::save_in_background(&state.config);
         }
-    } else if is_auth_error || is_non_retryable_auth {
-        is_auth_error = true;
+    } else if is_auth_error {
         state.balancer.clear_session_bindings(&account.id);
         state.balancer.update_failure_reason(
             &account.id,
@@ -288,7 +289,7 @@ pub(crate) fn record_upstream_failure_and_lockout(
             &format!("HTTP {}: Auth failed ({})", status.as_u16(), error_msg),
         );
     } else if status.is_server_error() {
-        let parsed_hint = crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(err_text);
+        let parsed_hint = retry_hint();
         let effective_hint = if status == StatusCode::SERVICE_UNAVAILABLE {
             Some(parsed_hint.unwrap_or(30).max(30))
         } else {
@@ -314,9 +315,6 @@ pub(crate) fn record_upstream_failure_and_lockout(
     is_auth_error
 }
 
-/// Parses either a direct JSON upstream response or a sequence of SSE `data:` chunks into a
-/// single merged Antigravity `Value` so non-streaming mappers preserve all `parts`, `functionCall`s,
-/// `thoughtSignature`s, and final `usageMetadata`.
 pub(crate) fn lazy_pretty_json<T: serde::Serialize>(state: &AppState, val: &T) -> String {
     if state.stats.logging_enabled.load(std::sync::atomic::Ordering::Relaxed) {
         serde_json::to_string_pretty(val).unwrap_or_default()
@@ -325,80 +323,59 @@ pub(crate) fn lazy_pretty_json<T: serde::Serialize>(state: &AppState, val: &T) -
     }
 }
 
-pub(crate) fn merge_sse_or_json_response(body_text: &str) -> Value {
-    if let Ok(direct_val) = serde_json::from_str::<Value>(body_text.trim()) {
-        return direct_val;
-    }
-    let mut merged_parts: Vec<Value> = Vec::new();
-    let mut last_actual: Option<Value> = None;
-    for line in body_text.lines() {
-        if let Some(data) = line.strip_prefix("data:").map(str::trim_start) {
-            let trimmed = data.trim();
-            if trimmed == "[DONE]" {
-                break;
-            }
-            if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
-                let actual = val.get("response").unwrap_or(&val).clone();
-                if let Some(parts) = actual
-                    .get("candidates")
-                    .and_then(|c| c.as_array())
-                    .and_then(|c| c.first())
-                    .and_then(|c| c.get("content"))
-                    .and_then(|c| c.get("parts"))
-                    .and_then(|p| p.as_array())
-                {
-                    merged_parts.extend(parts.iter().cloned());
-                }
-                last_actual = Some(actual);
-            }
-        }
-    }
-    if let Some(mut actual) = last_actual {
-        if !merged_parts.is_empty() {
-            if let Some(c0) = actual
-                .get_mut("candidates")
-                .and_then(|c| c.as_array_mut())
-                .and_then(|c| c.first_mut())
-            {
-                c0["content"]["parts"] = Value::Array(merged_parts);
-            }
-        }
-        return actual;
-    }
-    serde_json::json!({})
-}
-
 pub(crate) async fn refresh_account_token_and_save(
     state: &AppState,
     account: &crate::config::UpstreamAccount,
 ) -> Option<String> {
+    refresh_account_token(state, account).await.ok()
+}
+
+enum RefreshError {
+    Rejected,
+    Unavailable,
+}
+
+async fn refresh_account_token(
+    state: &AppState,
+    account: &crate::config::UpstreamAccount,
+) -> Result<String, RefreshError> {
     let lock = refresh_singleflight_lock(&account.id);
     let _singleflight = lock.lock().await;
 
     // Check if another concurrent task already refreshed the token while we waited
     {
         let cfg = state.config.read();
-        if let Some(current) = cfg.accounts.iter().find(|a| a.id == account.id) {
-            if !current.api_key.is_empty() && current.api_key != account.api_key {
-                return Some(current.api_key.clone());
-            }
+        let current = cfg.accounts.iter().find(|a| a.id == account.id).ok_or(RefreshError::Unavailable)?;
+        if !current.api_key.is_empty() && current.api_key != account.api_key {
+            return Ok(current.api_key.clone());
+        }
+        if current.refresh_token != account.refresh_token {
+            return Err(RefreshError::Unavailable);
         }
     }
 
-    let rt = account.refresh_token.as_deref()?;
-    let client = state.get_client_for_account(account).ok()?;
+    let rt = account.refresh_token.as_deref().ok_or(RefreshError::Rejected)?;
+    let client = state.get_client_for_account(account).map_err(|_| RefreshError::Unavailable)?;
     let ua = configured_hub_user_agent(state);
     let tok_res = crate::proxy::antigravity::refresh_token_with_ua(&client, rt, Some(&ua))
         .await
-        .ok()?;
+        .map_err(|error| {
+            if error.contains("invalid_grant") { RefreshError::Rejected } else { RefreshError::Unavailable }
+        })?;
     let fresh_token = tok_res.access_token;
+    if fresh_token.trim().is_empty() { return Err(RefreshError::Unavailable); }
     {
         let mut cfg = state.config.write();
-        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
-            acc.api_key = fresh_token.clone();
-            if tok_res.refresh_token.is_some() {
-                acc.refresh_token = tok_res.refresh_token;
-            }
+        let acc = cfg.accounts.iter_mut().find(|a| a.id == account.id).ok_or(RefreshError::Unavailable)?;
+        // A login, edit or removal during the HTTP request supersedes this refresh.
+        if acc.api_key != account.api_key || acc.refresh_token != account.refresh_token {
+            return Err(RefreshError::Unavailable);
+        }
+        acc.api_key = fresh_token.clone();
+        if tok_res.refresh_token.is_some() {
+            acc.refresh_token = tok_res.refresh_token;
+        }
+        if acc.is_active {
             acc.status = "ACTIVE".to_string();
             acc.error_message = None;
         }
@@ -407,7 +384,7 @@ pub(crate) async fn refresh_account_token_and_save(
     state
         .cfg_version
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    Some(fresh_token)
+    Ok(fresh_token)
 }
 
 /// Sends an upstream request and, on HTTP 429, folds `systemInstruction` into `contents`
@@ -1299,39 +1276,10 @@ async fn gemini_content(
 
     let session_id = format!("gemini-{}", header_session.unwrap_or("default"));
 
-    let (
-        platform_str,
-        ide_ver,
-        lock_prod,
-        cooldown_429,
-        cooldown_secs,
-        cooldown_jitter,
-        auto_rotate_fp,
-        failover_enabled,
-        max_accounts,
-        max_concurrent,
-        pacing_ms,
-        spoof_arch,
-        waf_fold_retry,
-    ) = {
+    let (failover_enabled, max_accounts) = {
         let cfg = state.config.read();
-        (
-            cfg.resolved_platform(),
-            cfg.spoof_ide_version.clone(),
-            cfg.lock_production_endpoints,
-            cfg.cooldown_on_429,
-            cfg.cooldown_duration_secs,
-            cfg.cooldown_jitter_percent,
-            cfg.auto_rotate_fp_on_limit,
-            cfg.failover_on_429,
-            cfg.accounts.len(),
-            cfg.max_concurrent_per_account,
-            cfg.request_pacing_ms,
-            cfg.spoof_arch.clone(),
-            cfg.waf_429_fold_retry,
-        )
+        (cfg.failover_on_429, cfg.accounts.len())
     };
-
     let max_attempts = if failover_enabled {
         max_accounts.clamp(1, 8)
     } else {
@@ -1437,376 +1385,127 @@ async fn gemini_content(
         let (target_model, _) =
             crate::proxy::router::resolve_model_with_effort(&requested_model, &account, None);
 
-        let _slot_guard = state
-            .balancer
-            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
-            .await;
-
         let mut payload_json = crate::proxy::mappers::gemini::build_antigravity_from_gemini(
             &payload,
             &target_model,
             account.project_id.as_deref(),
         );
 
-        let client = match state.get_client_for_account(&account) {
-            Ok(client) => client,
-            Err(_) => return proxy_client_error(&state),
-        };
-
-        let is_chat = !crate::proxy::antigravity::is_image_generation_model(&target_model)
-            && target_model != "web-search";
-        let use_stream_endpoint = is_stream || is_chat;
-        let endpoints: &[&str] = if use_stream_endpoint {
-            if lock_prod {
-                &crate::proxy::antigravity::STREAM_ENDPOINTS[..1]
-            } else {
-                &crate::proxy::antigravity::STREAM_ENDPOINTS[..]
+        crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
+        let mode = upstream::Generation::for_chat(&target_model, is_stream);
+        let (res, _slot_guard) = match upstream::dispatch(&state, &account, &target_model, &mut payload_json, mode).await {
+            Ok(success) => success,
+            Err(failure) => {
+                last_status = failure.status;
+                last_err = failure.message;
+                if failure.retryable && failover_enabled { continue; }
+                break;
             }
-        } else if lock_prod {
-            &crate::proxy::antigravity::GENERATE_ENDPOINTS[..1]
-        } else {
-            &crate::proxy::antigravity::GENERATE_ENDPOINTS[..]
         };
-
-        let mut req_token = account.api_key.clone();
-        let mut res_opt = None;
-        let mut hit_429 = false;
-        let mut hit_auth = false;
-        let mut hit_server_or_net = false;
-
-        for &endpoint_url in endpoints {
-            let mut headers_to_use = if use_stream_endpoint {
-                build_upstream_headers(
-                    &req_token,
-                    platform_str,
-                    &ide_ver,
-                    &spoof_arch,
-                    &target_model,
-                )
-            } else {
-                build_upstream_headers_json(
-                    &req_token,
-                    platform_str,
-                    &ide_ver,
-                    &spoof_arch,
-                    &target_model,
-                )
+        if is_stream {
+            let log_ctx = StreamLoggingContext {
+                stats: state.stats.clone(),
+                method: "POST",
+                path: "/v1beta/models (stream)",
+                model: requested_model.clone(),
+                account_name: account.name.clone(),
+                reasoning_effort: "default".to_string(),
+                request_headers: "Content-Type: application/json; Accept: text/event-stream"
+                    .to_string(),
+                request_body: lazy_pretty_json(&state, &payload),
+                start_time,
             };
-            apply_user_project_header(&mut headers_to_use, account.project_id.as_deref());
-            crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
 
-            match post_upstream_with_waf_retry(
-                &client,
-                endpoint_url,
-                headers_to_use,
-                &mut payload_json,
-                waf_fold_retry,
-            )
-            .await
-            {
-                Ok(res) => {
-                    let s = res.status();
-                    if s.is_success() {
-                        res_opt = Some(res);
-                        break;
-                    } else if s == StatusCode::TOO_MANY_REQUESTS {
-                        let err_body = res.text().await.unwrap_or_default();
-                        let clean =
-                            crate::proxy::antigravity::extract_clean_error_message(&err_body);
-                        last_status = StatusCode::TOO_MANY_REQUESTS;
-                        last_err = format!("HTTP 429: {}", clean);
-                        hit_429 = true;
-                        record_upstream_failure_and_lockout(
-                            &state,
-                            &account,
-                            Some(&target_model),
-                            StatusCode::TOO_MANY_REQUESTS,
-                            &err_body,
-                            &clean,
-                            false,
-                            false,
-                            cooldown_429,
-                            cooldown_secs,
-                            cooldown_jitter,
-                            auto_rotate_fp,
-                        );
-                        break;
-                    } else if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
-                        state.balancer.clear_probing(&account.id);
-                        let mut pre_err_body: Option<String> = None;
-                        if s == StatusCode::FORBIDDEN {
-                            let err_body = res.text().await.unwrap_or_default();
-                            if is_non_retryable_auth_block(s, &err_body) {
-                                last_status = s;
-                                last_err = format!("HTTP {}: {}", s.as_u16(), err_body);
-                                hit_auth = true;
-                                let clean = crate::proxy::antigravity::extract_clean_error_message(&err_body);
-                                mark_account_auth_error(&state, &account, s, &clean);
-                                break;
-                            }
-                            pre_err_body = Some(err_body);
-                        }
-                        if account.refresh_token.is_some() {
-                            if let Some(fresh) = refresh_account_token_and_save(&state, &account).await {
-                                req_token = fresh;
+            let mapped_stream = crate::proxy::stream::gemini::native_stream(
+                Box::pin(res.bytes_stream()),
+                Some(log_ctx),
+            );
 
-                                let mut retry_headers = if use_stream_endpoint {
-                                    build_upstream_headers(
-                                        &req_token,
-                                        platform_str,
-                                        &ide_ver,
-                                        &spoof_arch,
-                                        &target_model,
-                                    )
-                                } else {
-                                    build_upstream_headers_json(
-                                        &req_token,
-                                        platform_str,
-                                        &ide_ver,
-                                        &spoof_arch,
-                                        &target_model,
-                                    )
-                                };
-                                apply_user_project_header(&mut retry_headers, account.project_id.as_deref());
+            let resp = Response::builder()
+                .header(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")
+                .header(header::CACHE_CONTROL, "no-cache, no-transform")
+                .header(header::CONNECTION, "keep-alive")
+                .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
+                    mapped_stream,
+                    _slot_guard,
+                )))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            return resp;
+        } else {
+            let body_text = res.text().await.unwrap_or_default();
+            let lat = start_time.elapsed().as_millis() as u64;
 
-                                match client
-                                    .post(endpoint_url)
-                                    .headers(retry_headers)
-                                    .json(&payload_json)
-                                    .send()
-                                    .await
-                                {
-                                    Ok(retry_res) => {
-                                        let rs = retry_res.status();
-                                        if rs.is_success() {
-                                            res_opt = Some(retry_res);
-                                            break;
-                                        }
-                                        let err_b = retry_res.text().await.unwrap_or_default();
-                                        last_status = rs;
-                                        last_err = format!("HTTP {}: {}", rs.as_u16(), err_b);
-                                        if rs == StatusCode::TOO_MANY_REQUESTS {
-                                            hit_429 = true;
-                                            let clean = crate::proxy::antigravity::extract_clean_error_message(&err_b);
-                                            record_upstream_failure_and_lockout(
-                                                &state,
-                                                &account,
-                                                Some(&target_model),
-                                                rs,
-                                                &err_b,
-                                                &clean,
-                                                false,
-                                                false,
-                                                cooldown_429,
-                                                cooldown_secs,
-                                                cooldown_jitter,
-                                                auto_rotate_fp,
-                                            );
-                                            break;
-                                        } else if rs == StatusCode::UNAUTHORIZED
-                                            || rs == StatusCode::FORBIDDEN
-                                        {
-                                            hit_auth = true;
-                                            let clean = crate::proxy::antigravity::extract_clean_error_message(&err_b);
-                                            mark_account_auth_error(&state, &account, rs, &clean);
-                                            break;
-                                        } else if rs.is_server_error() {
-                                            hit_server_or_net = true;
-                                            state.balancer.record_rate_limit_hit(
-                                                &account.id,
-                                                rs.as_u16(),
-                                                cooldown_secs,
-                                                cooldown_jitter,
-                                                Some(&last_err),
-                                                None,
-                                            );
-                                        }
-                                    }
-                                    Err(e) => {
-                                        hit_server_or_net = true;
-                                        last_status = StatusCode::BAD_GATEWAY;
-                                        last_err = format!("Network error on retry: {}", e);
-                                    }
-                                }
-                            } else {
-                                last_status = s;
-                                last_err = match pre_err_body {
-                                    Some(b) if !b.is_empty() => format!("HTTP {}: {}", s.as_u16(), b),
-                                    _ => format!("HTTP {}: Authentication failed (token refresh failed)", s.as_u16()),
-                                };
-                                hit_auth = true;
-                                let clean = crate::proxy::antigravity::extract_clean_error_message(&last_err);
-                                mark_account_auth_error(&state, &account, s, &clean);
-                                break;
-                            }
-                        } else {
-                            last_status = s;
-                            last_err = match pre_err_body {
-                                Some(b) if !b.is_empty() => format!("HTTP {}: {}", s.as_u16(), b),
-                                _ => format!("HTTP {}: Authentication failed", s.as_u16()),
-                            };
-                            hit_auth = true;
-                            let clean = crate::proxy::antigravity::extract_clean_error_message(&last_err);
-                            mark_account_auth_error(&state, &account, s, &clean);
-                            break;
-                        }
-                    } else {
-                        state.balancer.clear_probing(&account.id);
-                        let err_body = res.text().await.unwrap_or_default();
-                        last_status = s;
-                        last_err = format!("HTTP {}: {}", s.as_u16(), err_body);
-                        if is_non_retryable_auth_block(s, &err_body) {
-                            hit_auth = true;
-                            let clean = crate::proxy::antigravity::extract_clean_error_message(&err_body);
-                            mark_account_auth_error(&state, &account, s, &clean);
-                            break;
-                        } else if s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN {
-                            hit_auth = true;
-                            break;
-                        } else if s.is_server_error() {
-                            hit_server_or_net = true;
-                            let parsed_hint =
-                                crate::proxy::balancer::LoadBalancer::parse_retry_delay_secs(&err_body);
-                            let effective_hint = if s == StatusCode::SERVICE_UNAVAILABLE {
-                                Some(parsed_hint.unwrap_or(30).max(30))
-                            } else {
-                                parsed_hint
-                            };
-                            state.balancer.record_rate_limit_hit(
-                                &account.id,
-                                s.as_u16(),
-                                cooldown_secs,
-                                cooldown_jitter,
-                                Some(&last_err),
-                                effective_hint,
-                            );
-                            break;
-                        }
-                    }
-                }
-                Err(e) => {
-                    state.balancer.clear_probing(&account.id);
-                    hit_server_or_net = true;
-                    last_err = format!("Network error: {}", e);
-                }
-            }
-        }
-
-        if let Some(res) = res_opt {
-            state.balancer.record_success(&account.id);
-
-            if is_stream {
-                let _stream_id = format!("gemini_{}", uuid::Uuid::new_v4().simple());
-                let log_ctx = StreamLoggingContext {
-                    stats: state.stats.clone(),
-                    method: "POST",
-                    path: "/v1beta/models (stream)",
-                    model: requested_model.clone(),
-                    account_name: account.name.clone(),
-                    reasoning_effort: "default".to_string(),
-                    request_headers: "Content-Type: application/json; Accept: text/event-stream"
-                        .to_string(),
-                    request_body: lazy_pretty_json(&state, &payload),
-                    start_time,
-                };
-
-                let mapped_stream = crate::proxy::stream::pass_through_stream(
-                    Box::pin(res.bytes_stream()),
-                    Some(log_ctx),
-                );
-
-                let resp = Response::builder()
-                    .header(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")
-                    .header(header::CACHE_CONTROL, "no-cache, no-transform")
-                    .header(header::CONNECTION, "keep-alive")
-                    .body(Body::from_stream(crate::proxy::stream::attach_slot_guard(
-                        mapped_stream,
-                        _slot_guard,
-                    )))
-                    .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
-                return resp;
+            let merged = merge_sse_or_json_response(&body_text);
+            let parsed_json = if !upstream::valid_generation(&merged) {
+                None
             } else {
-                let body_text = res.text().await.unwrap_or_default();
-                let lat = start_time.elapsed().as_millis() as u64;
+                Some(merged)
+            };
 
-                let merged = merge_sse_or_json_response(&body_text);
-                let parsed_json = if merged.as_object().is_none_or(|m| m.is_empty()) {
-                    None
-                } else {
-                    Some(merged)
-                };
-
-                let (in_tok, out_tok, think_tok, cached_tok) = parsed_json
-                    .as_ref()
-                    .and_then(|v| v.get("response").unwrap_or(v).get("usageMetadata"))
-                    .map(|u| {
-                        (
-                            u.get("promptTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
-                            u.get("candidatesTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
-                            u.get("thoughtsTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
-                            u.get("cachedContentTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
-                        )
-                    })
-                    .unwrap_or((0, 0, 0, 0));
-
-                if let Some(val) = parsed_json {
-                    state.stats.record_detailed_request_full(
-                        "POST",
-                        "/v1beta/models:generateContent",
-                        &requested_model,
-                        200,
-                        in_tok.saturating_add(out_tok).saturating_add(think_tok),
-                        in_tok,
-                        out_tok,
-                        cached_tok,
-                        lat,
-                        &account.name,
-                        "",
-                        "",
-                        "",
-                        "",
-                        None,
-                    );
-                    let actual = val.get("response").unwrap_or(&val);
-                    return Json(actual.clone()).into_response();
-                } else {
-                    let (lang, standardized) = {
-                        let c = state.config.read();
-                        (c.language.clone(), c.standardized_error_handling)
-                    };
-                    let err_msg = format_amr_error_message(
-                        "Empty or invalid JSON response from upstream Gemini endpoint",
-                        StatusCode::BAD_GATEWAY,
-                        &lang,
-                        standardized,
-                    );
-                    state.stats.record_detailed_request(
-                        "POST",
-                        "/v1beta/models:generateContent",
-                        &requested_model,
-                        502,
-                        0,
-                        lat,
-                        &account.name,
-                        "",
-                        "",
-                        "",
-                        &body_text,
-                        Some(&err_msg),
-                    );
-                    return (
-                        StatusCode::BAD_GATEWAY,
-                        Json(json!({ "error": { "code": 502, "message": err_msg, "status": "BAD_GATEWAY" } })),
+            let (in_tok, out_tok, think_tok, cached_tok) = parsed_json
+                .as_ref()
+                .and_then(|v| v.get("response").unwrap_or(v).get("usageMetadata"))
+                .map(|u| {
+                    (
+                        u.get("promptTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                        u.get("candidatesTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                        u.get("thoughtsTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
+                        u.get("cachedContentTokenCount").and_then(|x| x.as_u64()).unwrap_or(0),
                     )
-                        .into_response();
-                }
+                })
+                .unwrap_or((0, 0, 0, 0));
+
+            if let Some(val) = parsed_json {
+                state.stats.record_detailed_request_full(
+                    "POST",
+                    "/v1beta/models:generateContent",
+                    &requested_model,
+                    200,
+                    in_tok.saturating_add(out_tok).saturating_add(think_tok),
+                    in_tok,
+                    out_tok,
+                    cached_tok,
+                    lat,
+                    &account.name,
+                    "",
+                    "",
+                    "",
+                    "",
+                    None,
+                );
+                return Json(val).into_response();
+            } else {
+                let (lang, standardized) = {
+                    let c = state.config.read();
+                    (c.language.clone(), c.standardized_error_handling)
+                };
+                let err_msg = format_amr_error_message(
+                    "Empty or invalid JSON response from upstream Gemini endpoint",
+                    StatusCode::BAD_GATEWAY,
+                    &lang,
+                    standardized,
+                );
+                state.stats.record_detailed_request(
+                    "POST",
+                    "/v1beta/models:generateContent",
+                    &requested_model,
+                    502,
+                    0,
+                    lat,
+                    &account.name,
+                    "",
+                    "",
+                    "",
+                    &body_text,
+                    Some(&err_msg),
+                );
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({ "error": { "code": 502, "message": err_msg, "status": "BAD_GATEWAY" } })),
+                )
+                    .into_response();
             }
         }
-
-        if (hit_429 || hit_auth || hit_server_or_net) && failover_enabled {
-            continue;
-        }
-        break;
     }
 
     let (lang, standardized) = {

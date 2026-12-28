@@ -1,9 +1,5 @@
-use super::{
-    apply_fingerprint, build_upstream_headers, build_upstream_headers_json,
-    format_amr_error_message, is_non_retryable_auth_block, model_rejection_message,
-    post_upstream_with_waf_retry,
-    refresh_account_token_and_save, AppState,
-};
+use super::{format_amr_error_message, model_rejection_message, AppState, upstream::{dispatch, Generation}};
+use super::apply_fingerprint;
 use crate::proxy::mappers::claude::ClaudeMessageResponse;
 use crate::proxy::mappers::openai::*;
 use crate::proxy::router::{
@@ -299,10 +295,6 @@ async fn execute_chat_request(
             effective_effort = Some(crate::proxy::router::ReasoningEffort::Low);
             effort_str = "low";
         }
-        let (platform_str, ide_ver) = {
-            let cfg = state.config.read();
-            (cfg.resolved_platform(), cfg.spoof_ide_version.clone())
-        };
         let mut payload_json = crate::proxy::antigravity::build_antigravity_payload(
             payload,
             &target_model,
@@ -310,293 +302,77 @@ async fn execute_chat_request(
             effective_effort,
         );
 
-        let client = match state.get_client_for_account(account) {
-            Ok(client) => client,
-            Err(_) => return (super::proxy_client_error(state), true),
-        };
-        let mut res_opt = None;
-        let req_token = account.api_key.clone();
-
         crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
-
-        let (
-            lock_prod,
-            cooldown_429,
-            cooldown_secs,
-            cooldown_jitter,
-            apply_jitter,
-            spoof_arch,
-            auto_rotate_fp,
-            max_concurrent,
-            pacing_ms,
-            waf_fold_retry,
-        ) = {
-            let cfg = state.config.read();
-            (
-                cfg.lock_production_endpoints,
-                cfg.cooldown_on_429,
-                cfg.cooldown_duration_secs,
-                cfg.cooldown_jitter_percent,
-                cfg.request_jitter,
-                cfg.spoof_arch.clone(),
-                cfg.auto_rotate_fp_on_limit,
-                cfg.max_concurrent_per_account,
-                cfg.request_pacing_ms,
-                cfg.waf_429_fold_retry,
-            )
-        };
-
-        let _slot_guard = state
-            .balancer
-            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
-            .await;
-
-        // Apply randomized timing jitter (15-45ms) to prevent synthetic millisecond cadence
-        if apply_jitter {
-            let jitter_ms = fastrand::u64(15..45);
-            tokio::time::sleep(std::time::Duration::from_millis(jitter_ms)).await;
-        }
-
-        let use_non_stream_generate = !is_streaming
-            && (target_model == "web-search"
-                || crate::proxy::antigravity::is_image_generation_model(&target_model));
-        let endpoints: &[&str] = if use_non_stream_generate {
-            if lock_prod {
-                &crate::proxy::antigravity::GENERATE_ENDPOINTS[..1]
-            } else {
-                &crate::proxy::antigravity::GENERATE_ENDPOINTS[..]
-            }
-        } else if lock_prod {
-            &crate::proxy::antigravity::STREAM_ENDPOINTS[..1]
-        } else {
-            &crate::proxy::antigravity::STREAM_ENDPOINTS[..]
-        };
-
-        for endpoint_url in endpoints {
-            let mut req_headers = if use_non_stream_generate {
-                build_upstream_headers_json(
-&req_token,
-platform_str,
-&ide_ver,
-&spoof_arch,
-&target_model,
-)
-            } else {
-                build_upstream_headers(
-&req_token,
-platform_str,
-&ide_ver,
-&spoof_arch,
-&target_model,
-)
-            };
-            super::apply_user_project_header(&mut req_headers, account.project_id.as_deref());
-
-            if let Ok(r) = post_upstream_with_waf_retry(
-                &client,
-                endpoint_url,
-                req_headers,
-                &mut payload_json,
-                waf_fold_retry,
-            )
-            .await
-            {
-                let s = r.status();
-                if s.is_success() {
-                    state.balancer.record_success(&account.id);
-                    res_opt = Some(r);
-                    break;
-                } else if s == StatusCode::TOO_MANY_REQUESTS
-                    || s == StatusCode::UNAUTHORIZED
-                    || s == StatusCode::FORBIDDEN
-                    || s.is_server_error()
-                {
-                    res_opt = Some(r);
-                    break;
-                } else {
-                    res_opt = Some(r);
-                    continue; // Try next endpoint only on 404 / non-5xx routing mismatch
-                }
-            }
-        }
-
-        let res = match res_opt {
-            Some(r) => r,
-            None => {
-                state.balancer.clear_probing(&account.id);
+        let mode = Generation::for_chat(&target_model, is_streaming);
+        let (res, _slot_guard) = match dispatch(state, account, &target_model, &mut payload_json, mode).await {
+            Ok(success) => success,
+            Err(failure) => {
+                let status = failure.status;
+                let is_auth_error = failure.auth;
+                let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
+                let error_msg = failure.message;
+                let err_text = failure.body;
                 let lat = start_time.elapsed().as_millis() as u64;
-                state.stats.record_request(
+                let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
+                state.stats.record_detailed_request(
                     "POST",
                     "/v1/chat/completions",
                     requested_model,
-                    502,
+                    status.as_u16(),
                     0,
                     lat,
+                    &account.name,
+                    effort_str,
+                    "Content-Type: application/json",
+                    &req_body_str,
+                    &err_text,
+                    Some(&error_msg),
                 );
-                return ((StatusCode::BAD_GATEWAY, Json(json!({"error": {"message": "Antigravity upstream connection failure"}}))).into_response(), true);
+
+                let return_status = if is_auth_error {
+                    StatusCode::BAD_GATEWAY
+                } else {
+                    status
+                };
+
+                let err_code = if is_auth_error {
+                    "upstream_token_expired".to_string()
+                } else if is_429 {
+                    "rate_limit_exceeded".to_string()
+                } else {
+                    "upstream_error".to_string()
+                };
+
+                let (lang, standardized) = {
+                    let c = state.config.read();
+                    (c.language.clone(), c.standardized_error_handling)
+                };
+                let helpful_msg = if is_auth_error {
+                    let raw = format!(
+                        "Upstream Google account token expired for '{}'. Upstream details: {}",
+                        account.name, error_msg
+                    );
+                    format_amr_error_message(&raw, StatusCode::UNAUTHORIZED, &lang, standardized)
+                } else {
+                    format_amr_error_message(&error_msg, return_status, &lang, standardized)
+                };
+
+                return (
+                    (
+                        return_status,
+                        Json(json!({
+                            "error": {
+                                "message": helpful_msg,
+                                "type": "upstream_error",
+                                "code": err_code
+                            }
+                        })),
+                    )
+                        .into_response(),
+                    failure.retryable,
+                );
             }
         };
-
-        let mut res_holder = Some(res);
-        let mut status = res_holder.as_ref().unwrap().status();
-        let mut is_429 = status == StatusCode::TOO_MANY_REQUESTS;
-        let mut is_auth_error =
-            status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
-        let mut pre_read_err_body: Option<String> = None;
-
-        // If auth error occurred, separate 403 VALIDATION_REQUIRED/SUBSCRIPTION_REQUIRED from expired OAuth tokens
-        if is_auth_error {
-            let mut should_refresh = account.refresh_token.is_some();
-            if status == StatusCode::FORBIDDEN {
-                if let Some(r) = res_holder.take() {
-                    let body = r.text().await.unwrap_or_default();
-                    if is_non_retryable_auth_block(status, &body) {
-                        should_refresh = false;
-                    }
-                    pre_read_err_body = Some(body);
-                }
-            }
-            if should_refresh {
-                log::info!(
-                    "Upstream token expired for {}, attempting automatic refresh",
-                    account.name
-                );
-                if let Some(fresh_token) = refresh_account_token_and_save(state, account).await {
-                    for endpoint_url in endpoints {
-                        let mut retry_headers = if use_non_stream_generate {
-                            build_upstream_headers_json(
-&fresh_token,
-platform_str,
-&ide_ver,
-&spoof_arch,
-&target_model,
-)
-                        } else {
-                            build_upstream_headers(
-&fresh_token,
-platform_str,
-&ide_ver,
-&spoof_arch,
-&target_model,
-)
-                        };
-                        super::apply_user_project_header(&mut retry_headers, account.project_id.as_deref());
-
-                        if let Ok(retry_res) = client
-                            .post(*endpoint_url)
-                            .headers(retry_headers)
-                            .json(&payload_json)
-                            .send()
-                            .await
-                        {
-                            status = retry_res.status();
-                            is_429 = status == StatusCode::TOO_MANY_REQUESTS;
-                            is_auth_error = status == StatusCode::UNAUTHORIZED
-                                || status == StatusCode::FORBIDDEN;
-                            res_holder = Some(retry_res);
-                            pre_read_err_body = None;
-                            if status.is_success() {
-                                state.balancer.record_success(&account.id);
-                                break;
-                            }
-                            if is_429 || is_auth_error {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if !status.is_success() {
-            state.balancer.clear_probing(&account.id);
-            let err_text = match pre_read_err_body {
-                Some(b) => b,
-                None => match res_holder.take() {
-                    Some(r) => r.text().await.unwrap_or_default(),
-                    None => String::new(),
-                },
-            };
-            let lat = start_time.elapsed().as_millis() as u64;
-
-            let error_msg = crate::proxy::antigravity::extract_clean_error_message(&err_text);
-
-            let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
-            state.stats.record_detailed_request(
-                "POST",
-                "/v1/chat/completions",
-                requested_model,
-                status.as_u16(),
-                0,
-                lat,
-                &account.name,
-                effort_str,
-                "Content-Type: application/json",
-                &req_body_str,
-                &err_text,
-                Some(&error_msg),
-            );
-
-            is_auth_error = crate::proxy::server::record_upstream_failure_and_lockout(
-                state,
-                account,
-                Some(requested_model),
-                status,
-                &err_text,
-                &error_msg,
-                is_auth_error,
-                is_non_retryable_auth_block(status, &err_text),
-                cooldown_429,
-                cooldown_secs,
-                cooldown_jitter,
-                auto_rotate_fp,
-            );
-
-            let return_status = if is_auth_error {
-                StatusCode::BAD_GATEWAY
-            } else {
-                status
-            };
-
-            let err_code = if is_auth_error {
-                "upstream_token_expired".to_string()
-            } else if is_429 {
-                "rate_limit_exceeded".to_string()
-            } else {
-                "upstream_error".to_string()
-            };
-
-            let (lang, standardized) = {
-                let c = state.config.read();
-                (c.language.clone(), c.standardized_error_handling)
-            };
-            let helpful_msg = if is_auth_error {
-                let raw = format!(
-                    "Upstream Google account token expired for '{}'. Upstream details: {}",
-                    account.name, error_msg
-                );
-                format_amr_error_message(&raw, StatusCode::UNAUTHORIZED, &lang, standardized)
-            } else {
-                format_amr_error_message(&error_msg, return_status, &lang, standardized)
-            };
-
-            return (
-                (
-                    return_status,
-                    Json(json!({
-                        "error": {
-                            "message": helpful_msg,
-                            "type": "upstream_error",
-                            "code": err_code
-                        }
-                    })),
-                )
-                    .into_response(),
-                is_429 || is_auth_error || status.is_server_error(),
-            );
-        }
-
-        let res = res_holder.expect("success response");
         if is_streaming {
             let stream_id = format!("chatcmpl-{}", uuid::Uuid::new_v4().simple());
             let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
@@ -637,14 +413,11 @@ platform_str,
         } else {
             let body_text = res.text().await.unwrap_or_default();
             let merged = crate::proxy::server::merge_sse_or_json_response(&body_text);
-            let actual = merged.get("response").unwrap_or(&merged);
-            if let Some(tt) = actual
-                .get("usageMetadata")
-                .and_then(|u| u.get("thoughtsTokenCount"))
-                .and_then(|v| v.as_u64())
-            {
-                state.stats.record_thinking_tokens(tt);
+            if !super::upstream::valid_generation(&merged) {
+                let message = super::upstream::invalid_generation_message(state, "/v1/chat/completions", requested_model, start_time);
+                return ((StatusCode::BAD_GATEWAY, Json(json!({"error":{"message":message,"type":"upstream_error"}}))).into_response(), false);
             }
+            let thinking = merged["usageMetadata"]["thoughtsTokenCount"].as_u64().unwrap_or(0);
             let oai_resp =
                 crate::proxy::antigravity::convert_antigravity_response_to_openai(&merged, &target_model);
             let in_tok = oai_resp.usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
@@ -684,7 +457,7 @@ platform_str,
                     "/v1/chat/completions",
                     requested_model,
                     422,
-                    in_tok + out_tok,
+                    in_tok.saturating_add(out_tok).saturating_add(thinking),
                     in_tok,
                     out_tok,
                     cached_tok,
@@ -718,7 +491,7 @@ platform_str,
                     "/v1/chat/completions",
                     requested_model,
                     200,
-                    in_tok + out_tok,
+                    in_tok.saturating_add(out_tok).saturating_add(thinking),
                     in_tok,
                     out_tok,
                     cached_tok,
@@ -798,16 +571,6 @@ platform_str,
 
         let status = res.status();
         let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
-        let mut is_auth_error = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
-        let (cooldown_429, cooldown_secs, cooldown_jitter) = {
-            let cfg = state.config.read();
-            (
-                cfg.cooldown_on_429,
-                cfg.cooldown_duration_secs,
-                cfg.cooldown_jitter_percent,
-            )
-        };
-
         if !status.is_success() {
             let err_text = res.text().await.unwrap_or_default();
             let lat = start_time.elapsed().as_millis() as u64;
@@ -830,19 +593,14 @@ platform_str,
                 Some(&error_msg),
             );
 
-            is_auth_error = crate::proxy::server::record_upstream_failure_and_lockout(
+            let is_auth_error = crate::proxy::server::record_upstream_failure_and_lockout(
                 state,
                 account,
                 Some(requested_model),
                 status,
                 &err_text,
                 &error_msg,
-                is_auth_error,
-                false,
-                cooldown_429,
-                cooldown_secs,
-                cooldown_jitter,
-                false,
+                None,
             );
 
             let return_status = if is_auth_error {
@@ -1076,15 +834,6 @@ platform_str,
             if status.is_success() {
                 state.balancer.record_success(&account.id);
             } else {
-                let (cd_429, cd_secs, cd_jit, rot_fp) = {
-                    let cfg = state.config.read();
-                    (
-                        cfg.cooldown_on_429,
-                        cfg.cooldown_duration_secs,
-                        cfg.cooldown_jitter_percent,
-                        cfg.auto_rotate_fp_on_limit,
-                    )
-                };
                 let clean = crate::proxy::antigravity::extract_clean_error_message(&text);
                 crate::proxy::server::record_upstream_failure_and_lockout(
                     state,
@@ -1093,12 +842,7 @@ platform_str,
                     status,
                     &text,
                     &clean,
-                    is_auth,
-                    false,
-                    cd_429,
-                    cd_secs,
-                    cd_jit,
-                    rot_fp,
+                    None,
                 );
             }
             let (total, input, output, cached) = if status.is_success() {

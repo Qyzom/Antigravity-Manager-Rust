@@ -400,25 +400,22 @@ impl LoadBalancer {
                 _ => (max_quarantine_secs.max(30) as f64, HealthStage::Quarantine),
             };
 
-            // If upstream gave a short explicit retry hint (e.g. 2s-20s), honor it instead of locking 5m
+            // Explicit delays override the local ladder. Jitter must never shorten them.
             if let Some(hint) = retry_after_secs {
-                let capped = hint.clamp(1, max_quarantine_secs.max(30)) as f64;
-                if capped < base_secs {
-                    base_secs = capped;
-                    if capped <= 5.0 {
-                        stage = HealthStage::SoftPause;
-                    } else if capped <= 20.0 {
-                        stage = HealthStage::Backoff;
-                    } else if capped <= 90.0 {
-                        stage = HealthStage::Cooldown;
-                    }
-                }
+                let delay = hint.clamp(1, 30 * 86400);
+                base_secs = delay as f64;
+                stage = match delay {
+                    ..=5 => HealthStage::SoftPause,
+                    6..=20 => HealthStage::Backoff,
+                    21..=90 => HealthStage::Cooldown,
+                    _ => HealthStage::Quarantine,
+                };
             }
 
             // Apply randomized jitter (e.g. ±15%)
             let jitter_ratio = (jitter_pct as f64).clamp(0.0, 50.0) / 100.0;
             let factor = 1.0 + (fastrand::f64() * 2.0 - 1.0) * jitter_ratio;
-            let final_secs = (base_secs * factor).max(1.0);
+            let final_secs = if retry_after_secs.is_some() { base_secs } else { (base_secs * factor).max(1.0) };
             let expiry = now + std::time::Duration::from_secs_f64(final_secs);
 
             record.stage = stage;

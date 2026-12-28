@@ -2414,6 +2414,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn multiline_cloud_code_events_reach_both_chat_adapters() {
+        use amr::proxy::stream::{process_antigravity_to_claude_stream, process_antigravity_to_openai_stream};
+        use bytes::Bytes;
+        use futures_util::StreamExt;
+        let source = || Box::pin(futures_util::stream::iter([Ok(Bytes::from_static(
+            b": heartbeat\r\n\r\ndata: {\"response\":{\r\ndata: \"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hello\"}]},\"finishReason\":\"STOP\"}]}}"
+        ))]));
+        let openai = process_antigravity_to_openai_stream(source(), "chat".into(), "test".into(), None);
+        let claude = process_antigravity_to_claude_stream(source(), "msg".into(), "test".into(), None);
+        for (mut stream, terminator) in [(openai.boxed(), "data: [DONE]"), (claude.boxed(), "event: message_stop")] {
+            let mut output = String::new();
+            while let Some(item) = stream.next().await {
+                output.push_str(std::str::from_utf8(&item.unwrap()).unwrap());
+            }
+            assert_eq!(output.matches("hello").count(), 1);
+            assert_eq!(output.matches(terminator).count(), 1);
+        }
+    }
+
+    #[tokio::test]
     async fn test_sse_stream_preserves_split_multibyte_utf8() {
         use amr::proxy::stream::process_antigravity_to_openai_stream;
         use bytes::Bytes;

@@ -101,7 +101,7 @@ pub fn convert_antigravity_response_to_claude(raw: &Value, model: &str) -> Value
     }
     content_blocks.extend(tool_use_blocks.iter().cloned());
 
-    let is_explicit_safety = matches!(
+    let is_explicit_safety = actual["promptFeedback"]["blockReason"].is_string() || matches!(
         finish_reason_raw,
         Some("SAFETY" | "RECITATION" | "PROHIBITED_CONTENT" | "BLOCKLIST" | "SPII")
     );
@@ -238,7 +238,7 @@ pub fn convert_antigravity_response_to_openai(raw: &Value, model: &str) -> OpenA
 
     let finish_reason = if !tool_calls.is_empty() {
         Some("tool_calls".to_string())
-    } else if is_thought_only_safety_stop {
+    } else if is_thought_only_safety_stop || actual["promptFeedback"]["blockReason"].is_string() {
         Some("content_filter".to_string())
     } else {
         Some(

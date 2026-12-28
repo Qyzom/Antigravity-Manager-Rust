@@ -1,4 +1,5 @@
 pub mod claude;
+pub(crate) mod gemini;
 pub mod openai;
 pub mod sse_buffer;
 

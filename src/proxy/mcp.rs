@@ -278,7 +278,7 @@ async fn execute_mcp_web_search(state: &AppState, payload: &Value) -> String {
 
     let max_results = state.config.read().mcp_search_max_results.clamp(1, 25) as usize;
     let target_model = crate::proxy::audio::pick_dynamic_gemini_model(state, "search", None);
-    let res = crate::proxy::audio::execute_generate_content(state, &target_model, &target_model, |acc| {
+    let res = crate::proxy::server::upstream::execute_generate_content(state, &target_model, |acc| {
         crate::proxy::antigravity::build_web_search_payload(query, None, &target_model, acc.project_id.as_deref())
     })
     .await;

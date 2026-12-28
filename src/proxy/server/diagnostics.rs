@@ -667,7 +667,7 @@ pub async fn run_diagnostic_check(state: &AppState, model_id: &str) -> (u16, u64
         let wav_data = crate::proxy::audio::wrap_pcm_in_wav(&sample_pcm, 16000, 1, 16);
         let base64_audio = base64::engine::general_purpose::STANDARD.encode(&wav_data);
         let gemini_model = crate::proxy::audio::pick_dynamic_gemini_model(state, "chat", Some(model_id));
-        let res = crate::proxy::audio::execute_generate_content(state, &gemini_model, &gemini_model, |acc| {
+        let res = crate::proxy::server::upstream::execute_generate_content(state, &gemini_model, |acc| {
             let project_id = acc
                 .project_id
                 .clone()

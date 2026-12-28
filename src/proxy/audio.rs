@@ -9,11 +9,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Instant;
 
-use crate::config::UpstreamAccount;
-use crate::proxy::antigravity::{
-    extract_clean_error_message, normalize_antigravity_upstream_model, GENERATE_ENDPOINTS,
-};
-use crate::proxy::server::{build_upstream_headers_json, AppState};
+use crate::proxy::antigravity::normalize_antigravity_upstream_model;
+use crate::proxy::server::{upstream::execute_generate_content, AppState};
 
 /// Audio MIME type detection from file extension
 pub fn detect_audio_mime(filename: &str) -> &'static str {
@@ -107,239 +104,6 @@ pub(crate) fn wrap_pcm_in_wav(pcm_data: &[u8], sample_rate: u32, channels: u16, 
     wav.extend_from_slice(&data_size.to_le_bytes());
     wav.extend_from_slice(pcm_data);
     wav
-}
-
-/// Shared non-streaming upstream executor for `v1internal:generateContent` with automatic OAuth refresh, 429 failover, and balancer telemetry.
-pub(crate) async fn execute_generate_content(
-    state: &AppState,
-    model_hint: &str,
-    target_model_for_headers: &str,
-    build_payload: impl Fn(&UpstreamAccount) -> Value,
-) -> Result<(Value, String), (StatusCode, String)> {
-    let session_id = uuid::Uuid::new_v4().to_string();
-    let failover_enabled = state.config.read().failover_on_429;
-    let max_attempts = if failover_enabled { 5 } else { 1 };
-    let mut excluded_ids: Vec<String> = Vec::new();
-    let mut final_err: Option<(StatusCode, String)> = None;
-
-    for _attempt in 0..max_attempts {
-        let mut account = {
-            let cfg = state.config.read();
-            match state.balancer.select_account_excluding(
-                &cfg,
-                model_hint,
-                Some(&session_id),
-                &excluded_ids,
-            ) {
-                Ok(acc) => acc,
-                Err(e) => {
-                    if let Some(prev) = final_err {
-                        return Err(prev);
-                    }
-                    let status = match e {
-                        crate::proxy::balancer::RoutingError::NoAccounts => StatusCode::SERVICE_UNAVAILABLE,
-                        _ => StatusCode::TOO_MANY_REQUESTS,
-                    };
-                    return Err((status, format!("{}", e)));
-                }
-            }
-        };
-        excluded_ids.push(account.id.clone());
-
-        let (
-            platform_str,
-            ide_ver,
-            spoof_arch,
-            lock_prod,
-            cooldown_429,
-            cooldown_secs,
-            cooldown_jitter,
-            auto_rotate_fp,
-            max_concurrent,
-            pacing_ms,
-            lang,
-            standardized,
-        ) = {
-            let cfg = state.config.read();
-            (
-                cfg.resolved_platform(),
-                cfg.spoof_ide_version.clone(),
-                cfg.spoof_arch.clone(),
-                cfg.lock_production_endpoints,
-                cfg.cooldown_on_429,
-                cfg.cooldown_duration_secs,
-                cfg.cooldown_jitter_percent,
-                cfg.auto_rotate_fp_on_limit,
-                cfg.max_concurrent_per_account,
-                cfg.request_pacing_ms,
-                cfg.language.clone(),
-                cfg.standardized_error_handling,
-            )
-        };
-
-        let _slot_guard = state
-            .balancer
-            .acquire_account_slot(&account.id, max_concurrent, pacing_ms)
-            .await;
-
-        let client = state.get_client_for_account(&account).map_err(|_| (StatusCode::BAD_GATEWAY, "Invalid account proxy configuration".to_string()))?;
-
-        let endpoints: &[&str] = if lock_prod {
-            &GENERATE_ENDPOINTS[..1]
-        } else {
-            &GENERATE_ENDPOINTS[..]
-        };
-
-        let mut payload = build_payload(&account);
-        crate::proxy::antigravity::align_official_envelope(&mut payload);
-        let mut last_res: Option<wreq::Response> = None;
-
-        for endpoint_url in endpoints {
-            let mut headers = build_upstream_headers_json(
-&account.api_key,
-platform_str,
-&ide_ver,
-&spoof_arch,
-target_model_for_headers,
-);
-            crate::proxy::server::apply_user_project_header(&mut headers, account.project_id.as_deref());
-
-            match client
-                .post(*endpoint_url)
-                .headers(headers)
-                .json(&payload)
-                .send()
-                .await
-            {
-                Ok(r) => {
-                    let s = r.status();
-                    if s.is_success() {
-                        state.balancer.record_success(&account.id);
-                        let parsed = r.json::<Value>().await.map_err(|e| {
-                            state.balancer.clear_probing(&account.id);
-                            (
-                                StatusCode::BAD_GATEWAY,
-                                format!("Invalid JSON response from Antigravity upstream: {}", e),
-                            )
-                        })?;
-                        return Ok((parsed, account.name));
-                    }
-                    last_res = Some(r);
-                    if s == StatusCode::TOO_MANY_REQUESTS {
-                        break;
-                    }
-                }
-                Err(_) => continue,
-            }
-        }
-
-        // Automatic OAuth token refresh on 401/403
-        if let Some(ref res_ref) = last_res {
-            let s = res_ref.status();
-            if (s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN)
-                && account.refresh_token.is_some()
-            {
-                if let Some(fresh_token) = crate::proxy::server::refresh_account_token_and_save(state, &account).await {
-                        account.api_key = fresh_token;
-
-                        for endpoint_url in endpoints {
-                            let mut headers = build_upstream_headers_json(
-&account.api_key,
-platform_str,
-&ide_ver,
-&spoof_arch,
-target_model_for_headers,
-);
-            crate::proxy::server::apply_user_project_header(&mut headers, account.project_id.as_deref());
-                            if let Ok(retry_res) = client
-                                .post(*endpoint_url)
-                                .headers(headers)
-                                .json(&payload)
-                                .send()
-                                .await
-                            {
-                                if retry_res.status().is_success() {
-                                    state.balancer.record_success(&account.id);
-                                    let parsed = retry_res.json::<Value>().await.map_err(|e| {
-                                        state.balancer.clear_probing(&account.id);
-                                        (
-                                            StatusCode::BAD_GATEWAY,
-                                            format!(
-                                                "Invalid JSON response from Antigravity upstream: {}",
-                                                e
-                                            ),
-                                        )
-                                    })?;
-                                    return Ok((parsed, account.name));
-                                }
-                                let rs = retry_res.status();
-                                last_res = Some(retry_res);
-                                if rs == StatusCode::TOO_MANY_REQUESTS {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-            }
-        }
-
-        match last_res {
-            Some(r) => {
-                let status = r.status();
-                let raw_err = r.text().await.unwrap_or_default();
-                let clean_msg = extract_clean_error_message(&raw_err);
-                let is_429 = status == StatusCode::TOO_MANY_REQUESTS;
-                let is_auth = status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN;
-
-                let is_non_retryable =
-                    crate::proxy::server::is_non_retryable_auth_block(status, &raw_err);
-
-                crate::proxy::server::record_upstream_failure_and_lockout(
-                    state,
-                    &account,
-                    Some(model_hint),
-                    status,
-                    &raw_err,
-                    &clean_msg,
-                    is_auth,
-                    is_non_retryable,
-                    cooldown_429,
-                    cooldown_secs,
-                    cooldown_jitter,
-                    auto_rotate_fp,
-                );
-
-                let formatted = crate::proxy::server::format_amr_error_message(
-                    &clean_msg,
-                    status,
-                    &lang,
-                    standardized,
-                );
-                if (is_429 || (is_auth && !is_non_retryable)) && failover_enabled {
-                    final_err = Some((status, formatted));
-                    continue;
-                }
-                return Err((status, formatted));
-            }
-            None => {
-                state.balancer.clear_probing(&account.id);
-                let err_pair = (
-                    StatusCode::BAD_GATEWAY,
-                    "Network error reaching Antigravity upstream".to_string(),
-                );
-                if failover_enabled && _attempt + 1 < max_attempts {
-                    final_err = Some(err_pair);
-                    continue;
-                }
-                return Err(err_pair);
-            }
-        }
-    }
-
-    Err(final_err.unwrap_or((
-        StatusCode::BAD_GATEWAY,
-        "Network error reaching Antigravity upstream".to_string(),
-    )))
 }
 
 fn error_response(status: StatusCode, message: String, code: &str) -> Response {
@@ -502,13 +266,13 @@ pub async fn handle_audio_transcriptions(
 
     let gemini_model = pick_dynamic_gemini_model(&state, "chat", Some(&model_name));
 
-    let res = execute_generate_content(&state, &gemini_model, &gemini_model, |acc| {
+    let res = execute_generate_content(&state, &gemini_model, |acc| {
         let project_id = acc
             .project_id
             .clone()
             .unwrap_or_else(|| "aicode-consumers".to_string());
         let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, 1);
-        let mut payload = json!({
+        json!({
             "project": project_id,
             "requestId": request_id,
             "request": {
@@ -531,9 +295,7 @@ pub async fn handle_audio_transcriptions(
             "model": gemini_model,
             "userAgent": "antigravity",
             "requestType": "agent",
-        });
-        crate::proxy::antigravity::align_official_envelope(&mut payload);
-        payload
+        })
     })
     .await;
 

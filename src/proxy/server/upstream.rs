@@ -1,0 +1,459 @@
+//! One account attempt. Account selection and client-facing error formats belong to callers.
+use super::{
+    apply_user_project_header, build_upstream_headers, build_upstream_headers_json,
+    is_non_retryable_auth_block, post_upstream_with_waf_retry, refresh_account_token, AppState,
+    RefreshError,
+};
+use crate::config::UpstreamAccount;
+use crate::proxy::{antigravity, balancer::AccountSlotGuard};
+use axum::http::StatusCode;
+use serde_json::Value;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Generation {
+    Stream,
+    Json,
+    // Audio, MCP and diagnostic requests always use generateContent without prompt retries.
+    Utility,
+}
+
+impl Generation {
+    pub(crate) fn for_chat(model: &str, streaming: bool) -> Self {
+        if !streaming && (model == "web-search" || antigravity::is_image_generation_model(model)) {
+            Self::Json
+        } else {
+            Self::Stream
+        }
+    }
+
+    fn endpoints(self, production_only: bool) -> &'static [&'static str] {
+        let all = match self {
+            Self::Stream => &antigravity::STREAM_ENDPOINTS,
+            _ => &antigravity::GENERATE_ENDPOINTS,
+        };
+        if production_only {
+            &all[..1]
+        } else {
+            all
+        }
+    }
+}
+
+pub(crate) struct Failure {
+    pub status: StatusCode,
+    pub body: String,
+    pub message: String,
+    pub auth: bool,
+    pub retryable: bool,
+}
+
+impl Failure {
+    fn gateway(message: &str, retryable: bool) -> Self {
+        Self {
+            status: StatusCode::BAD_GATEWAY,
+            body: String::new(),
+            message: message.into(),
+            auth: false,
+            retryable,
+        }
+    }
+
+    pub(crate) fn formatted(&self, state: &AppState) -> String {
+        let cfg = state.config.read();
+        super::format_amr_error_message(
+            &self.message,
+            self.status,
+            &cfg.language,
+            cfg.standardized_error_handling,
+        )
+    }
+}
+
+pub(super) fn valid_generation(value: &Value) -> bool {
+    value.get("error").is_none()
+        && (value["candidates"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty())
+            || value["promptFeedback"].is_object())
+}
+
+pub(super) fn invalid_generation_message(
+    state: &AppState,
+    path: &str,
+    model: &str,
+    start: std::time::Instant,
+) -> String {
+    let error = Failure::gateway("Empty or invalid generation response from upstream", false);
+    state.stats.record_request(
+        "POST",
+        path,
+        model,
+        502,
+        0,
+        start.elapsed().as_millis() as u64,
+    );
+    error.formatted(state)
+}
+
+fn may_refresh(status: StatusCode, body: &str) -> bool {
+    matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+        && !is_non_retryable_auth_block(status, body)
+}
+
+fn retry_after(value: &str) -> Option<u64> {
+    let value = value.trim();
+    let seconds = value.parse().ok().or_else(|| {
+        let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+        u64::try_from(date.timestamp() - chrono::Utc::now().timestamp()).ok()
+    })?;
+    Some(seconds.clamp(1, 86400 * 30))
+}
+
+pub(crate) async fn dispatch(
+    state: &AppState,
+    account: &UpstreamAccount,
+    model: &str,
+    payload: &mut Value,
+    mode: Generation,
+) -> Result<(wreq::Response, AccountSlotGuard), Failure> {
+    let endpoints = mode.endpoints(state.config.read().lock_production_endpoints);
+    dispatch_to(state, account, model, payload, mode, endpoints).await
+}
+
+async fn dispatch_to(
+    state: &AppState,
+    account: &UpstreamAccount,
+    model: &str,
+    payload: &mut Value,
+    mode: Generation,
+    endpoints: &[&str],
+) -> Result<(wreq::Response, AccountSlotGuard), Failure> {
+    let client = state.get_client_for_account(account).map_err(|_| {
+        state.balancer.clear_probing(&account.id);
+        Failure::gateway("Invalid account proxy configuration", true)
+    })?;
+    let (limit, pacing, jitter, fold, platform, version, arch) = {
+        let cfg = state.config.read();
+        (
+            cfg.max_concurrent_per_account,
+            cfg.request_pacing_ms,
+            cfg.request_jitter,
+            cfg.waf_429_fold_retry,
+            cfg.resolved_platform(),
+            cfg.spoof_ide_version.clone(),
+            cfg.spoof_arch.clone(),
+        )
+    };
+    let guard = state
+        .balancer
+        .acquire_account_slot(&account.id, limit, pacing)
+        .await;
+    if jitter && mode != Generation::Utility {
+        tokio::time::sleep(std::time::Duration::from_millis(fastrand::u64(15..45))).await;
+    }
+    let headers = |token: &str| {
+        let build = if mode == Generation::Stream {
+            build_upstream_headers
+        } else {
+            build_upstream_headers_json
+        };
+        let mut headers = build(token, platform, &version, &arch, model);
+        apply_user_project_header(&mut headers, account.project_id.as_deref());
+        headers
+    };
+    let mut fresh: Option<String> = None;
+    for (index, endpoint) in endpoints.iter().enumerate() {
+        loop {
+            let token = fresh.as_deref().unwrap_or(&account.api_key);
+            let allow_fold = fold && mode != Generation::Utility && fresh.is_none();
+            let response = match post_upstream_with_waf_retry(
+                &client,
+                endpoint,
+                headers(token),
+                payload,
+                allow_fold,
+            )
+            .await
+            {
+                Ok(response) => response,
+                Err(e) if e.is_connect() && index + 1 < endpoints.len() => break,
+                Err(_) => {
+                    state.balancer.clear_probing(&account.id);
+                    return Err(Failure::gateway(
+                        "Antigravity upstream connection failure",
+                        true,
+                    ));
+                }
+            };
+            let status = response.status();
+            if status.is_success() {
+                state.balancer.record_success(&account.id);
+                return Ok((response, guard));
+            }
+            if status == StatusCode::NOT_FOUND && index + 1 < endpoints.len() {
+                break;
+            }
+            let delay = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(retry_after);
+            let body = response.text().await.unwrap_or_default();
+            if fresh.is_none() && account.refresh_token.is_some() && may_refresh(status, &body) {
+                match refresh_account_token(state, account).await {
+                    Ok(token) => {
+                        fresh = Some(token);
+                        continue;
+                    }
+                    Err(RefreshError::Unavailable) => {
+                        state.balancer.clear_probing(&account.id);
+                        return Err(Failure::gateway("Account token refresh unavailable", true));
+                    }
+                    Err(RefreshError::Rejected) => {}
+                }
+            }
+            state.balancer.clear_probing(&account.id);
+            let message = antigravity::extract_clean_error_message(&body);
+            let auth = super::record_upstream_failure_and_lockout(
+                state,
+                account,
+                Some(model),
+                status,
+                &body,
+                &message,
+                delay,
+            );
+            let retryable =
+                auth || status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
+            return Err(Failure {
+                status,
+                body,
+                message,
+                auth,
+                retryable,
+            });
+        }
+    }
+    state.balancer.clear_probing(&account.id);
+    Err(Failure::gateway("No upstream endpoint configured", false))
+}
+
+/// Shared non-streaming upstream executor for `v1internal:generateContent` with automatic OAuth refresh, 429 failover, and balancer telemetry.
+pub(crate) async fn execute_generate_content(
+    state: &AppState,
+    model_hint: &str,
+    build_payload: impl Fn(&UpstreamAccount) -> Value,
+) -> Result<(Value, String), (StatusCode, String)> {
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let failover_enabled = state.config.read().failover_on_429;
+    let max_attempts = if failover_enabled { 5 } else { 1 };
+    let mut excluded_ids: Vec<String> = Vec::new();
+    let mut final_err: Option<(StatusCode, String)> = None;
+
+    for _attempt in 0..max_attempts {
+        let account = {
+            let cfg = state.config.read();
+            match state.balancer.select_account_excluding(
+                &cfg,
+                model_hint,
+                Some(&session_id),
+                &excluded_ids,
+            ) {
+                Ok(acc) => acc,
+                Err(e) => {
+                    if let Some(prev) = final_err {
+                        return Err(prev);
+                    }
+                    let status = match e {
+                        crate::proxy::balancer::RoutingError::NoAccounts => {
+                            StatusCode::SERVICE_UNAVAILABLE
+                        }
+                        _ => StatusCode::TOO_MANY_REQUESTS,
+                    };
+                    return Err((status, format!("{}", e)));
+                }
+            }
+        };
+        excluded_ids.push(account.id.clone());
+
+        let mut payload = build_payload(&account);
+        antigravity::align_official_envelope(&mut payload);
+        match dispatch(
+            state,
+            &account,
+            model_hint,
+            &mut payload,
+            Generation::Utility,
+        )
+        .await
+        {
+            Ok((response, _slot)) => {
+                let parsed = response.json::<Value>().await.map_err(|_| {
+                    let error =
+                        Failure::gateway("Invalid JSON response from Antigravity upstream", false);
+                    (error.status, error.formatted(state))
+                })?;
+                return Ok((parsed, account.name));
+            }
+            Err(error) => {
+                let result = (error.status, error.formatted(state));
+                if !failover_enabled
+                    || !error.retryable
+                    || is_non_retryable_auth_block(error.status, &error.body)
+                {
+                    return Err(result);
+                }
+                final_err = Some(result);
+            }
+        }
+    }
+
+    Err(final_err.unwrap_or((
+        StatusCode::BAD_GATEWAY,
+        "Network error reaching Antigravity upstream".to_string(),
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{sync::Arc, time::Duration};
+
+    #[tokio::test]
+    async fn dispatch_retries_only_routing_misses_and_refreshable_auth() {
+        use axum::{http::HeaderMap, routing::post, Router};
+        let attempts = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let log = attempts.clone();
+        let router = Router::new().route(
+            "/{kind}",
+            post(move |uri: axum::http::Uri, headers: HeaderMap| {
+                let log = log.clone();
+                async move {
+                    let token = headers["authorization"].to_str().unwrap();
+                    log.lock().push((uri.path().to_string(), token.to_string()));
+                    let status = match uri.path() {
+                        "/missing" => StatusCode::NOT_FOUND,
+                        "/invalid" => StatusCode::BAD_REQUEST,
+                        "/limited" => StatusCode::TOO_MANY_REQUESTS,
+                        "/refresh" if token == "Bearer old" => StatusCode::UNAUTHORIZED,
+                        _ => StatusCode::OK,
+                    };
+                    (status, [("retry-after", "47")], "{}")
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let mut account = UpstreamAccount {
+            api_key: "old".into(),
+            refresh_token: Some("mock".into()),
+            ..Default::default()
+        };
+        let mut current = account.clone();
+        current.api_key = "new".into();
+        let cfg = crate::config::AppConfig {
+            accounts: vec![current],
+            max_concurrent_per_account: 1,
+            request_pacing_ms: 0,
+            request_jitter: false,
+            cooldown_on_429: true,
+            auto_rotate_fp_on_limit: false,
+            waf_429_fold_retry: true,
+            ..Default::default()
+        };
+        let state = AppState {
+            config: Arc::new(parking_lot::RwLock::new(cfg)),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Default::default(),
+            proxy_clients: Default::default(),
+        };
+        let mut body = serde_json::json!({"request":{"systemInstruction":{"parts":[{"text":"hello"}]},"contents":[{"role":"user","parts":[{"text":"test"}]}]}});
+        let first = format!("{base}/missing");
+        let second = format!("{base}/refresh");
+        let (_, slot) = dispatch_to(
+            &state,
+            &account,
+            "test",
+            &mut body,
+            Generation::Stream,
+            &[&first, &second],
+        )
+        .await
+        .ok()
+        .unwrap();
+        assert_eq!(
+            *attempts.lock(),
+            [
+                ("/missing".into(), "Bearer old".into()),
+                ("/refresh".into(), "Bearer old".into()),
+                ("/refresh".into(), "Bearer new".into())
+            ]
+        );
+        assert!(tokio::time::timeout(
+            Duration::from_millis(10),
+            state.balancer.acquire_account_slot(&account.id, 1, 0)
+        )
+        .await
+        .is_err());
+        drop(slot);
+        account.refresh_token = None;
+        for (path, status) in [("invalid", 400), ("limited", 429)] {
+            attempts.lock().clear();
+            let url = format!("{base}/{path}");
+            let error = dispatch_to(
+                &state,
+                &account,
+                "test",
+                &mut body,
+                Generation::Stream,
+                &[&url, &second],
+            )
+            .await
+            .err()
+            .unwrap();
+            assert_eq!(error.status.as_u16(), status);
+            assert_eq!(attempts.lock().len(), 1);
+            assert_eq!(error.retryable, status == 429);
+        }
+        assert!(matches!(
+            state.balancer.get_health_status(&account.id).2,
+            Some(45..=47)
+        ));
+        assert!(body["request"]["systemInstruction"].is_object());
+        server.abort();
+    }
+
+    #[test]
+    fn routing_preserves_stream_for_buffered_chat() {
+        assert!(Generation::for_chat("gemini", false) == Generation::Stream);
+        assert!(Generation::for_chat("web-search", false) == Generation::Json);
+        assert!(Generation::for_chat("web-search", true) == Generation::Stream);
+        for mode in [Generation::Stream, Generation::Json, Generation::Utility] {
+            assert_eq!(mode.endpoints(true), &mode.endpoints(false)[..1]);
+        }
+    }
+
+    #[test]
+    fn refresh_only_expired_credentials() {
+        assert!(may_refresh(StatusCode::UNAUTHORIZED, "expired"));
+        for status in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN] {
+            assert!(!may_refresh(status, "VALIDATION_REQUIRED"));
+            assert!(!may_refresh(status, "TOS_VIOLATION"));
+        }
+        assert!(!may_refresh(StatusCode::TOO_MANY_REQUESTS, ""));
+    }
+
+    #[test]
+    fn retry_after_handles_http_dates_and_seconds() {
+        assert_eq!(retry_after(" 42 "), Some(42));
+        assert_eq!(retry_after("invalid"), None);
+        let future = chrono::Utc::now() + chrono::Duration::seconds(90);
+        assert!(matches!(
+            retry_after(&future.format("%a, %d %b %Y %T GMT").to_string()),
+            Some(88..=90)
+        ));
+    }
+}

@@ -4,20 +4,35 @@ use serde_json::Value;
 
 const MAX_SSE_BUFFER_BYTES: usize = 4 * 1024 * 1024;
 
+/// A blank line ends an SSE event. Multiple data fields form one payload.
+pub(crate) fn event_data(frame: &str) -> std::borrow::Cow<'_, str> {
+    let mut lines = frame.lines().filter_map(|line| line.strip_prefix("data:"))
+        .map(|s| s.strip_prefix(' ').unwrap_or(s));
+    let mut data = std::borrow::Cow::Borrowed(lines.next().unwrap_or_default());
+    for line in lines {
+        data.to_mut().push('\n');
+        data.to_mut().push_str(line);
+    }
+    data
+}
+
 /// Byte-level SSE frame buffer that preserves split multi-byte UTF-8 sequences across TCP chunks.
 pub(crate) struct SseByteBuffer {
     buf: Vec<u8>,
+    scanned: usize,
 }
 
 impl SseByteBuffer {
     pub(crate) fn new() -> Self {
         Self {
             buf: Vec::with_capacity(4096),
+            scanned: 0,
         }
     }
 
     pub(crate) fn push_bytes(&mut self, bytes: &[u8]) {
         if self.buf.len() + bytes.len() > MAX_SSE_BUFFER_BYTES {
+            self.scanned = 0;
             log::warn!(
                 "SSE buffer exceeded {} bytes without frame boundary; trimming oldest data",
                 MAX_SSE_BUFFER_BYTES
@@ -38,7 +53,13 @@ impl SseByteBuffer {
     }
 
     pub(crate) fn next_frame(&mut self) -> Option<String> {
-        let pos = self.buf.windows(2).position(|w| w == b"\n\n")?;
+        // A delimiter can straddle two TCP reads. Revisit only the final byte.
+        let Some(offset) = self.buf[self.scanned..].windows(2).position(|w| w == b"\n\n") else {
+            self.scanned = self.buf.len().saturating_sub(1);
+            return None;
+        };
+        let pos = self.scanned + offset;
+        self.scanned = 0;
         let frame = String::from_utf8_lossy(&self.buf[..pos]).into_owned();
         self.buf.drain(..pos + 2);
         Some(frame)
