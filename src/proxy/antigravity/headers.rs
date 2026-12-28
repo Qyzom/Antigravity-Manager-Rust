@@ -2,8 +2,9 @@ use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
-pub const OFFICIAL_HUB_VERSION: &str = "2.38.0";
-pub const OFFICIAL_HUB_CL: &str = "1035709027";
+pub const OFFICIAL_HUB_VERSION: &str = "2.43.1";
+// Language server build changelist, distinct from the release branch baseline.
+pub const OFFICIAL_HUB_CL: &str = "1051944599";
 
 static SPOOF_DATACOLLECTION_OPT_IN: AtomicBool = AtomicBool::new(false);
 

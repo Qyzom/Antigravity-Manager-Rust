@@ -1,4 +1,6 @@
 {
+  "lbl_spoof_prompt_prefix": "Префикс системного промпта",
+  "lbl_spoof_prompt_prefix_desc": "Добавлять «You are Antigravity.» перед системными инструкциями чата, сохраняя их текст.",
   "tab_dashboard": "Дашборд",
   "tab_accounts": "Аккаунты",
   "tab_models": "Модели",

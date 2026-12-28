@@ -56,7 +56,7 @@
     </div>
     <div class="grid-3" style="margin-bottom:10px">
       <div><div class="stat-sub">Client IDE Version</div><input id="sIdeVer" type="text" style="width:100%;margin-top:4px" /></div>
-      <div><div class="stat-sub">Hub Piper CL Override</div><input id="sHubCl" type="text" placeholder="Auto (1035709027)" style="width:100%;margin-top:4px" class="mono" /></div>
+      <div><div class="stat-sub">Hub Piper CL Override</div><input id="sHubCl" type="text" placeholder="Auto" style="width:100%;margin-top:4px" class="mono" /></div>
       <div><div class="stat-sub">TLS Profile</div><select id="sTls" style="width:100%;margin-top:4px"><option value="AUTO">AUTO</option><option value="Chrome134">Chrome134</option><option value="Chrome135">Chrome135</option><option value="Chrome136">Chrome136</option></select></div>
     </div>
     <div class="grid-3" style="margin-bottom:10px">
@@ -77,6 +77,7 @@
 
   <div class="card">
     <h3 class="card-title">Prompt &amp; System Instruction Sanitizer</h3>
+    <div class="toggle-row"><div><div class="toggle-title" id="prefixLabel">Antigravity prompt prefix</div><div class="toggle-desc" id="prefixDesc">Start the chat system prompt with “You are Antigravity.” Keep existing instructions.</div></div><label class="switch"><input id="sPromptPrefix" type="checkbox" aria-labelledby="prefixLabel" aria-describedby="prefixDesc" checked /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Sanitize 3rd-Party Agent Markers</div><div class="toggle-desc">Neutralizes third-party CLI agent names (Claude Code, OpenCode, Cursor, Windsurf) in systemInstruction outside code fences</div></div><label class="switch"><input id="sSanitize" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Strip Billing &amp; Telemetry Headers</div><div class="toggle-desc">Removes x-anthropic-billing-header, cc_version, cch, claude-agent-sdk lines outside code fences</div></div><label class="switch"><input id="sStripBill" type="checkbox" /><span class="slider"></span></label></div>
     <div class="toggle-row"><div><div class="toggle-title">Sanitize Conversation Contents</div><div class="toggle-desc">Apply prompt marker stripping to user/assistant message text parts as well as systemInstruction</div></div><label class="switch"><input id="sSanContents" type="checkbox" /><span class="slider"></span></label></div>

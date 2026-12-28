@@ -1,4 +1,6 @@
 {
+  "lbl_spoof_prompt_prefix": "Antigravity 提示词前缀",
+  "lbl_spoof_prompt_prefix_desc": "在聊天系统提示词开头添加“You are Antigravity.”，保留原有指令。",
   "tab_dashboard": "仪表盘",
   "tab_accounts": "账号池",
   "tab_models": "模型与 MCP",

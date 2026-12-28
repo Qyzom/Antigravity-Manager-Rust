@@ -1391,9 +1391,7 @@ async fn gemini_content(
             account.project_id.as_deref(),
         );
 
-        crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
-        let mode = upstream::Generation::for_chat(&target_model, is_stream);
-        let (res, _slot_guard) = match upstream::dispatch(&state, &account, &target_model, &mut payload_json, mode).await {
+        let (res, _slot_guard) = match upstream::dispatch_chat(&state, &account, &target_model, &mut payload_json, is_stream).await {
             Ok(success) => success,
             Err(failure) => {
                 last_status = failure.status;

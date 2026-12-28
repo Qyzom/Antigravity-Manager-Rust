@@ -4,7 +4,7 @@
 
 # Antigravity-Manager-Rust (AMR)
 
-[![Version](https://img.shields.io/badge/Version-v1.5.1-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.6.0-blue.svg)](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint_1.9-blueviolet.svg)](https://slint.dev/)
@@ -53,7 +53,7 @@ Standalone, zero-invasion, anti-detect AI API gateway & multi-account quota bala
 **Antigravity-Manager-Rust (AMR)** is a standalone, ultra-lightweight, anti-detect AI API gateway and multi-account quota balancer written from the ground up in pure Rust (`Axum 0.8` + `Tokio` + `wreq` BoringSSL + native `Slint 1.9` GUI):
 
 - **Zero-Invasion & Autonomous:** Requires no IDE installation and never inspects, accesses, or modifies external Antigravity files, credentials, databases, or processes. By intentional design there is no IDE account switcher.
-- **Precision Anti-Detect Emulator:** Built around faithful 1-to-1 Antigravity `2.38.0` Hub protocol emulation — BoringSSL TLS/HTTP2 fingerprinting, FNV-1a session affinity, `thoughtSignature` preservation, markdown-safe prompt sanitization, per-account concurrency & pacing, and smart 503/429 backoff without endpoint flapping.
+- **Hub compatibility:** The default profile uses Antigravity `2.43.1` build metadata. AMR preserves `thoughtSignature` values, keeps chat sessions on the same account where possible, and respects `Retry-After` when scheduling requests.
 - **Single-Purpose Architecture:** Focused on doing one thing exceptionally well rather than acting as a multi-provider kitchen-sink relay (no external Codex/Claude/OpenAI upstream providers).
 - **Multi-Protocol Gateway:** Unified OpenAI (`/v1/chat/completions`, `/v1/responses`, `/v1/images/generations`, `/v1/audio/transcriptions`), Anthropic (`/v1/messages`), Gemini Native (`/v1beta/*`), and embedded MCP (`/mcp`) endpoints.
 - **Clean Desktop vs Headless Split:** Native desktop app (`amr`, ~22 MB RSS) with optional portable mode (`amr.json`), or stripped headless server (`amr-server`, ~3.2 MB RSS; see [DOCKER_AND_API.md](DOCKER_AND_API.md)) with modular Web Admin (`--features web-admin`).
@@ -118,11 +118,12 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 </details>
 
 <details>
-<summary><b>Anti-WAF, Official Envelope &amp; Stealth</b> — BoringSSL TLS + 2.38.0 alignment</summary>
+<summary><b>Hub profile and chat prompts</b> — BoringSSL TLS and Antigravity 2.43.1</summary>
 <br/>
 
 - **Unified BoringSSL Transport:** Single `wreq 6` client pool with HTTP/2 &amp; TLS fingerprint profiles (`AUTO`, `Chrome134`, `Chrome135`, `Chrome136`) and per-account `DeviceProfile` (`machine_id`, `mac_machine_id`, `dev_device_id`, `sqm_id`) with auto-rotation on rate limits.
-- **Official 2.38.0 Protocol Emulation:** `align_official_envelope` (`preserve_order`), Hub `2.38.0` (`CL 1035709027`) `User-Agent` with host OS/arch mirroring (`AUTO`, `LINUX`, `WINDOWS`, `MACOS`, `amd64`/`arm64`), optional Hub Piper CL override, `datacollection_opt_in` toggle, custom `User-Agent` override, `OfficialModelMeta` catalog (`model_enum`, `thinkingLevel`, `maxOutputTokens: 64000` for Claude), FNV-1a `sessionId`, deterministic UUIDv5 `conversationId`, optional `anthropic-beta` header, `thinking_off_to_low` mapping, toggleable `request.labels` &amp; tool JSON Schema sanitization, configurable sliding-window image limit (`spoof_max_images_per_request`), and persistent atomic `thoughtSignature` cache (`skip_thought_signature_validator`).
+- **Chat prompt prefix:** AMR adds `You are Antigravity.` as the first system instruction by default, including after an upgrade. Existing instructions follow it. To keep the client's original opening, turn off **Antigravity prompt prefix** in **Spoofing** or set `spoof_prompt_prefix` to `false`. Dedicated search, transcription and image generation requests are excluded.
+- **Hub profile:** `2.43.1` (build CL `1051944599`) with automatic host OS and architecture detection. The version and CL can be overridden. Account sync supplies live model metadata; the bundled fallback catalog is based on the 2.38.0 snapshot.
 - **Anti-WAF &amp; Configurable Prompt Sanitizer:** Markdown-fence-safe prompt &amp; client-marker sanitization with independent billing-header stripping, conversation-content sanitization, customizable replacement alias, and custom blocked markers (`sanitize_prompt_text`), `retry-after`-aware WAF-429 `systemInstruction` folding, adaptive 429 cooldown with configurable jitter, and per-account max concurrency &amp; request pacing.
 
 </details>

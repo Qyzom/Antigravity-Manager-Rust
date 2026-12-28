@@ -287,7 +287,15 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.5.1":
+          if ver == "1.6.0":
+              print("### Chat prompts and Hub profile\n")
+              print("- Chat requests now start with `You are Antigravity.` by default. Turn off **Antigravity prompt prefix** in Spoofing or set `spoof_prompt_prefix` to `false`. Existing instructions are retained. Dedicated image, search and transcription requests are excluded.")
+              print("- Updated the default Hub profile to 2.43.1 (build CL 1051944599). Existing custom CL overrides are preserved.")
+              print("\n### Gateway and streaming\n")
+              print("- Shared generation dispatch across chat, images, transcription and MCP. OAuth refresh distinguishes temporary failures from rejected credentials. Cooldowns respect Retry-After dates and seconds.")
+              print("- Gemini Native streams return unwrapped responses. Buffered SSE responses retain tool calls, candidate indices and usage-only final events. Chat adapters support multiline events.")
+              print("- Dashboard and statistics now show successful requests and range-filtered request totals.")
+          elif ver == "1.5.1":
               print("""AMR 1.5.1 is a focused packaging, desktop integration, and bug-fix release.\n""")
               print("### Packaging & Linux Desktop Fixes\n")
               print("- **AppImage Auto-Update & `.zsync` Support:** `build_appimage.sh` and the release workflow now embed `gh-releases-zsync` update information into the AppImage, populate `X-AppImage-*` desktop metadata (`Name`, `Version`, `Arch`, `Homepage`, `UpdateURL`), and publish `.AppImage.zsync` files alongside every AppImage release for Shelly, Gear Lever, and AppImageUpdate.")

@@ -24,6 +24,7 @@ export component SpoofingPage inherits VerticalLayout {
     in-out property <int> stealth_request_pacing_ms;
     in-out property <bool> stealth_sanitize_client_markers;
     in-out property <bool> stealth_session_id_fnv;
+    in-out property <bool> stealth_prompt_prefix;
     in-out property <string> stealth_spoof_arch;
     in-out property <string> stealth_spoof_ide_version;
     in-out property <string> stealth_spoof_platform;
@@ -69,6 +70,7 @@ export component SpoofingPage inherits VerticalLayout {
     callback toggle_stealth_lock_prod();
     callback toggle_stealth_sanitize_client_markers();
     callback toggle_stealth_session_id_fnv();
+    callback toggle_stealth_prompt_prefix();
     callback toggle_stealth_thinking_signature();
     callback toggle_stealth_waf_fold_retry();
     callback toggle_thinking_off_to_low();
@@ -440,7 +442,7 @@ export component SpoofingPage inherits VerticalLayout {
                                     LineEdit {
                                         height: 28px;
                                         font-size: 11px;
-                                        placeholder-text: "Auto (1035709027)";
+                                        placeholder-text: "Auto (" + root.i18n.default_hub_cl + ")";
                                         text <=> root.stealth_hub_cl;
                                         edited(v) => { root.set_stealth_hub_cl(v); }
                                     }
@@ -471,7 +473,7 @@ export component SpoofingPage inherits VerticalLayout {
                                     LineEdit {
                                         height: 28px;
                                         font-size: 11px;
-                                        placeholder-text: "antigravity/hub/2.38.0 (...)";
+                                        placeholder-text: "antigravity/hub/" + root.i18n.default_hub_version + " (...)";
                                         text <=> root.stealth_custom_user_agent;
                                         edited(v) => { root.set_stealth_custom_user_agent(v); }
                                     }
@@ -520,6 +522,23 @@ export component SpoofingPage inherits VerticalLayout {
                                         ToggleSwitch {
                                             checked: root.stealth_waf_fold_retry;
                                             toggled => { root.toggle_stealth_waf_fold_retry(); }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text { text: root.i18n.lbl_spoof_prompt_prefix; font-size: 11px; font-weight: 600; color: #fafafa; }
+                                        Text { text: root.i18n.lbl_spoof_prompt_prefix_desc; font-size: 10px; color: #71717a; wrap: word-wrap; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        ToggleSwitch {
+                                            checked: root.stealth_prompt_prefix;
+                                            toggled => { root.toggle_stealth_prompt_prefix(); }
                                         }
                                     }
                                 }

@@ -1,4 +1,6 @@
 {
+  "lbl_spoof_prompt_prefix": "Prefisso del messaggio di sistema",
+  "lbl_spoof_prompt_prefix_desc": "Aggiungi «You are Antigravity.» prima delle istruzioni di sistema della chat senza sostituirle.",
   "tab_dashboard": "Dashboard",
   "tab_accounts": "Account",
   "tab_models": "Modelli & MCP",

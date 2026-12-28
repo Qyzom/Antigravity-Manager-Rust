@@ -1,4 +1,6 @@
 {
+  "lbl_spoof_prompt_prefix": "Prefixo da mensagem do sistema",
+  "lbl_spoof_prompt_prefix_desc": "Adicionar “You are Antigravity.” antes das instruções do sistema da conversa, mantendo o texto original.",
   "tab_dashboard": "Painel",
   "tab_accounts": "Contas",
   "tab_models": "Modelos & MCP",

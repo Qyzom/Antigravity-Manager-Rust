@@ -1,4 +1,4 @@
-use super::{format_amr_error_message, model_rejection_message, AppState, upstream::{dispatch, Generation}};
+use super::{format_amr_error_message, model_rejection_message, upstream::dispatch_chat, AppState};
 use super::apply_fingerprint;
 use crate::proxy::mappers::claude::ClaudeMessageResponse;
 use crate::proxy::mappers::openai::*;
@@ -302,9 +302,7 @@ async fn execute_chat_request(
             effective_effort,
         );
 
-        crate::proxy::antigravity::bind_request_id_to_session(&mut payload_json, &account.id);
-        let mode = Generation::for_chat(&target_model, is_streaming);
-        let (res, _slot_guard) = match dispatch(state, account, &target_model, &mut payload_json, mode).await {
+        let (res, _slot_guard) = match dispatch_chat(state, account, &target_model, &mut payload_json, is_streaming).await {
             Ok(success) => success,
             Err(failure) => {
                 let status = failure.status;

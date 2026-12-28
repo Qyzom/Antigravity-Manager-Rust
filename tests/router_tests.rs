@@ -1528,10 +1528,10 @@ mod tests {
         assert!(ua_win.contains("os_type=windows"));
         assert!(ua_win.contains("arch=arm64"));
 
-        // 4. Verify get_official_hub_user_agent mirrors the host OS and 2.38.0 constants
+        // Verify the default Hub build pair and host platform.
         let official_ua = get_official_hub_user_agent();
-        assert!(official_ua.starts_with("antigravity/hub/2.38.0"));
-        assert!(official_ua.contains("cl=1035709027"));
+        assert!(official_ua.starts_with("antigravity/hub/2.43.1"));
+        assert!(official_ua.contains("cl=1051944599"));
         assert!(official_ua.contains("datacollection_opt_in=false"));
         let host_os = match std::env::consts::OS {
             "windows" => "os_type=windows",

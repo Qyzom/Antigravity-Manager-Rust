@@ -797,42 +797,15 @@ pub fn register_settings_callbacks(
         let def = AppConfig::default();
         {
             let mut cfg = c_rsd.write();
-            cfg.lock_production_endpoints = def.lock_production_endpoints;
-            cfg.spoof_anthropic_beta = def.spoof_anthropic_beta;
-            cfg.spoof_session_id_fnv = def.spoof_session_id_fnv;
-            cfg.spoof_thinking_signature = def.spoof_thinking_signature;
-            cfg.spoof_claude_max_tokens = def.spoof_claude_max_tokens;
-            cfg.spoof_platform = def.spoof_platform.clone();
-            cfg.spoof_ide_version = def.spoof_ide_version.clone();
-            cfg.spoof_arch = def.spoof_arch.clone();
-            cfg.spoof_tls_profile = def.spoof_tls_profile.clone();
-            cfg.request_type_mode = def.request_type_mode.clone();
-            cfg.waf_429_fold_retry = def.waf_429_fold_retry;
-            cfg.spoof_sanitize_client_markers = def.spoof_sanitize_client_markers;
-            cfg.cooldown_on_429 = def.cooldown_on_429;
-            cfg.cooldown_duration_secs = def.cooldown_duration_secs;
-            cfg.cooldown_jitter_percent = def.cooldown_jitter_percent;
-            cfg.auto_rotate_fp_on_limit = def.auto_rotate_fp_on_limit;
-            cfg.max_concurrent_per_account = def.max_concurrent_per_account;
-            cfg.request_pacing_ms = def.request_pacing_ms;
-            cfg.thinking_off_to_low = def.thinking_off_to_low;
-            cfg.spoof_strip_billing_markers = def.spoof_strip_billing_markers;
-            cfg.spoof_sanitize_prompt_contents = def.spoof_sanitize_prompt_contents;
-            cfg.spoof_sanitizer_replacement = def.spoof_sanitizer_replacement.clone();
-            cfg.spoof_custom_sanitizer_markers = def.spoof_custom_sanitizer_markers.clone();
-            cfg.spoof_hub_cl = def.spoof_hub_cl.clone();
-            cfg.spoof_datacollection_opt_in = def.spoof_datacollection_opt_in;
-            cfg.spoof_custom_user_agent = def.spoof_custom_user_agent.clone();
-            cfg.spoof_inject_official_labels = def.spoof_inject_official_labels;
-            cfg.spoof_sanitize_tool_schemas = def.spoof_sanitize_tool_schemas;
-            cfg.spoof_max_images_per_request = def.spoof_max_images_per_request;
+            cfg.reset_spoofing_defaults();
             cfg.apply_runtime_spoofing();
-            let _ = cfg.save();
         }
+        AppConfig::save_in_background(&c_rsd);
         if let Some(h) = h_rsd.upgrade() {
             h.set_stealth_lock_prod(def.lock_production_endpoints);
             h.set_stealth_anthropic_beta(def.spoof_anthropic_beta);
             h.set_stealth_session_id_fnv(def.spoof_session_id_fnv);
+            h.set_stealth_prompt_prefix(def.spoof_prompt_prefix);
             h.set_stealth_thinking_signature(def.spoof_thinking_signature);
             h.set_stealth_claude_max_tokens(def.spoof_claude_max_tokens as i32);
             h.set_stealth_spoof_platform(def.spoof_platform.into());
@@ -889,6 +862,20 @@ pub fn register_settings_callbacks(
         AppConfig::save_in_background(&c_scmt);
         if let Some(h) = h_scmt.upgrade() {
             h.set_stealth_claude_max_tokens(clamped as i32);
+        }
+    });
+
+    let prefix_config = Arc::clone(&config_arc);
+    let prefix_window = window_handle.clone();
+    main_window.on_toggle_stealth_prompt_prefix(move || {
+        let enabled = {
+            let mut cfg = prefix_config.write();
+            cfg.spoof_prompt_prefix = !cfg.spoof_prompt_prefix;
+            cfg.spoof_prompt_prefix
+        };
+        AppConfig::save_in_background(&prefix_config);
+        if let Some(window) = prefix_window.upgrade() {
+            window.set_stealth_prompt_prefix(enabled);
         }
     });
 

@@ -473,6 +473,8 @@ pub struct TranslationBundle {
     pub lbl_spoof_claude_max_tokens: String,
     pub lbl_spoof_claude_max_tokens_desc: String,
     pub lbl_spoof_session_id_fnv: String,
+    pub lbl_spoof_prompt_prefix: String,
+    pub lbl_spoof_prompt_prefix_desc: String,
     pub lbl_spoof_session_id_fnv_desc: String,
     pub lbl_spoof_thinking_sig: String,
     pub lbl_spoof_thinking_sig_desc: String,

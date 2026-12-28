@@ -1,4 +1,6 @@
 {
+  "lbl_spoof_prompt_prefix": "システムプロンプトの接頭辞",
+  "lbl_spoof_prompt_prefix_desc": "チャットの既存のシステム指示を残し、先頭に「You are Antigravity.」を追加します。",
   "tab_dashboard": "ダッシュボード",
   "tab_accounts": "アカウント",
   "tab_models": "モデル & MCP",

@@ -426,6 +426,7 @@ fn populate_initial_window_state(
     main_window.set_stealth_anthropic_beta(cfg.spoof_anthropic_beta);
     main_window.set_stealth_claude_max_tokens(cfg.spoof_claude_max_tokens as i32);
     main_window.set_stealth_session_id_fnv(cfg.spoof_session_id_fnv);
+    main_window.set_stealth_prompt_prefix(cfg.spoof_prompt_prefix);
     main_window.set_stealth_thinking_signature(cfg.spoof_thinking_signature);
     main_window.set_stealth_strip_billing_markers(cfg.spoof_strip_billing_markers);
     main_window.set_stealth_sanitize_prompt_contents(cfg.spoof_sanitize_prompt_contents);

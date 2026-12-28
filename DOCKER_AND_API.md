@@ -75,8 +75,8 @@ docker run -d \
 | `AMR_BASE_URL` | `""` | Public base URL (for OAuth callbacks / CORS origin checks) |
 | `AMR_WEB_ADMIN` | `false` (`true` in Docker) | Enables Web Admin HTML UI when compiled with `web-admin` (`--no-web-admin` or `false` disables it) |
 | `AMR_ADMIN_PASSWORD` | `""` | Password for Web Admin UI login (when `web-admin` is enabled) |
-| `AMR_HUB_VERSION` | `2.38.0` | Override official Hub version in egress `User-Agent` |
-| `AMR_HUB_CL` | `1035709027` | Override official Hub Piper CL in egress `User-Agent` |
+| `AMR_HUB_VERSION` | `2.43.1` | Override Hub version in egress `User-Agent` |
+| `AMR_HUB_CL` | `1051944599` | Override Hub build CL in egress `User-Agent` |
 | `AMR_HUB_DATACOLLECTION_OPT_IN` | `false` | Set `datacollection_opt_in` flag (`true`/`false`) in Hub `User-Agent` |
 | `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`) |
 
@@ -144,3 +144,4 @@ Requires `AMR_MASTER_API_KEY` (works even when `web_admin_enabled = false`):
 - `POST /api/v1/models/{id}/diagnose` — Run live diagnostic check
 - `GET /api/v1/logs` & `DELETE /api/v1/logs` — View or clear traffic logs
 - `GET /api/v1/settings` & `PATCH /api/v1/settings` — Read or update runtime configuration
+  - `spoof_prompt_prefix` defaults to `true`. Send `{"spoof_prompt_prefix":false}` to disable the `You are Antigravity.` system prefix for subsequent chat requests. In pure headless mode, set the same field in `config.json` before startup.

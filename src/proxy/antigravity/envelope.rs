@@ -134,7 +134,8 @@ pub fn align_official_envelope(payload: &mut Value) {
             if SPOOF_THINKING_SIGNATURE.load(Ordering::Relaxed) {
                 if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
                     for msg in contents.iter_mut() {
-                        let is_model_role = msg.get("role").and_then(|r| r.as_str()) == Some("model");
+                        let is_model_role =
+                            msg.get("role").and_then(|r| r.as_str()) == Some("model");
                         if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
                             for part in parts.iter_mut() {
                                 if let Some(part_obj) = part.as_object_mut() {
@@ -160,36 +161,8 @@ pub fn align_official_envelope(payload: &mut Value) {
             // Sliding-window image eviction: keep at most `max_images` most recent inlineData images
             // so long multimodal sessions do not overflow upstream context limits (0 = unlimited).
             let max_images = SPOOF_MAX_IMAGES_PER_REQUEST.load(Ordering::Relaxed) as usize;
-            if max_images > 0 {
-                if let Some(contents) = req_obj.get_mut("contents").and_then(|v| v.as_array_mut()) {
-                    let mut total_images = 0usize;
-                    for msg in contents.iter() {
-                        if let Some(parts) = msg.get("parts").and_then(|p| p.as_array()) {
-                            total_images += parts.iter().filter(|p| p.get("inlineData").is_some()).count();
-                        }
-                    }
-                    if total_images > max_images {
-                        let mut to_evict = total_images - max_images;
-                        for msg in contents.iter_mut() {
-                            if to_evict == 0 {
-                                break;
-                            }
-                            if let Some(parts) = msg.get_mut("parts").and_then(|p| p.as_array_mut()) {
-                                for part in parts.iter_mut() {
-                                    if to_evict == 0 {
-                                        break;
-                                    }
-                                    if part.get("inlineData").is_some() {
-                                        *part = serde_json::json!({
-                                            "text": "[Earlier image omitted to preserve context window]"
-                                        });
-                                        to_evict -= 1;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            if let Some(contents) = req_obj.get_mut("contents").and_then(Value::as_array_mut) {
+                limit_inline_images(contents, max_images);
             }
 
             // Remove empty/null toolConfig if present
@@ -288,19 +261,7 @@ pub fn align_official_envelope(payload: &mut Value) {
                 "labels",
                 "generationConfig",
             ];
-            let mut ordered_inner = serde_json::Map::new();
-            for k in preferred_inner {
-                if let Some(v) = req_obj.shift_remove(k) {
-                    ordered_inner.insert(k.to_string(), v);
-                }
-            }
-            let remaining_keys: Vec<String> = req_obj.keys().cloned().collect();
-            for k in remaining_keys {
-                if let Some(v) = req_obj.shift_remove(&k) {
-                    ordered_inner.insert(k, v);
-                }
-            }
-            *req_obj = ordered_inner;
+            order_fields(req_obj, &preferred_inner);
         }
     }
 
@@ -314,23 +275,110 @@ pub fn align_official_envelope(payload: &mut Value) {
         "userAgent",
         "requestType",
     ];
-    let mut ordered_top = serde_json::Map::new();
-    for k in preferred_top {
-        if let Some(v) = root_obj.shift_remove(k) {
-            ordered_top.insert(k.to_string(), v);
-        }
-    }
-    let remaining_top: Vec<String> = root_obj.keys().cloned().collect();
-    for k in remaining_top {
-        if let Some(v) = root_obj.shift_remove(&k) {
-            ordered_top.insert(k, v);
-        }
-    }
-    *root_obj = ordered_top;
+    order_fields(root_obj, &preferred_top);
 }
 
+fn limit_inline_images(contents: &mut [Value], limit: usize) {
+    if limit == 0 {
+        return;
+    }
+    let mut remaining = limit;
+    for message in contents.iter_mut().rev() {
+        let Some(parts) = message.get_mut("parts").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for part in parts.iter_mut().rev() {
+            let Some(data) = part.get("inlineData").or_else(|| part.get("inline_data")) else {
+                continue;
+            };
+            let mime = data
+                .get("mimeType")
+                .or_else(|| data.get("mime_type"))
+                .and_then(Value::as_str);
+            if !mime.is_some_and(|s| {
+                s.get(..6)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("image/"))
+            }) {
+                continue;
+            }
+            if remaining > 0 {
+                remaining -= 1;
+            } else {
+                *part = serde_json::json!({"text": "[Earlier image omitted to preserve context window]"});
+            }
+        }
+    }
+}
 
-/// to bypass upstream WAF 429 rejections on third-party agent system prompts.
+fn order_fields(object: &mut serde_json::Map<String, Value>, first: &[&str]) {
+    let mut rest = std::mem::take(object);
+    for &key in first {
+        if let Some(value) = rest.shift_remove(key) {
+            object.insert(key.into(), value);
+        }
+    }
+    object.extend(rest);
+}
+
+/// Called once per chat after sanitization and session binding, before HTTP retries.
+pub(crate) fn prepend_chat_identity(payload: &mut Value, model: &str, enabled: bool) {
+    if !enabled
+        || crate::config::is_media_or_utility_model_id(model)
+        || crate::config::is_media_or_utility_model_id(
+            payload["model"].as_str().unwrap_or_default(),
+        )
+        || matches!(
+            payload["requestType"].as_str(),
+            Some("image_gen" | "web_search")
+        )
+        || matches!(model, "web-search" | "google-search")
+    {
+        return;
+    }
+    let Some(request) = payload.get_mut("request").and_then(Value::as_object_mut) else {
+        return;
+    };
+    const IDENTITY: &str = "You are Antigravity";
+    let prefix = || serde_json::json!({"text": "You are Antigravity."});
+    if request.get("systemInstruction").is_none_or(Value::is_null) {
+        request.insert(
+            "systemInstruction".into(),
+            serde_json::json!({"role":"user", "parts":[prefix()]}),
+        );
+        order_fields(request, &["contents", "systemInstruction"]);
+        return;
+    }
+    let Some(system) = request
+        .get_mut("systemInstruction")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    let Some(parts) = system
+        .entry("parts")
+        .or_insert_with(|| Value::Array(Vec::new()))
+        .as_array_mut()
+    else {
+        return;
+    };
+    if let Some(text) = parts
+        .iter()
+        .filter_map(|p| p["text"].as_str())
+        .map(str::trim_start)
+        .find(|s| !s.is_empty())
+    {
+        if text
+            .get(..IDENTITY.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(IDENTITY))
+            && !text[IDENTITY.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        {
+            return;
+        }
+    }
+    parts.insert(0, prefix());
+}
+
+/// Move system text into the first user turn for the optional 429 retry.
 /// Returns `true` if `systemInstruction` was present and folded.
 pub fn fold_system_instruction_into_contents(payload: &mut Value) -> bool {
     let Some(req_obj) = payload.get_mut("request").and_then(|v| v.as_object_mut()) else {
@@ -397,7 +445,7 @@ pub fn derive_session_id(input: &str) -> String {
     hash.to_string()
 }
 
-/// identity (system instruction + first user turn) so a multi-turn conversation keeps
+/// Use the system instruction and first user turn so a multi-turn conversation keeps
 /// one stable `conversationId`, matching official client semantics. The official sample
 /// never changes the conversation UUID between turns of the same chat.
 ///
@@ -484,5 +532,109 @@ pub fn bind_request_id_to_session(payload: &mut Value, account_id: &str) {
             labels.insert("root_cascade_id".to_string(), Value::String(conv.clone()));
         }
         req_obj.insert("sessionId".to_string(), Value::String(session_id_str));
+    }
+}
+
+#[cfg(test)]
+mod prefix_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn image_limit_preserves_audio_documents_and_recent_images() {
+        let mut messages = vec![
+            json!({"parts":[{"inlineData":{"mimeType":"audio/wav"}}, {"inlineData":{"mimeType":"image/png"}}]}),
+            json!({"parts":[{"inline_data":{"mime_type":"image/jpeg"}},{"inlineData":{"mimeType":"application/pdf"}}]}),
+        ];
+        let original = messages.clone();
+        limit_inline_images(&mut messages, 0);
+        assert_eq!(messages, original);
+        limit_inline_images(&mut messages, 1);
+        assert_eq!(messages[0]["parts"][0], original[0]["parts"][0]);
+        assert!(messages[0]["parts"][1]["text"].is_string());
+        assert_eq!(messages[1], original[1]);
+    }
+
+    #[test]
+    fn prefix_preserves_system_parts_and_user_content() {
+        let mut payload = json!({"request": {
+            "contents":[{"role":"user","parts":[{"text":"Привет"}]}],
+            "systemInstruction":{"role":"user","parts":[{"text":"Keep this."},{"text":"```\nabc\n```"}]}
+        }});
+        let original = payload.clone();
+        prepend_chat_identity(&mut payload, "claude", false);
+        assert_eq!(payload, original);
+        for _ in 0..2 {
+            prepend_chat_identity(&mut payload, "claude", true);
+        }
+        let parts = payload["request"]["systemInstruction"]["parts"]
+            .as_array()
+            .unwrap();
+        assert_eq!(parts[0], json!({"text":"You are Antigravity."}));
+        assert_eq!(
+            &parts[1..],
+            original["request"]["systemInstruction"]["parts"]
+                .as_array()
+                .unwrap()
+        );
+        assert_eq!(
+            payload["request"]["contents"],
+            original["request"]["contents"]
+        );
+    }
+
+    #[test]
+    fn native_instructions_and_existing_identity_are_not_duplicated() {
+        for text in [
+            "You are Antigravity, a coding assistant.",
+            "  you are ANTIGRAVITY Agent",
+            "You are Antigravity.",
+        ] {
+            let mut payload = crate::proxy::mappers::gemini::build_antigravity_from_gemini(
+                &json!({"system_instruction":text, "contents":[]}),
+                "gemini-3-flash",
+                None,
+            );
+            prepend_chat_identity(&mut payload, "gemini-3-flash", true);
+            assert!(payload["request"].get("system_instruction").is_none());
+            assert_eq!(
+                payload["request"]["systemInstruction"]["parts"],
+                json!([{"text":text}])
+            );
+        }
+    }
+
+    #[test]
+    fn identity_keeps_envelope_order_and_skips_utility_models() {
+        let original = json!({"request":{"contents":[],"tools":[],"labels":{},"generationConfig":{},"sessionId":"7"}});
+        for model in [
+            "web-search",
+            "google-search",
+            "gemini-3.5-transcribe",
+            "nano-banana",
+            "gemini-3.1-flash-image",
+        ] {
+            let mut payload = original.clone();
+            prepend_chat_identity(&mut payload, model, true);
+            assert_eq!(payload, original);
+        }
+        let mut payload = original;
+        prepend_chat_identity(&mut payload, "gemini-3-flash", true);
+        assert_eq!(
+            payload["request"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            [
+                "contents",
+                "systemInstruction",
+                "tools",
+                "labels",
+                "generationConfig",
+                "sessionId"
+            ]
+        );
+        assert_eq!(payload["request"]["sessionId"], "7");
     }
 }

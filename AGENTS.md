@@ -81,7 +81,7 @@
 │       │   └── web_ui/         # Embedded modular Web Admin assets (shell.html, styles.css, app.js, pages/*.html)
 │       ├── antigravity/
 │       │   ├── mod.rs          # Model discovery, quota parsing, requestType mode & payload builders
-│       │   ├── headers.rs      # Official Hub UA (2.38.0 / host OS-arch) & endpoint constants
+│       │   ├── headers.rs      # Hub UA (2.43.1 / host OS-arch) & endpoint constants
 │       │   ├── model_meta.rs   # Official 2.38.0 model_enum, thinkingLevel & maxOutputTokens catalog
 │       │   ├── envelope.rs     # align_official_envelope, UUIDv4 requestId, device binding, WAF fold
 │       │   ├── sanitizer.rs    # Markdown-safe prompt sanitizer & 429 quota/capacity detector
@@ -113,7 +113,8 @@
      - `requestId` format: `{prefix}/{conv_uuid_v4}/{timestamp_ms}/{trajectory_uuid_v4}/{turn}` (full hyphenated UUIDv4s; never synthetic `stt-` / `stt-diag-` prefixes).
      - `request.labels`: `model_enum`, `trajectory_id`, `request_id` (`<traj>-<turn_0_based>`), plus `used_claude`, `used_claude_conservative`, `used_non_gemini_model` for Claude.
      - Claude default `maxOutputTokens`: `64000` when unspecified.
-   - Official Hub `User-Agent`: `antigravity/hub/{ver} (aidev_client; os_type={os}; arch={arch}; cl={cl})`. Default `AUTO` mirrors the actual host OS/arch (`host_os_type()`, `host_arch()`) paired with `2.38.0` / CL `1035709027`.
+   - Hub `User-Agent`: `antigravity/hub/{ver} (aidev_client; os_type={os}; arch={arch}; cl={cl}; datacollection_opt_in={bool})`. Default `AUTO` mirrors the actual host OS/arch (`host_os_type()`, `host_arch()`) paired with `2.43.1` / build CL `1051944599`.
+   - `dispatch_chat` applies the optional `spoof_prompt_prefix` after session binding. Keep utility, search, transcription and image generation paths independent of this chat setting.
    - Never target bare `https://cloudcode-pa.googleapis.com` for Antigravity inference; use `daily-cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.sandbox.googleapis.com`.
    - Attach `x-goog-user-project` **only** for non-consumer GCP projects (`!= "aicode-consumers"`).
 2. **WAF & Error Handling (`sanitizer.rs`, `diagnostics.rs`, `server/mod.rs`):**
@@ -172,7 +173,7 @@
 
 | Symptom / Task | Where to Look | Key Invariant |
 | :--- | :--- | :--- |
-| **Upstream 403 / 404 / UA mismatch** | `src/proxy/antigravity/headers.rs`, `src/proxy/server/headers.rs` | Keep `OFFICIAL_HUB_VERSION` + `OFFICIAL_HUB_CL` paired with host `os_type`/`arch` (AUTO) and `2.38.0`; attach `x-goog-user-project` only for non-`aicode-consumers`. |
+| **Upstream 403 / 404 / UA mismatch** | `src/proxy/antigravity/headers.rs`, `src/proxy/server/headers.rs` | Keep `OFFICIAL_HUB_VERSION` + `OFFICIAL_HUB_CL` paired with host `os_type`/`arch` (AUTO); attach `x-goog-user-project` only for non-`aicode-consumers`. |
 | **Upstream 429 WAF / false rate-limit** | `src/proxy/antigravity/sanitizer.rs`, `src/proxy/antigravity/envelope.rs`, `src/proxy/server/mod.rs` (`post_upstream_with_waf_retry`) | Preserve markdown code fences; skip WAF fold retry if `retry-after` header is present. |
 | **400 `functionDeclarations` / `thoughtSignature` error** | `src/proxy/antigravity/envelope.rs`, `src/proxy/antigravity/thought_cache.rs` | Split multi-decl `tools` into singletons; strip `thoughtSignature` for Claude; inject `skip_thought_signature_validator` for Gemini `model` turns. |
 | **Unclear / untranslated API error message** | `src/proxy/server/diagnostics.rs` (`format_amr_error_message`) | All handler error responses (`openai_handler.rs`, `claude_handler.rs`, `images_handler.rs`, `server/mod.rs`) must route through `format_amr_error_message`. |

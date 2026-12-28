@@ -138,6 +138,9 @@ pub struct AppConfig {
     /// Derives FNV-1a negative-integer sessionId and deterministic UUIDv5-as-v4 conversationId.
     #[serde(default = "default_true")]
     pub spoof_session_id_fnv: bool,
+    /// Prepend a short identity line to chat system instructions.
+    #[serde(default = "default_true")]
+    pub spoof_prompt_prefix: bool,
     /// Injects skip_thought_signature_validator for Gemini / strips thoughtSignature for Claude.
     #[serde(default = "default_true")]
     pub spoof_thinking_signature: bool,
@@ -401,6 +404,7 @@ impl Default for AppConfig {
             spoof_anthropic_beta: false,
             spoof_claude_max_tokens: default_spoof_claude_max_tokens(),
             spoof_session_id_fnv: true,
+            spoof_prompt_prefix: true,
             spoof_thinking_signature: true,
             spoof_strip_billing_markers: true,
             spoof_sanitize_prompt_contents: true,
@@ -439,6 +443,42 @@ impl Default for AppConfig {
 }
 
 impl AppConfig {
+    /// Restore the same set of fields in Desktop and Web Admin, leaving accounts,
+    /// access controls and unrelated proxy preferences unchanged.
+    pub fn reset_spoofing_defaults(&mut self) {
+        let def = AppConfig::default();
+        self.lock_production_endpoints = def.lock_production_endpoints;
+        self.spoof_anthropic_beta = def.spoof_anthropic_beta;
+        self.spoof_session_id_fnv = def.spoof_session_id_fnv;
+        self.spoof_prompt_prefix = def.spoof_prompt_prefix;
+        self.spoof_thinking_signature = def.spoof_thinking_signature;
+        self.spoof_claude_max_tokens = def.spoof_claude_max_tokens;
+        self.spoof_platform = def.spoof_platform;
+        self.spoof_ide_version = def.spoof_ide_version;
+        self.spoof_arch = def.spoof_arch;
+        self.spoof_tls_profile = def.spoof_tls_profile;
+        self.request_type_mode = def.request_type_mode;
+        self.waf_429_fold_retry = def.waf_429_fold_retry;
+        self.spoof_sanitize_client_markers = def.spoof_sanitize_client_markers;
+        self.cooldown_on_429 = def.cooldown_on_429;
+        self.cooldown_duration_secs = def.cooldown_duration_secs;
+        self.cooldown_jitter_percent = def.cooldown_jitter_percent;
+        self.auto_rotate_fp_on_limit = def.auto_rotate_fp_on_limit;
+        self.max_concurrent_per_account = def.max_concurrent_per_account;
+        self.request_pacing_ms = def.request_pacing_ms;
+        self.thinking_off_to_low = def.thinking_off_to_low;
+        self.spoof_strip_billing_markers = def.spoof_strip_billing_markers;
+        self.spoof_sanitize_prompt_contents = def.spoof_sanitize_prompt_contents;
+        self.spoof_sanitizer_replacement = def.spoof_sanitizer_replacement;
+        self.spoof_custom_sanitizer_markers = def.spoof_custom_sanitizer_markers;
+        self.spoof_hub_cl = def.spoof_hub_cl;
+        self.spoof_datacollection_opt_in = def.spoof_datacollection_opt_in;
+        self.spoof_custom_user_agent = def.spoof_custom_user_agent;
+        self.spoof_inject_official_labels = def.spoof_inject_official_labels;
+        self.spoof_sanitize_tool_schemas = def.spoof_sanitize_tool_schemas;
+        self.spoof_max_images_per_request = def.spoof_max_images_per_request;
+    }
+
     /// Synchronizes all runtime spoofing & prompt-sanitizer atomics/locks from `self`.
     pub fn apply_runtime_spoofing(&self) {
         crate::proxy::antigravity::set_client_marker_sanitization_enabled(

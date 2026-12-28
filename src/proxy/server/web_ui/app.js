@@ -374,7 +374,9 @@ function renderAll() {
   setSeg('sRtMode', cfg.request_type_mode || 'agent', false);
   setSeg('sClaudeMax', cfg.spoof_claude_max_tokens || 64000, false);
   setSeg('sPlatform', cfg.spoof_platform || 'AUTO', false);
-  document.getElementById('sIdeVer').value = cfg.spoof_ide_version || '2.38.0';
+  document.getElementById('sIdeVer').value = cfg.spoof_ide_version || cfg.default_hub_version || 'AUTO';
+  document.getElementById('sHubCl').placeholder = cfg.default_hub_cl ? `Auto (${cfg.default_hub_cl})` : 'Auto';
+  document.getElementById('sPromptPrefix').checked = cfg.spoof_prompt_prefix !== false;
   document.getElementById('sHubCl').value = cfg.spoof_hub_cl || '';
   document.getElementById('sCustomUa').value = cfg.spoof_custom_user_agent || '';
   document.getElementById('sDataOptIn').checked = !!cfg.spoof_datacollection_opt_in;
@@ -776,6 +778,7 @@ async function saveSpoofingSettings() {
       spoof_sanitizer_replacement: document.getElementById('sSanRepl').value.trim(),
       spoof_custom_sanitizer_markers: document.getElementById('sSanCustom').value.trim(),
       spoof_session_id_fnv: document.getElementById('sFnv').checked,
+      spoof_prompt_prefix: document.getElementById('sPromptPrefix').checked,
       spoof_thinking_signature: document.getElementById('sThinkSig').checked,
       spoof_anthropic_beta: document.getElementById('sBeta').checked,
       thinking_off_to_low: document.getElementById('sThinkOff').checked,

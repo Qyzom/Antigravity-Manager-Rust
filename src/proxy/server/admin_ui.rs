@@ -256,6 +256,9 @@ fn settings_snapshot(cfg: &AppConfig) -> Value {
             m.insert("cooldown_jitter_percent".into(), json!(cfg.cooldown_jitter_percent));
             m.insert("spoof_platform".into(), json!(cfg.spoof_platform));
             m.insert("spoof_ide_version".into(), json!(cfg.spoof_ide_version));
+            m.insert("default_hub_version".into(), json!(crate::proxy::antigravity::OFFICIAL_HUB_VERSION));
+            m.insert("default_hub_cl".into(), json!(crate::proxy::antigravity::OFFICIAL_HUB_CL));
+            m.insert("spoof_prompt_prefix".into(), json!(cfg.spoof_prompt_prefix));
             m.insert("spoof_arch".into(), json!(cfg.spoof_arch));
             m.insert("spoof_tls_profile".into(), json!(cfg.spoof_tls_profile));
             m.insert("auto_rotate_fp_on_limit".into(), json!(cfg.auto_rotate_fp_on_limit));
@@ -555,6 +558,7 @@ pub(super) struct AdminSettingsUpdate {
     pub spoof_anthropic_beta: Option<bool>,
     pub spoof_claude_max_tokens: Option<u32>,
     pub spoof_session_id_fnv: Option<bool>,
+    pub spoof_prompt_prefix: Option<bool>,
     pub spoof_thinking_signature: Option<bool>,
     pub spoof_strip_billing_markers: Option<bool>,
     pub spoof_sanitize_prompt_contents: Option<bool>,
@@ -594,36 +598,7 @@ pub(super) async fn admin_update_settings(
         let mut cfg = state.config.write();
 
         if body.reset_spoofing_defaults == Some(true) {
-            let def = AppConfig::default();
-            cfg.lock_production_endpoints = def.lock_production_endpoints;
-            cfg.spoof_anthropic_beta = def.spoof_anthropic_beta;
-            cfg.spoof_session_id_fnv = def.spoof_session_id_fnv;
-            cfg.spoof_thinking_signature = def.spoof_thinking_signature;
-            cfg.spoof_claude_max_tokens = def.spoof_claude_max_tokens;
-            cfg.spoof_platform = def.spoof_platform;
-            cfg.spoof_ide_version = def.spoof_ide_version;
-            cfg.spoof_arch = def.spoof_arch;
-            cfg.spoof_tls_profile = def.spoof_tls_profile;
-            cfg.request_type_mode = def.request_type_mode;
-            cfg.waf_429_fold_retry = def.waf_429_fold_retry;
-            cfg.spoof_sanitize_client_markers = def.spoof_sanitize_client_markers;
-            cfg.cooldown_on_429 = def.cooldown_on_429;
-            cfg.cooldown_duration_secs = def.cooldown_duration_secs;
-            cfg.cooldown_jitter_percent = def.cooldown_jitter_percent;
-            cfg.auto_rotate_fp_on_limit = def.auto_rotate_fp_on_limit;
-            cfg.max_concurrent_per_account = def.max_concurrent_per_account;
-            cfg.request_pacing_ms = def.request_pacing_ms;
-            cfg.thinking_off_to_low = def.thinking_off_to_low;
-            cfg.spoof_strip_billing_markers = def.spoof_strip_billing_markers;
-            cfg.spoof_sanitize_prompt_contents = def.spoof_sanitize_prompt_contents;
-            cfg.spoof_sanitizer_replacement = def.spoof_sanitizer_replacement;
-            cfg.spoof_custom_sanitizer_markers = def.spoof_custom_sanitizer_markers;
-            cfg.spoof_hub_cl = def.spoof_hub_cl;
-            cfg.spoof_datacollection_opt_in = def.spoof_datacollection_opt_in;
-            cfg.spoof_custom_user_agent = def.spoof_custom_user_agent;
-            cfg.spoof_inject_official_labels = def.spoof_inject_official_labels;
-            cfg.spoof_sanitize_tool_schemas = def.spoof_sanitize_tool_schemas;
-            cfg.spoof_max_images_per_request = def.spoof_max_images_per_request;
+            cfg.reset_spoofing_defaults();
         }
 
         if let Some(lang) = body.language {
@@ -782,6 +757,9 @@ pub(super) async fn admin_update_settings(
         }
         if let Some(v) = body.spoof_session_id_fnv {
             cfg.spoof_session_id_fnv = v;
+        }
+        if let Some(v) = body.spoof_prompt_prefix {
+            cfg.spoof_prompt_prefix = v;
         }
         if let Some(v) = body.spoof_thinking_signature {
             cfg.spoof_thinking_signature = v;

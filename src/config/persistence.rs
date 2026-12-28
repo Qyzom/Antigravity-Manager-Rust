@@ -137,8 +137,8 @@ impl AppConfig {
         if self.config_version.trim() != current_ver {
             if matches!(
                 self.spoof_ide_version.as_str(),
-                "1.107.0" | "2.23.1" | "2.28.1" | "2.29.1" | "2.32.1" | "2.33.0" | "2.36.0"
-            ) {
+                "1.107.0" | "2.23.1" | "2.28.1" | "2.29.1" | "2.32.1" | "2.33.0" | "2.36.0" | "2.38.0"
+            ) && self.spoof_hub_cl.trim().is_empty() {
                 self.spoof_ide_version = VERSION_ANTIGRAVITY_LATEST.to_string();
             }
             self.config_version = current_ver.to_string();

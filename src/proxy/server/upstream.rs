@@ -109,7 +109,28 @@ fn retry_after(value: &str) -> Option<u64> {
     Some(seconds.clamp(1, 86400 * 30))
 }
 
-pub(crate) async fn dispatch(
+pub(super) async fn dispatch_chat(
+    state: &AppState,
+    account: &UpstreamAccount,
+    model: &str,
+    payload: &mut Value,
+    streaming: bool,
+) -> Result<(wreq::Response, AccountSlotGuard), Failure> {
+    let enabled = state.config.read().spoof_prompt_prefix;
+    // The common prefix is not a conversation identifier, especially for image-only turns.
+    antigravity::bind_request_id_to_session(payload, &account.id);
+    antigravity::prepend_chat_identity(payload, model, enabled);
+    dispatch(
+        state,
+        account,
+        model,
+        payload,
+        Generation::for_chat(model, streaming),
+    )
+    .await
+}
+
+pub(super) async fn dispatch(
     state: &AppState,
     account: &UpstreamAccount,
     model: &str,

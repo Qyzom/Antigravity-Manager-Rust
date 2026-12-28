@@ -7,21 +7,42 @@ pub fn build_antigravity_from_gemini(
     project_id: Option<&str>,
 ) -> Value {
     let mut req_obj = req_json.clone();
+    // Both protobuf field spellings are accepted by Gemini clients. Emit one key.
+    if let Some(fields) = req_obj.as_object_mut() {
+        if let Some(system) = fields.shift_remove("system_instruction") {
+            fields.entry("systemInstruction").or_insert(system);
+        }
+        if let Some(system) = fields.get_mut("systemInstruction") {
+            if let Some(text) = system.as_str() {
+                *system = json!({"role":"user", "parts":[{"text":text}]});
+            }
+        }
+    }
 
     // Ensure contents exists as array
     if req_obj.get("contents").is_none() {
         req_obj["contents"] = json!([]);
     }
 
-    let upstream_model = crate::proxy::antigravity::normalize_antigravity_upstream_model(target_model);
-    let pid = project_id.filter(|p| !p.trim().is_empty()).unwrap_or("aicode-consumers");
+    let upstream_model =
+        crate::proxy::antigravity::normalize_antigravity_upstream_model(target_model);
+    let pid = project_id
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or("aicode-consumers");
     let turn = req_obj
         .get("contents")
         .and_then(|c| c.as_array())
-        .map(|arr| arr.iter().filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")).count() as u32)
+        .map(|arr| {
+            arr.iter()
+                .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+                .count() as u32
+        })
         .unwrap_or(1)
         .max(1);
-    let (request_id, _) = crate::proxy::antigravity::build_official_request_id("agent", None, None, turn);
+    let search = matches!(target_model, "web-search" | "google-search");
+    let prefix = if search { "search" } else { "agent" };
+    let (request_id, _) =
+        crate::proxy::antigravity::build_official_request_id(prefix, None, None, turn);
 
     let mut payload = json!({
         "project": pid,
@@ -30,7 +51,11 @@ pub fn build_antigravity_from_gemini(
         "model": upstream_model,
         "userAgent": "antigravity",
     });
-    if let Some(rt) = crate::proxy::antigravity::configured_request_type_mode() {
+    if search {
+        payload["requestType"] = json!("web_search");
+    } else if crate::proxy::antigravity::is_image_generation_model(target_model) {
+        payload["requestType"] = json!("image_gen");
+    } else if let Some(rt) = crate::proxy::antigravity::configured_request_type_mode() {
         payload["requestType"] = json!(rt);
     }
     crate::proxy::antigravity::align_official_envelope(&mut payload);

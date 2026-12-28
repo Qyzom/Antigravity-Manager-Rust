@@ -582,6 +582,32 @@ mod tests {
     }
 
     #[test]
+    fn prompt_prefix_migration_respects_explicit_opt_out_and_build_overrides() {
+        let mut old = serde_json::to_value(AppConfig::default()).unwrap();
+        old["config_version"] = serde_json::json!("1.5.1");
+        old["spoof_ide_version"] = serde_json::json!("2.38.0");
+        old.as_object_mut().unwrap().remove("spoof_prompt_prefix");
+        let mut cfg: AppConfig = serde_json::from_value(old.clone()).unwrap();
+        assert!(cfg.migrate_if_needed());
+        assert!(cfg.spoof_prompt_prefix);
+        assert_eq!(cfg.spoof_ide_version, "2.43.1");
+        old["spoof_prompt_prefix"] = serde_json::json!(false);
+        old["spoof_hub_cl"] = serde_json::json!("1035709027");
+        let mut cfg: AppConfig = serde_json::from_value(old).unwrap();
+        assert!(cfg.migrate_if_needed());
+        assert_eq!(cfg.spoof_ide_version, "2.38.0");
+        assert_eq!(cfg.spoof_hub_cl, "1035709027");
+        let mut saved: AppConfig = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        assert!(!saved.spoof_prompt_prefix);
+        saved.port = 6101;
+        saved.reset_spoofing_defaults();
+        assert!(saved.spoof_prompt_prefix);
+        assert_eq!(saved.spoof_ide_version, "2.43.1");
+        assert!(saved.spoof_hub_cl.is_empty());
+        assert_eq!(saved.port, 6101);
+    }
+
+    #[test]
     fn test_config_migration_upgrades_legacy_spoof_ide_version() {
         let legacy = serde_json::json!({
             "port": 8045,
@@ -595,7 +621,7 @@ mod tests {
         });
         let mut cfg: AppConfig = serde_json::from_value(legacy).unwrap();
         assert!(cfg.migrate_if_needed());
-        assert_eq!(cfg.spoof_ide_version, "2.38.0");
+        assert_eq!(cfg.spoof_ide_version, "2.43.1");
         assert_eq!(cfg.config_version, env!("CARGO_PKG_VERSION"));
         assert!(
             !cfg.migrate_if_needed(),

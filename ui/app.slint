@@ -170,7 +170,7 @@ export component MainWindow inherits Window {
     in-out property <bool> stealth_cooldown_429: true;
     in-out property <int> stealth_cooldown_duration: 300;
     in-out property <string> stealth_spoof_platform: "AUTO";
-    in-out property <string> stealth_spoof_ide_version: "2.38.0";
+    in-out property <string> stealth_spoof_ide_version: root.i18n.default_hub_version;
     in-out property <bool> stealth_auto_rotate_fp: true;
     in-out property <int> stealth_cooldown_jitter_pct: 15;
     in-out property <int> stealth_max_concurrent_per_account: 2;
@@ -186,6 +186,7 @@ export component MainWindow inherits Window {
     in-out property <bool> stealth_anthropic_beta: true;
     in-out property <int> stealth_claude_max_tokens: 64000;
     in-out property <bool> stealth_session_id_fnv: true;
+    in-out property <bool> stealth_prompt_prefix: true;
     in-out property <bool> stealth_thinking_signature: true;
     in-out property <bool> stealth_strip_billing_markers: true;
     in-out property <bool> stealth_sanitize_prompt_contents: true;
@@ -337,6 +338,7 @@ export component MainWindow inherits Window {
     callback toggle_stealth_anthropic_beta();
     callback set_stealth_claude_max_tokens(int);
     callback toggle_stealth_session_id_fnv();
+    callback toggle_stealth_prompt_prefix();
     callback toggle_stealth_thinking_signature();
     callback toggle_stealth_strip_billing_markers();
     callback toggle_stealth_sanitize_prompt_contents();
@@ -655,6 +657,7 @@ export component MainWindow inherits Window {
                         stealth_request_pacing_ms <=> root.stealth_request_pacing_ms;
                         stealth_sanitize_client_markers <=> root.stealth_sanitize_client_markers;
                         stealth_session_id_fnv <=> root.stealth_session_id_fnv;
+                        stealth_prompt_prefix <=> root.stealth_prompt_prefix;
                         stealth_spoof_arch <=> root.stealth_spoof_arch;
                         stealth_spoof_ide_version <=> root.stealth_spoof_ide_version;
                         stealth_spoof_platform <=> root.stealth_spoof_platform;
@@ -690,6 +693,7 @@ export component MainWindow inherits Window {
                         toggle_stealth_lock_prod() => { root.toggle_stealth_lock_prod(); }
                         toggle_stealth_sanitize_client_markers() => { root.toggle_stealth_sanitize_client_markers(); }
                         toggle_stealth_session_id_fnv() => { root.toggle_stealth_session_id_fnv(); }
+                        toggle_stealth_prompt_prefix() => { root.toggle_stealth_prompt_prefix(); }
                         toggle_stealth_thinking_signature() => { root.toggle_stealth_thinking_signature(); }
                         toggle_stealth_waf_fold_retry() => { root.toggle_stealth_waf_fold_retry(); }
                         toggle_stealth_strip_billing_markers() => { root.toggle_stealth_strip_billing_markers(); }

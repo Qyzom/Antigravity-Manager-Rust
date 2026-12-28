@@ -1,4 +1,6 @@
 {
+  "lbl_spoof_prompt_prefix": "Prefiks instrukcji systemowych",
+  "lbl_spoof_prompt_prefix_desc": "Dodaj „You are Antigravity.” przed instrukcjami systemowymi czatu, zachowując ich treść.",
   "tab_dashboard": "Panel główny",
   "tab_accounts": "Konta",
   "tab_models": "Modele i MCP",
