@@ -304,6 +304,7 @@ jobs:
               print("- `POST /v1/responses` now requires a non-empty `model` string. Requests without one return HTTP 400 (`invalid_model`). Choose a model from `GET /v1/models`.")
               print("- Automated offline compatibility tests run on pull requests, main branch pushes and before release publication.")
               print("- Dashboard and statistics now show successful requests and range-filtered request totals.")
+              print("- Persistent statistics now flush dirty updates every 2 seconds and synchronously on shutdown, isolated test suites no longer overwrite `stats.json`, and Linux desktop integration disables `StartupNotify` and clears startup feedback when restoring existing windows.")
           elif ver == "1.5.1":
               print("""AMR 1.5.1 is a focused packaging, desktop integration, and bug-fix release.\n""")
               print("### Packaging & Linux Desktop Fixes\n")
