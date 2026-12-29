@@ -1,6 +1,6 @@
 {
   "lbl_spoof_prompt_prefix": "Sistem istemi ön eki",
-  "lbl_spoof_prompt_prefix_desc": "Sohbetin mevcut sistem talimatlarını koruyarak başına “You are Antigravity.” ekler.",
+  "lbl_spoof_prompt_prefix_desc": "Sohbetin sistem talimatlarının başına Antigravity kodlama asistanının tanıtımını ekler.",
   "tab_dashboard": "Gösterge Paneli",
   "tab_accounts": "Hesaplar",
   "tab_models": "Modeller & MCP",

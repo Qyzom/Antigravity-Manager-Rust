@@ -138,7 +138,7 @@ pub struct AppConfig {
     /// Derives FNV-1a negative-integer sessionId and deterministic UUIDv5-as-v4 conversationId.
     #[serde(default = "default_true")]
     pub spoof_session_id_fnv: bool,
-    /// Prepend a short identity line to chat system instructions.
+    /// Prepend the coding assistant identity to chat system instructions.
     #[serde(default = "default_true")]
     pub spoof_prompt_prefix: bool,
     /// Injects skip_thought_signature_validator for Gemini / strips thoughtSignature for Claude.

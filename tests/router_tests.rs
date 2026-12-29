@@ -13,6 +13,44 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn helium_catalog_variants_survive_chat_routing() {
+        use amr::proxy::{antigravity as ag, router::resolve_model_with_effort};
+        use serde_json::json;
+        let variants = [
+            ("gemini-helium-low", 558, json!("LOW")),
+            ("gemini-helium-medium", 557, json!("MEDIUM")),
+            ("gemini-helium-high", 556, json!("HIGH")),
+            ("gemini-helium-xhigh", 559, json!(100)),
+            ("gemini-helium-tiered-high", 561, json!("HIGH")),
+            ("gemini-helium-tiered-xhigh", 562, json!(100)),
+            ("gemini-4-hydrogen-tiered-xhigh", 531, json!(100)),
+        ];
+        let mut account = UpstreamAccount { provider: "antigravity".into(), ..Default::default() };
+        let chat = json!({"model":"test", "messages":[{"role":"user","content":"Hi"}]});
+        let openai = serde_json::from_value(chat.clone()).unwrap();
+        for synced in [false, true] {
+            if synced {
+                account.available_models = variants.iter().map(|(id, _, _)| {
+                    serde_json::from_value(json!({"id":id,"provider":"gemini","display_name":id})).unwrap()
+                }).collect();
+            }
+            for (id, code, level) in &variants {
+                let (model, effort) = resolve_model_with_effort(id, &account, None);
+                assert_eq!(&model, id);
+                for payload in [
+                    ag::build_antigravity_payload(&openai, &model, None, effort),
+                    ag::build_antigravity_payload_from_claude(&chat, &model, None, effort),
+                    amr::proxy::mappers::gemini::build_antigravity_from_gemini(&json!({"contents":[]}), &model, None),
+                ] {
+                    assert_eq!(payload["model"], *id);
+                    assert_eq!(payload["request"]["labels"]["model_enum"], format!("MODEL_PLACEHOLDER_M{code}"));
+                    assert_eq!(&payload["request"]["generationConfig"]["thinkingConfig"]["thinkingLevel"], level);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_model_resolution() {
         let account = UpstreamAccount {
             id: "1".into(),
@@ -2666,6 +2704,7 @@ mod tests {
         use tower::ServiceExt;
         let mut cfg = AppConfig::default();
         cfg.web_admin_enabled = false;
+        cfg.notify_on_errors = false;
         cfg.master_api_key = "test-master-key".into();
         let state = AppState {
             config: Arc::new(parking_lot::RwLock::new(cfg)),
@@ -2684,9 +2723,21 @@ mod tests {
                 .header("content-type", "application/json").body(axum::body::Body::from(body.to_string())).unwrap();
             assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
         }
+        for model in [None, Some(serde_json::Value::Null), Some(serde_json::json!(12)), Some(serde_json::json!("  "))] {
+            let mut body = serde_json::json!({"input":"hello"});
+            if let Some(value) = model { body["model"] = value; }
+            let req = Request::post("/v1/responses").header("authorization", "Bearer test-master-key")
+                .header("content-type", "application/json").body(axum::body::Body::from(body.to_string())).unwrap();
+            let response = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            let bytes = axum::body::to_bytes(response.into_body(), 8192).await.unwrap();
+            let error: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(error["error"]["code"], "invalid_model");
+            assert_eq!(error["error"]["param"], "model");
+        }
         // Exercise both sides of the actual router body limit, not just its constant.
         for (size, too_large) in [(100 * 1024 * 1024, false), (100 * 1024 * 1024 + 1, true)] {
-            let prefix = br#"{"input":""#;
+            let prefix = br#"{"model":"test","input":""#;
             let suffix = br#""}"#;
             let mut body = Vec::with_capacity(size);
             body.extend_from_slice(prefix);

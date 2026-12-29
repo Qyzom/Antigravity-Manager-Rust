@@ -14,6 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  compatibility:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/compatibility.yml
+
   build-linux:
     name: Build Linux AppImage
     runs-on: ubuntu-22.04
@@ -227,8 +232,8 @@ jobs:
 
   create-release:
     name: Publish GitHub Release (AppImage, DEB, RPM, EXE, DMG)
-    needs: [build-linux, build-linux-arm64, build-windows, build-macos]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && needs.build-macos.result == 'success'
+    needs: [compatibility, build-linux, build-linux-arm64, build-windows, build-macos]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.compatibility.result == 'success' && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && needs.build-macos.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -289,11 +294,15 @@ jobs:
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
           if ver == "1.6.0":
               print("### Chat prompts and Hub profile\n")
-              print("- Chat requests now start with `You are Antigravity.` by default. Turn off **Antigravity prompt prefix** in Spoofing or set `spoof_prompt_prefix` to `false`. Existing instructions are retained. Dedicated image, search and transcription requests are excluded.")
+              print("- Chat requests now start with the opening sentence of the Antigravity coding assistant template by default. Turn off **Antigravity prompt prefix** in Spoofing or set `spoof_prompt_prefix` to `false`. Existing instructions are retained. Dedicated image, search and transcription requests are excluded.")
               print("- Updated the default Hub profile to 2.43.1 (build CL 1051944599). Existing custom CL overrides are preserved.")
+              print("- Added fallback metadata for six Gemini Helium variants and preserved explicit Helium and Hydrogen xhigh model IDs across chat adapters.")
               print("\n### Gateway and streaming\n")
               print("- Shared generation dispatch across chat, images, transcription and MCP. OAuth refresh distinguishes temporary failures from rejected credentials. Cooldowns respect Retry-After dates and seconds.")
               print("- Gemini Native streams return unwrapped responses. Buffered SSE responses retain tool calls, candidate indices and usage-only final events. Chat adapters support multiline events.")
+              print("- Stream adapters preserve late usage, report interrupted responses and keep interleaved Claude blocks in order. Responses API clients receive incomplete status for token limits and content filtering.")
+              print("- `POST /v1/responses` now requires a non-empty `model` string. Requests without one return HTTP 400 (`invalid_model`). Choose a model from `GET /v1/models`.")
+              print("- Automated offline compatibility tests run on pull requests, main branch pushes and before release publication.")
               print("- Dashboard and statistics now show successful requests and range-filtered request totals.")
           elif ver == "1.5.1":
               print("""AMR 1.5.1 is a focused packaging, desktop integration, and bug-fix release.\n""")

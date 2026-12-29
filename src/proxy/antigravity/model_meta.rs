@@ -1,8 +1,8 @@
 //! Official Antigravity model metadata.
 //!
 //! The values below are the exact `model`, `thinkingLevel` and `maxOutputTokens`
-//! fields returned by Cloud Code PA `fetchAvailableModels` for the official
-//! Antigravity 2.38.0 client. They are used to emit the same `labels.model_enum`
+//! fields returned by Cloud Code PA `fetchAvailableModels`, checked against
+//! a live catalog with the 2.43.1 profile. They are used to emit `labels.model_enum`
 //! and `generationConfig` the real client produces.
 //!
 //! The static table is a fallback for the window before the first live catalog
@@ -34,7 +34,7 @@ impl OfficialModelMeta {
     }
 }
 
-/// Snapshot of the 2.38.0 `fetchAvailableModels` catalog.
+/// Fallback metadata only. Account discovery controls availability.
 const BUILTIN_CATALOG: &[(&str, &str, Option<i32>, Option<u32>)] = &[
     (
         "claude-opus-5-5",
@@ -151,6 +151,42 @@ const BUILTIN_CATALOG: &[(&str, &str, Option<i32>, Option<u32>)] = &[
         Some(262_144),
     ),
     (
+        "gemini-helium-low",
+        "MODEL_PLACEHOLDER_M558",
+        Some(1),
+        Some(262_144),
+    ),
+    (
+        "gemini-helium-medium",
+        "MODEL_PLACEHOLDER_M557",
+        Some(2),
+        Some(262_144),
+    ),
+    (
+        "gemini-helium-high",
+        "MODEL_PLACEHOLDER_M556",
+        Some(3),
+        Some(262_144),
+    ),
+    (
+        "gemini-helium-xhigh",
+        "MODEL_PLACEHOLDER_M559",
+        Some(100),
+        Some(262_144),
+    ),
+    (
+        "gemini-helium-tiered-high",
+        "MODEL_PLACEHOLDER_M561",
+        Some(3),
+        Some(262_144),
+    ),
+    (
+        "gemini-helium-tiered-xhigh",
+        "MODEL_PLACEHOLDER_M562",
+        Some(100),
+        Some(262_144),
+    ),
+    (
         "gemini-nano-banana-3",
         "MODEL_PLACEHOLDER_M470",
         None,
@@ -192,7 +228,7 @@ fn builtin_meta(model: &str) -> Option<OfficialModelMeta> {
 }
 
 /// Compatibility aliases for model names AMR accepts locally but which are not
-/// present in the current 2.38.0 catalog (legacy Claude 4.6, effort-suffixed
+/// present in the fallback catalog (legacy Claude 4.6, effort-suffixed
 /// 3.8-flash aliases, internal Argon names).
 fn alias_meta(key: &str) -> Option<OfficialModelMeta> {
     if key.contains("claude-sonnet-4-6") {
@@ -248,7 +284,7 @@ pub fn set_official_model_catalog(entries: Vec<(String, OfficialModelMeta)>) {
 }
 
 /// Looks up official metadata for a model id. The live catalog wins; the builtin
-/// 2.38.0 snapshot is used until the first fetch completes.
+/// bundled snapshot is used until the first fetch completes.
 pub fn official_model_meta(model: &str) -> Option<OfficialModelMeta> {
     let key = normalize_key(model);
     if let Some(meta) = live_catalog().read().get(&key) {

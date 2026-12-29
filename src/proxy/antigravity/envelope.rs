@@ -320,6 +320,9 @@ fn order_fields(object: &mut serde_json::Map<String, Value>, first: &[&str]) {
     object.extend(rest);
 }
 
+/// First sentence of the 2.43.1 coding template (generic-system-prompt off).
+pub(crate) const CHAT_IDENTITY: &str = "You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.";
+
 /// Called once per chat after sanitization and session binding, before HTTP retries.
 pub(crate) fn prepend_chat_identity(payload: &mut Value, model: &str, enabled: bool) {
     if !enabled
@@ -339,7 +342,7 @@ pub(crate) fn prepend_chat_identity(payload: &mut Value, model: &str, enabled: b
         return;
     };
     const IDENTITY: &str = "You are Antigravity";
-    let prefix = || serde_json::json!({"text": "You are Antigravity."});
+    let prefix = || serde_json::json!({"text": CHAT_IDENTITY});
     if request.get("systemInstruction").is_none_or(Value::is_null) {
         request.insert(
             "systemInstruction".into(),
@@ -570,7 +573,7 @@ mod prefix_tests {
         let parts = payload["request"]["systemInstruction"]["parts"]
             .as_array()
             .unwrap();
-        assert_eq!(parts[0], json!({"text":"You are Antigravity."}));
+        assert_eq!(parts[0], json!({"text":CHAT_IDENTITY}));
         assert_eq!(
             &parts[1..],
             original["request"]["systemInstruction"]["parts"]
@@ -586,6 +589,7 @@ mod prefix_tests {
     #[test]
     fn native_instructions_and_existing_identity_are_not_duplicated() {
         for text in [
+            CHAT_IDENTITY,
             "You are Antigravity, a coding assistant.",
             "  you are ANTIGRAVITY Agent",
             "You are Antigravity.",

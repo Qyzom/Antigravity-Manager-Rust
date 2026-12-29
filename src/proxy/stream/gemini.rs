@@ -7,6 +7,92 @@ use futures_util::{Stream, StreamExt};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, io};
 
+#[derive(Default)]
+struct Completion {
+    reason: Option<String>,
+    has_parts: bool,
+    done: bool,
+}
+
+impl Completion {
+    fn observe(&mut self, value: &Value) {
+        if value["promptFeedback"]["blockReason"].is_string() {
+            self.reason = Some("SAFETY".into());
+        }
+        if let Some(candidates) = value["candidates"].as_array() {
+            for candidate in candidates {
+                self.has_parts |= candidate["content"]["parts"]
+                    .as_array()
+                    .is_some_and(|parts| {
+                        parts.iter().any(|part| {
+                            part["text"].as_str().is_some_and(|t| !t.is_empty())
+                                || part["functionCall"].is_object()
+                                || part["inlineData"].is_object()
+                        })
+                    });
+                if let Some(reason) = candidate["finishReason"].as_str().filter(|v| !v.is_empty()) {
+                    self.reason.get_or_insert_with(|| reason.to_owned());
+                }
+            }
+        }
+    }
+
+    fn finish(self) -> Option<String> {
+        match self.reason {
+            Some(reason) if reason != "STOP" || self.has_parts => Some(reason),
+            None if self.done && self.has_parts => Some("STOP".into()),
+            _ => None,
+        }
+    }
+}
+
+pub(super) enum Event {
+    Data(Value),
+    Ping,
+    End(String),
+    Failed,
+}
+
+/// Emit content immediately. A candidate finish reason can precede a separate
+/// usage event, so only finalize at [DONE] or a clean EOF with a finish reason.
+pub(super) fn events(
+    mut input: impl Stream<Item = Result<Bytes, wreq::Error>> + Unpin,
+) -> impl Stream<Item = Event> {
+    async_stream::stream! {
+        let mut buffer = SseByteBuffer::new();
+        let mut completion = Completion::default();
+        let mut ping = tokio::time::interval(std::time::Duration::from_secs(12));
+        ping.tick().await;
+        'events: loop {
+            let item = tokio::select! {
+                _ = ping.tick() => { yield Event::Ping; continue; }
+                item = input.next() => item,
+            };
+            let eof = match item {
+                Some(Ok(bytes)) => {
+                    if buffer.push_bytes(&bytes).is_err() { yield Event::Failed; return; }
+                    false
+                }
+                Some(Err(_)) => { yield Event::Failed; return; }
+                None => { buffer.terminate_eof(); true }
+            };
+            while let Some(frame) = buffer.next_frame() {
+                let data = event_data(&frame);
+                if data.trim().is_empty() { continue; }
+                if data.trim() == "[DONE]" { completion.done = true; break 'events; }
+                let Ok(value) = serde_json::from_str(&data) else { yield Event::Failed; return; };
+                let response = unwrap_response(value);
+                if !response.is_object() || response.get("error").is_some() { yield Event::Failed; return; }
+                if response.as_object().is_some_and(|obj| obj.is_empty()) { continue; }
+                completion.observe(&response);
+                yield Event::Data(response);
+            }
+            if eof { break; }
+        }
+        yield completion.finish().map_or(Event::Failed, Event::End);
+    }
+}
+
 fn unwrap_response(value: Value) -> Value {
     let Value::Object(mut object) = value else {
         return Value::Null;
@@ -89,10 +175,16 @@ pub(crate) fn merge_sse_or_json_response(body: &str) -> Value {
         return unwrap_response(value);
     }
     let mut result = Generation::default();
-    let normalized = body.replace("\r\n", "\n");
-    for frame in normalized.split("\n\n") {
-        let data = event_data(frame);
+    let mut completion = Completion::default();
+    let mut buffer = SseByteBuffer::new();
+    if buffer.push_bytes(body.as_bytes()).is_err() {
+        return Value::Null;
+    }
+    buffer.terminate_eof();
+    while let Some(frame) = buffer.next_frame() {
+        let data = event_data(&frame);
         if data.trim() == "[DONE]" {
+            completion.done = true;
             break;
         }
         if data.trim().is_empty() {
@@ -105,45 +197,40 @@ pub(crate) fn merge_sse_or_json_response(body: &str) -> Value {
         if !chunk.is_object() || chunk.get("error").is_some() {
             return Value::Null;
         }
+        completion.observe(&chunk);
         result.push(chunk);
     }
-    result.finish()
+    if completion.finish().is_some() {
+        result.finish()
+    } else {
+        Value::Null
+    }
 }
 
 /// Gemini Native clients expect GenerateContentResponse events without the
 /// Cloud Code envelope. Never forward trace IDs or account credit metadata.
 pub(crate) fn native_stream(
-    mut input: impl Stream<Item = Result<Bytes, wreq::Error>> + Unpin,
+    input: impl Stream<Item = Result<Bytes, wreq::Error>> + Unpin,
     ctx: Option<StreamLoggingContext>,
 ) -> impl Stream<Item = Result<Bytes, io::Error>> {
     async_stream::stream! {
-        let mut buffer = SseByteBuffer::new();
         let mut usage = [0u64;4];
-        let mut seen = false;
-        let mut failed = false;
-        'events: loop {
-            let eof = match input.next().await {
-                Some(Ok(bytes)) => { buffer.push_bytes(&bytes); false }
-                Some(Err(_)) => { failed = true; break; }
-                None => { buffer.terminate_eof(); true }
+        let mut failed = true;
+        let events = events(input);
+        futures_util::pin_mut!(events);
+        while let Some(event) = events.next().await {
+            let response = match event {
+                Event::Ping => { yield Ok(Bytes::from_static(b": ping\n\n")); continue; }
+                Event::End(_) => {failed = false; break;}
+                Event::Failed => break,
+                Event::Data(response) => response,
             };
-            while let Some(frame) = buffer.next_frame() {
-                let data = event_data(&frame);
-                if data.trim().is_empty() { continue; }
-                if data.trim() == "[DONE]" { break 'events; }
-                let Ok(value) = serde_json::from_str(&data) else { failed = true; break 'events; };
-                let response = unwrap_response(value);
-                if !response.is_object() || response.get("error").is_some() { failed = true; break 'events; }
-                if response.as_object().is_some_and(|obj| obj.is_empty()) { continue; }
-                seen = true;
                 for (counter,key) in usage.iter_mut().zip(["promptTokenCount","candidatesTokenCount","cachedContentTokenCount","thoughtsTokenCount"]) {
                     if let Some(n) = response["usageMetadata"][key].as_u64() { *counter = n; }
                 }
                 yield Ok(Bytes::from(format!("data: {response}\n\n")));
-            }
-            if eof { break; }
         }
-        let error = (failed || !seen).then_some("Invalid or interrupted Gemini stream");
+        let error = failed.then_some("Invalid or interrupted Gemini stream");
         if let Some(ctx) = ctx {
             let [input, output, cached, thinking] = usage;
             ctx.stats.record_detailed_request_full(
@@ -220,6 +307,24 @@ mod tests {
             json!([{"text":"A"},{"text":"B"}])
         );
         assert_eq!(value["candidates"][1]["content"]["parts"][0], tool);
+    }
+
+    #[tokio::test]
+    async fn compatibility_rejects_partial_or_error_streams_in_both_modes() {
+        for input in [
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"partial\"}]}}]}",
+            "data: {\"error\":{\"code\":503}}",
+            "data: {\"response\":{\"usageMetadata\":{}}}",
+            "data: [DONE]",
+        ] {
+            assert!(merge_sse_or_json_response(input).is_null());
+            let stream = native_stream(
+                futures_util::stream::iter([Ok(Bytes::from_static(input.as_bytes()))]),
+                None,
+            );
+            let events = stream.collect::<Vec<_>>().await;
+            assert!(events.last().unwrap().is_err());
+        }
     }
 
     #[tokio::test]

@@ -15,6 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  compatibility:
+    uses: ./.github/workflows/compatibility.yml
+
   test-and-lint:
     name: Test & Lint
     runs-on: ubuntu-22.04

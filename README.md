@@ -122,8 +122,9 @@ For multiple accounts, AMR offers separate per-account proxy settings; using a t
 <br/>
 
 - **Unified BoringSSL Transport:** Single `wreq 6` client pool with HTTP/2 &amp; TLS fingerprint profiles (`AUTO`, `Chrome134`, `Chrome135`, `Chrome136`) and per-account `DeviceProfile` (`machine_id`, `mac_machine_id`, `dev_device_id`, `sqm_id`) with auto-rotation on rate limits.
-- **Chat prompt prefix:** AMR adds `You are Antigravity.` as the first system instruction by default, including after an upgrade. Existing instructions follow it. To keep the client's original opening, turn off **Antigravity prompt prefix** in **Spoofing** or set `spoof_prompt_prefix` to `false`. Dedicated search, transcription and image generation requests are excluded.
-- **Hub profile:** `2.43.1` (build CL `1051944599`) with automatic host OS and architecture detection. The version and CL can be overridden. Account sync supplies live model metadata; the bundled fallback catalog is based on the 2.38.0 snapshot.
+- **Chat prompt prefix:** By default, AMR prepends the opening sentence of the Antigravity 2.43.1 coding assistant template to chat system instructions. Existing instructions follow it. To disable it, turn off **Antigravity prompt prefix** in **Spoofing** or set `spoof_prompt_prefix` to `false`. Dedicated search, transcription and image generation requests are excluded.
+  > You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.
+- **Hub profile:** `2.43.1` (build CL `1051944599`) with automatic host OS and architecture detection. The version and CL can be overridden. Account sync supplies live model metadata; the fallback catalog includes six Gemini Helium variants. Availability depends on the account.
 - **Anti-WAF &amp; Configurable Prompt Sanitizer:** Markdown-fence-safe prompt &amp; client-marker sanitization with independent billing-header stripping, conversation-content sanitization, customizable replacement alias, and custom blocked markers (`sanitize_prompt_text`), `retry-after`-aware WAF-429 `systemInstruction` folding, adaptive 429 cooldown with configurable jitter, and per-account max concurrency &amp; request pacing.
 
 </details>
@@ -198,6 +199,14 @@ AMR_WEB_ADMIN=false AMR_MASTER_API_KEY=sk-amr-your-key docker compose up -d --bu
 AMR_HOST=0.0.0.0 AMR_PORT=8045 AMR_BASE_URL=https://amr.example.com/amr AMR_ADMIN_PASSWORD=secret \
   ./target/release/amr-server --config /data/amr.json
 ```
+
+### Check protocol compatibility
+
+```bash
+cargo test --locked --no-default-features --lib --test compatibility
+```
+
+The suite replays synthetic events through the chat adapters and checks request headers on a local HTTP server. It covers fragmented UTF-8, late usage, tool calls, reasoning, interrupted streams, quota isolation and cancellation. It requires no Google credentials and consumes no model quota. CI runs it on pull requests and pushes to `main`. Release publication requires a passing run. These checks cover AMR's API contracts; they cannot establish wire-level equivalence with a specific Antigravity build.
 
 ---
 

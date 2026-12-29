@@ -1,6 +1,6 @@
 {
   "lbl_spoof_prompt_prefix": "Antigravity prompt prefix",
-  "lbl_spoof_prompt_prefix_desc": "Start the chat system prompt with “You are Antigravity.” Keep existing instructions.",
+  "lbl_spoof_prompt_prefix_desc": "Prepend the Antigravity coding assistant introduction to existing chat instructions.",
   "tab_dashboard": "Dashboard",
   "tab_accounts": "Accounts",
   "tab_models": "Models",

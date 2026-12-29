@@ -1,6 +1,6 @@
 {
   "lbl_spoof_prompt_prefix": "Tiền tố lời nhắc hệ thống",
-  "lbl_spoof_prompt_prefix_desc": "Thêm “You are Antigravity.” vào đầu lời nhắc hệ thống của cuộc trò chuyện và giữ nguyên chỉ dẫn hiện có.",
+  "lbl_spoof_prompt_prefix_desc": "Thêm lời giới thiệu của trợ lý lập trình Antigravity trước chỉ dẫn hệ thống hiện có của cuộc trò chuyện.",
   "tab_dashboard": "Bảng điều khiển",
   "tab_accounts": "Tài khoản",
   "tab_models": "Mô hình & MCP",

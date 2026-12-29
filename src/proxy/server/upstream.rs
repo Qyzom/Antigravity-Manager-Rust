@@ -117,9 +117,7 @@ pub(super) async fn dispatch_chat(
     streaming: bool,
 ) -> Result<(wreq::Response, AccountSlotGuard), Failure> {
     let enabled = state.config.read().spoof_prompt_prefix;
-    // The common prefix is not a conversation identifier, especially for image-only turns.
-    antigravity::bind_request_id_to_session(payload, &account.id);
-    antigravity::prepend_chat_identity(payload, model, enabled);
+    prepare_chat(payload, account, model, enabled);
     dispatch(
         state,
         account,
@@ -128,6 +126,12 @@ pub(super) async fn dispatch_chat(
         Generation::for_chat(model, streaming),
     )
     .await
+}
+
+fn prepare_chat(payload: &mut Value, account: &UpstreamAccount, model: &str, enabled: bool) {
+    // Keep the session stable even when the introduction is toggled mid-conversation.
+    antigravity::bind_request_id_to_session(payload, &account.id);
+    antigravity::prepend_chat_identity(payload, model, enabled);
 }
 
 pub(super) async fn dispatch(
@@ -339,6 +343,88 @@ pub(crate) async fn execute_generate_content(
 mod tests {
     use super::*;
     use std::{sync::Arc, time::Duration};
+
+    #[tokio::test]
+    async fn local_receiver_checks_serialized_chat_and_headers() {
+        use axum::{http::HeaderMap, routing::post, Json, Router};
+        use serde_json::json;
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let router = Router::new().route(
+            "/generate",
+            post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                let tx = tx.clone();
+                async move {
+                    tx.send((headers, body)).await.unwrap();
+                    Json(json!({}))
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/generate", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let account = UpstreamAccount {
+            id: "local-test".into(),
+            api_key: "fixture".into(),
+            project_id: Some("aicode-consumers".into()),
+            ..Default::default()
+        };
+        let cfg = crate::config::AppConfig {
+            request_jitter: false,
+            request_pacing_ms: 0,
+            ..Default::default()
+        };
+        let state = AppState {
+            config: Arc::new(parking_lot::RwLock::new(cfg)),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
+            http_client: wreq::Client::new(),
+            cfg_version: Default::default(),
+            proxy_clients: Default::default(),
+        };
+        let model = "gemini-3-flash";
+        let request = json!({"system":"Keep this.","messages":[{"role":"user","content":"Hello"}]});
+        let original =
+            antigravity::build_antigravity_payload_from_claude(&request, model, None, None);
+        let mut session = None;
+        for enabled in [true, false] {
+            let mut payload = original.clone();
+            prepare_chat(&mut payload, &account, model, enabled);
+            let result = dispatch_to(
+                &state,
+                &account,
+                model,
+                &mut payload,
+                Generation::Stream,
+                &[&endpoint],
+            )
+            .await;
+            assert!(result.is_ok());
+            let (headers, body) = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                headers["user-agent"],
+                antigravity::get_official_hub_user_agent()
+            );
+            assert_eq!(headers["accept-encoding"], "gzip");
+            assert_eq!(headers["content-type"], "application/json");
+            assert!(!headers.contains_key("accept"));
+            assert!(!headers.contains_key("x-goog-user-project"));
+            assert_eq!(body, payload);
+            let inner = &body["request"];
+            let parts = inner["systemInstruction"]["parts"].as_array().unwrap();
+            assert_eq!(parts.len(), if enabled { 2 } else { 1 });
+            if enabled {
+                assert_eq!(parts[0]["text"], antigravity::CHAT_IDENTITY);
+            }
+            assert_eq!(parts.last().unwrap()["text"], "Keep this.");
+            assert_eq!(inner["contents"], original["request"]["contents"]);
+            let id = inner["sessionId"].as_str().unwrap().to_string();
+            assert_eq!(session.get_or_insert(id.clone()), &id);
+        }
+        server.abort();
+    }
 
     #[tokio::test]
     async fn dispatch_retries_only_routing_misses_and_refreshable_auth() {

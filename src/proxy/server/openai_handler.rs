@@ -266,9 +266,9 @@ async fn execute_chat_request(
         })
         .or(budget_str);
 
-    let (base_clean, reasoning_effort) = parse_model_and_reasoning(requested_model, native_effort);
+    let (_, reasoning_effort) = parse_model_and_reasoning(requested_model, native_effort);
     let (target_model, mut effective_effort) =
-        crate::proxy::router::resolve_model_with_effort(&base_clean, account, reasoning_effort);
+        crate::proxy::router::resolve_model_with_effort(requested_model, account, reasoning_effort);
     if effective_effort.is_none() {
         let mode = state.config.read().default_reasoning_mode.clone();
         effective_effort = match mode.as_str() {

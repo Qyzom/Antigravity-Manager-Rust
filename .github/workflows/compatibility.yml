@@ -1,0 +1,27 @@
+name: Protocol compatibility
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      AMR_CONFIG: ${{ github.workspace }}/target/compatibility/config.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang libclang-dev perl nasm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: protocol-compatibility
+      - name: Run offline protocol, streaming and local transport tests
+        run: cargo test --locked --no-default-features --lib --test compatibility

@@ -160,9 +160,21 @@ pub fn resolve_model_with_effort(
                 return ("gemini-3.1-flash-image".to_string(), None);
             }
 
+            // Preserve explicit catalog variants before collapsing effort suffixes.
+            let exact = requested_model.trim().to_ascii_lowercase();
+            if (exact.starts_with("gemini-helium-") || exact.starts_with("gemini-4-hydrogen-"))
+                && (account.available_models.iter().any(|m| !m.disabled && m.id.eq_ignore_ascii_case(&exact))
+                    || (account.available_models.is_empty() && crate::proxy::antigravity::official_model_meta(&exact).is_some()))
+            {
+                return (exact, effective_effort);
+            }
             // Dynamic resolution against real upstream models parsed for this account
             if !account.available_models.is_empty() {
-                let (req_base, _) = crate::config::AppConfig::strip_effort_suffix(&lower);
+                let req_base = if lower.ends_with("-tiered") && parsed_eff.is_some() {
+                    lower.as_str()
+                } else {
+                    crate::config::AppConfig::strip_effort_suffix(&lower).0
+                };
                 let candidates: Vec<&crate::config::AccountModelStatus> = account
                     .available_models
                     .iter()
@@ -303,6 +315,14 @@ pub fn resolve_model_with_effort(
                 ("web-search".to_string(), None)
             } else if lower.contains("transcrib") {
                 ("gemini-3.5-transcribe".to_string(), None)
+            } else if matches!(lower.as_str(), "gemini-helium" | "gemini-4-hydrogen" | "gemini-helium-tiered" | "gemini-4-hydrogen-tiered") {
+                let suffix = match effective_effort {
+                    _ if lower.ends_with("-tiered") => "high",
+                    Some(ReasoningEffort::Low | ReasoningEffort::Off) => "low",
+                    Some(ReasoningEffort::High) => "high",
+                    _ => "medium",
+                };
+                (format!("{lower}-{suffix}"), effective_effort)
             } else if lower == "gemini-3.8-flash-tiered" || lower.contains("tiered") {
                 ("gemini-3.8-flash-tiered".to_string(), effective_effort)
             } else if lower == "gemini-2.5-flash"

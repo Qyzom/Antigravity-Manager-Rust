@@ -109,6 +109,7 @@ pub fn normalize_antigravity_upstream_model(requested: &str) -> String {
     {
         "gemini-2.5-flash".to_string()
     } else if clean.starts_with("gpt-oss")
+        || clean.starts_with("gemini-helium-")
         || clean.starts_with("gemini-3-flash")
         || clean.starts_with("gemini-4-")
     {
@@ -1017,12 +1018,14 @@ pub fn build_antigravity_payload(
     let mut contents: Vec<Value> = Vec::new();
     let mut system_parts = Vec::new();
 
+    let mut call_names = HashMap::new();
     for msg in &req.messages {
         if msg.role == "tool" {
             let call_id = msg.tool_call_id.clone().unwrap_or_default();
             let name = msg
                 .name
                 .clone()
+                .or_else(|| call_names.get(call_id.as_str()).map(|s: &&str| s.to_string()))
                 .or_else(|| get_tool_name_for_call_id(&call_id))
                 .unwrap_or_else(|| "tool".to_string());
             let content_str = match &msg.content {
@@ -1150,6 +1153,7 @@ pub fn build_antigravity_payload(
                             })
                             .unwrap_or(serde_json::json!({}));
                         let id = tc.get("id").and_then(|i| i.as_str()).unwrap_or("");
+                        if !id.is_empty() { call_names.insert(id, name); }
                         let args_str = serde_json::to_string(&args_val).unwrap_or_default();
 
                         if let Some(sig) = get_thought_signature(id) {
@@ -1336,6 +1340,7 @@ pub fn build_antigravity_payload(
         }
     }
 
+    preserve_xhigh_level(&upstream_model, &mut gen_config);
     // Enforce maxOutputTokens > thinkingBudget for Claude and reasoning models
     if let Some(budget) = gen_config
         .get("thinkingConfig")
@@ -1480,6 +1485,14 @@ pub fn build_antigravity_payload(
     }
     align_official_envelope(&mut payload);
     payload
+}
+
+// The common effort enum maps both high and xhigh to High. Keep the catalog's
+// numeric value for explicit xhigh variants in both chat adapters.
+fn preserve_xhigh_level(model: &str, config: &mut Value) {
+    if model.ends_with("-xhigh") && official_model_meta(model).is_some_and(|m| m.thinking_level == Some(100)) {
+        config["thinkingConfig"] = thinking_config_for_level(100);
+    }
 }
 
 pub fn build_antigravity_payload_from_claude(
@@ -1748,6 +1761,7 @@ pub fn build_antigravity_payload_from_claude(
         }
     }
 
+    preserve_xhigh_level(&upstream_model, &mut gen_config);
     // Enforce maxOutputTokens > thinkingBudget for Claude and reasoning models
     if let Some(budget) = gen_config
         .get("thinkingConfig")

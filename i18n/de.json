@@ -1,6 +1,6 @@
 {
   "lbl_spoof_prompt_prefix": "Antigravity-Präfix für Systemanweisungen",
-  "lbl_spoof_prompt_prefix_desc": "„You are Antigravity.“ vor die bestehenden Systemanweisungen des Chats setzen.",
+  "lbl_spoof_prompt_prefix_desc": "Die Einführung des Antigravity-Programmierassistenten vor die Systemanweisungen des Chats setzen.",
   "tab_dashboard": "Übersicht",
   "tab_accounts": "Konten",
   "tab_models": "Modelle & MCP",

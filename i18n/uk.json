@@ -1,6 +1,6 @@
 {
   "lbl_spoof_prompt_prefix": "Префікс системного промпту",
-  "lbl_spoof_prompt_prefix_desc": "Додавати «You are Antigravity.» перед системними інструкціями чату, зберігаючи їхній текст.",
+  "lbl_spoof_prompt_prefix_desc": "Додавати вступ помічника з програмування Antigravity перед системними інструкціями чату.",
   "tab_dashboard": "Огляд",
   "tab_accounts": "Акаунти",
   "tab_models": "Моделі та MCP",

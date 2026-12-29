@@ -99,7 +99,7 @@ All inference endpoints require `Authorization: Bearer <AMR_MASTER_API_KEY>` (or
 
 ### OpenAI-Compatible API
 - `POST /v1/chat/completions` — Chat completions (streaming SSE & non-streaming, tool calls, reasoning/thinking)
-- `POST /v1/responses` — OpenAI Responses API (Codex CLI compatible)
+- `POST /v1/responses` — OpenAI Responses API (Codex CLI compatible). Provide a non-empty `model` string from `/v1/models`. Missing, blank or non-string values return HTTP 400 (`invalid_model`).
 - `POST /v1/images/generations` — Image generation (`gemini-3.1-flash-image`, `gemini-nano-banana-3` / image modality models)
 - `POST /v1/audio/transcriptions` — Speech-to-Text (`gemini-3.5-transcribe`, multipart upload)
 - `GET /v1/dashboard/billing/subscription` & `GET /v1/dashboard/billing/usage` — Emulated billing endpoints
@@ -144,4 +144,4 @@ Requires `AMR_MASTER_API_KEY` (works even when `web_admin_enabled = false`):
 - `POST /api/v1/models/{id}/diagnose` — Run live diagnostic check
 - `GET /api/v1/logs` & `DELETE /api/v1/logs` — View or clear traffic logs
 - `GET /api/v1/settings` & `PATCH /api/v1/settings` — Read or update runtime configuration
-  - `spoof_prompt_prefix` defaults to `true`. Send `{"spoof_prompt_prefix":false}` to disable the `You are Antigravity.` system prefix for subsequent chat requests. In pure headless mode, set the same field in `config.json` before startup.
+  - `spoof_prompt_prefix` defaults to `true`. Send `{"spoof_prompt_prefix":false}` to disable the Antigravity coding assistant introduction for subsequent chat requests. In pure headless mode, set the same field in `config.json` before startup.
