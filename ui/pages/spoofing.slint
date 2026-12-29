@@ -578,7 +578,7 @@ export component SpoofingPage inherits VerticalLayout {
                                     HorizontalLayout {
                                         spacing: 8px;
                                         ActionButton {
-                                            text: "Chrome 131 (Host OS)";
+                                            text: "Chrome 131 (Default)";
                                             is_primary: root.stealth_tls_profile == "AUTO";
                                             is_accent: root.stealth_tls_profile == "AUTO";
                                             clicked => { root.set_stealth_tls_profile("AUTO"); }
