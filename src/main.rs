@@ -45,6 +45,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut single_instance_guard = match instance::acquire_single_instance(!args.start_minimized) {
         instance::InstanceAcquireResult::Primary(guard) => Some(guard),
         instance::InstanceAcquireResult::AlreadyRunning => {
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("DESKTOP_STARTUP_ID").is_some() && gtk::init().is_ok() {
+                gtk::gdk::notify_startup_complete();
+            }
             log::info!("AMR is already running; signaled existing instance and exiting.");
             return Ok(());
         }
@@ -136,6 +140,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         if let Err(e) = gtk::init() {
             log::warn!("Failed to initialize GTK for system tray: {:?}", e);
+        } else if args.start_minimized && std::env::var_os("DESKTOP_STARTUP_ID").is_some() {
+            gtk::gdk::notify_startup_complete();
         }
     }
 
@@ -331,8 +337,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let tray_close = Rc::clone(&tray_holder);
                 let cfg_close = Arc::clone(&config_arc);
                 let vis_close = Arc::clone(&is_window_visible);
+                let w_close = main_window.as_weak();
                 main_window.window().on_close_requested(move || {
                     if cfg_close.read().minimize_to_tray {
+                        if let Some(w) = w_close.upgrade() {
+                            w.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+                        }
                         vis_close.store(false, Ordering::SeqCst);
                         return slint::CloseRequestResponse::HideWindow;
                     }
@@ -364,6 +374,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     *tray_holder.borrow_mut() = None;
     drop(single_instance_guard);
     let _ = stop_sender.send(true);
+    stats_arc.flush_sync();
     Ok(())
 }
 

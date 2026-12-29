@@ -887,7 +887,7 @@ mod slot_tests {
         let cfg = crate::config::AppConfig { max_concurrent_per_account: 1, request_pacing_ms: 0, ..Default::default() };
         let state = AppState {
             config: Arc::new(parking_lot::RwLock::new(cfg)),
-            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::in_memory()),
             balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
             http_client: wreq::Client::new(),
             cfg_version: Arc::new(AtomicU64::new(0)),

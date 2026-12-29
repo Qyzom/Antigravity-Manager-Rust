@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 fn log_file_mutex() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -117,6 +117,13 @@ pub fn format_with_commas(n: u64) -> String {
     out.chars().rev().collect()
 }
 
+#[derive(Clone, Debug)]
+enum StatsStorage {
+    ConfigDerived,
+    Directory(PathBuf),
+    MemoryOnly,
+}
+
 pub struct ProxyStats {
     pub total_requests: AtomicU64,
     pub successful_requests: AtomicU64,
@@ -142,6 +149,10 @@ pub struct ProxyStats {
     pub recent_logs: RwLock<VecDeque<LogItem>>,
     pub history: RwLock<VecDeque<StatSample>>,
     range_cache: RwLock<[Option<CachedRangeEntry>; 4]>,
+    storage: StatsStorage,
+    dirty: AtomicBool,
+    last_save_ms: AtomicI64,
+    latest_save_seq: Arc<AtomicU64>,
 }
 
 type CachedRangeEntry = (u64, u64, usize, i64, i64, i64, TimeRangeStats);
@@ -154,6 +165,18 @@ impl Default for ProxyStats {
 
 impl ProxyStats {
     pub fn new() -> Self {
+        Self::create(StatsStorage::ConfigDerived)
+    }
+
+    pub fn with_dir(dir: PathBuf) -> Self {
+        Self::create(StatsStorage::Directory(dir))
+    }
+
+    pub fn in_memory() -> Self {
+        Self::create(StatsStorage::MemoryOnly)
+    }
+
+    fn create(storage: StatsStorage) -> Self {
         let stats = Self {
             total_requests: AtomicU64::new(0),
             successful_requests: AtomicU64::new(0),
@@ -179,10 +202,14 @@ impl ProxyStats {
             recent_logs: RwLock::new(VecDeque::with_capacity(500)),
             history: RwLock::new(VecDeque::with_capacity(5000)),
             range_cache: RwLock::new([None, None, None, None]),
+            storage,
+            dirty: AtomicBool::new(false),
+            last_save_ms: AtomicI64::new(0),
+            latest_save_seq: Arc::new(AtomicU64::new(0)),
         };
 
         // Try load previous stats from stats.json
-        if let Some(loaded) = Self::load_persistent_stats() {
+        if let Some(loaded) = stats.load_persistent_stats() {
             stats
                 .total_requests
                 .store(loaded.total_requests, Ordering::Relaxed);
@@ -237,8 +264,24 @@ impl ProxyStats {
         cfg_path.parent().unwrap_or(&cfg_path).join("logs.jsonl")
     }
 
-    fn load_persistent_stats() -> Option<PersistentStats> {
-        let path = Self::stats_file_path();
+    fn resolve_stats_path(&self) -> Option<PathBuf> {
+        match &self.storage {
+            StatsStorage::ConfigDerived => Some(Self::stats_file_path()),
+            StatsStorage::Directory(dir) => Some(dir.join("stats.json")),
+            StatsStorage::MemoryOnly => None,
+        }
+    }
+
+    fn resolve_logs_path(&self) -> Option<PathBuf> {
+        match &self.storage {
+            StatsStorage::ConfigDerived => Some(Self::logs_file_path()),
+            StatsStorage::Directory(dir) => Some(dir.join("logs.jsonl")),
+            StatsStorage::MemoryOnly => None,
+        }
+    }
+
+    fn load_persistent_stats(&self) -> Option<PersistentStats> {
+        let path = self.resolve_stats_path()?;
         if path.exists() {
             if let Ok(content) = std::fs::read_to_string(&path) {
                 return serde_json::from_str(&content).ok();
@@ -247,19 +290,8 @@ impl ProxyStats {
         None
     }
 
-    pub fn save_persistent_stats(&self) {
-        static LAST_SAVE_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
-        let now_ms = chrono::Utc::now().timestamp_millis();
-        let prev = LAST_SAVE_MS.load(Ordering::Relaxed);
-        if now_ms.saturating_sub(prev) < 5000 {
-            return;
-        }
-        LAST_SAVE_MS.store(now_ms, Ordering::Relaxed);
-        self.force_save_persistent_stats();
-    }
-
-    pub fn force_save_persistent_stats(&self) {
-        let s = PersistentStats {
+    fn build_persistent_snapshot(&self) -> PersistentStats {
+        PersistentStats {
             total_requests: self.total_requests.load(Ordering::Relaxed),
             successful_requests: self.successful_requests.load(Ordering::Relaxed),
             error_requests: self.error_requests.load(Ordering::Relaxed),
@@ -273,30 +305,99 @@ impl ProxyStats {
             total_latency_ms: self.total_latency_ms.load(Ordering::Relaxed),
             max_latency_ms: self.max_latency_ms.load(Ordering::Relaxed),
             history: self.history.read().iter().cloned().collect(),
+        }
+    }
+
+    fn write_snapshot_atomic(path: &std::path::Path, json: &str) {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            let _ = std::fs::create_dir_all(parent);
+            if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = tmp
+                        .as_file()
+                        .set_permissions(std::fs::Permissions::from_mode(0o600));
+                }
+                if tmp.write_all(json.as_bytes()).is_ok()
+                    && tmp.flush().is_ok()
+                    && tmp.persist(path).is_ok()
+                {
+                    return;
+                }
+            }
+        }
+        let _ = std::fs::write(path, json);
+    }
+
+    pub fn save_persistent_stats(&self) {
+        if matches!(self.storage, StatsStorage::MemoryOnly) {
+            return;
+        }
+        self.dirty.store(true, Ordering::Release);
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let prev = self.last_save_ms.load(Ordering::Relaxed);
+        if (prev == 0 || now_ms.saturating_sub(prev) >= 1000)
+            && self.dirty.swap(false, Ordering::AcqRel)
+        {
+            self.last_save_ms.store(now_ms, Ordering::Relaxed);
+            self.enqueue_save_persistent_stats();
+        }
+    }
+
+    pub fn flush_if_dirty(&self) {
+        if matches!(self.storage, StatsStorage::MemoryOnly) {
+            return;
+        }
+        if self.dirty.swap(false, Ordering::AcqRel) {
+            self.last_save_ms
+                .store(chrono::Utc::now().timestamp_millis(), Ordering::Relaxed);
+            self.enqueue_save_persistent_stats();
+        }
+    }
+
+    pub fn flush_sync(&self) {
+        let Some(path) = self.resolve_stats_path() else {
+            return;
         };
-        let path = Self::stats_file_path();
+        let was_dirty = self.dirty.swap(false, Ordering::AcqRel);
+        if !was_dirty && path.exists() {
+            return;
+        }
+        self.last_save_ms
+            .store(chrono::Utc::now().timestamp_millis(), Ordering::Relaxed);
+        self.latest_save_seq.fetch_add(1, Ordering::AcqRel);
+        let s = self.build_persistent_snapshot();
+        if let Ok(json) = serde_json::to_string(&s) {
+            let _guard = log_file_mutex().lock();
+            Self::write_snapshot_atomic(&path, &json);
+        }
+    }
+
+    pub fn force_save_persistent_stats(&self) {
+        if matches!(self.storage, StatsStorage::MemoryOnly) {
+            return;
+        }
+        self.dirty.store(false, Ordering::Release);
+        self.last_save_ms
+            .store(chrono::Utc::now().timestamp_millis(), Ordering::Relaxed);
+        self.enqueue_save_persistent_stats();
+    }
+
+    fn enqueue_save_persistent_stats(&self) {
+        let Some(path) = self.resolve_stats_path() else {
+            return;
+        };
+        let seq = self.latest_save_seq.fetch_add(1, Ordering::AcqRel) + 1;
+        let latest_seq = Arc::clone(&self.latest_save_seq);
+        let s = self.build_persistent_snapshot();
         if let Ok(json) = serde_json::to_string(&s) {
             run_blocking_io(move || {
                 let _guard = log_file_mutex().lock();
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                    if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
-                        #[cfg(unix)]
-                        {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = tmp
-                                .as_file()
-                                .set_permissions(std::fs::Permissions::from_mode(0o600));
-                        }
-                        if tmp.write_all(json.as_bytes()).is_ok()
-                            && tmp.flush().is_ok()
-                            && tmp.persist(&path).is_ok()
-                        {
-                            return;
-                        }
-                    }
+                if seq < latest_seq.load(Ordering::Acquire) {
+                    return;
                 }
-                let _ = std::fs::write(&path, json);
+                Self::write_snapshot_atomic(&path, &json);
             });
         }
     }
@@ -330,6 +431,7 @@ impl ProxyStats {
                 }
             }
             self.stats_version.fetch_add(1, Ordering::Relaxed);
+            self.save_persistent_stats();
         }
     }
 
@@ -530,28 +632,29 @@ impl ProxyStats {
             };
 
             // Write to disk logs.jsonl with 50 MB rotation cap to prevent disk exhaustion
-            let log_path = Self::logs_file_path();
-            if let Ok(line) = serde_json::to_string(&item) {
-                run_blocking_io(move || {
-                    let _guard = log_file_mutex().lock();
-                    if let Some(parent) = log_path.parent() {
-                        let _ = std::fs::create_dir_all(parent);
-                    }
-                    if let Ok(meta) = std::fs::metadata(&log_path) {
-                        if meta.len() > 50 * 1024 * 1024 {
-                            let backup = log_path.with_extension("jsonl.old");
-                            let _ = std::fs::rename(&log_path, backup);
+            if let Some(log_path) = self.resolve_logs_path() {
+                if let Ok(line) = serde_json::to_string(&item) {
+                    run_blocking_io(move || {
+                        let _guard = log_file_mutex().lock();
+                        if let Some(parent) = log_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                            let _ = std::fs::create_dir_all(parent);
                         }
-                    }
-                    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
-                        #[cfg(unix)]
-                        {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+                        if let Ok(meta) = std::fs::metadata(&log_path) {
+                            if meta.len() > 50 * 1024 * 1024 {
+                                let backup = log_path.with_extension("jsonl.old");
+                                let _ = std::fs::rename(&log_path, backup);
+                            }
                         }
-                        let _ = writeln!(file, "{}", line);
-                    }
-                });
+                        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
+                            #[cfg(unix)]
+                            {
+                                use std::os::unix::fs::PermissionsExt;
+                                let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+                            }
+                            let _ = writeln!(file, "{}", line);
+                        }
+                    });
+                }
             }
 
             // Write to in-memory ring buffer
@@ -662,11 +765,12 @@ impl ProxyStats {
             logs.clear();
         }
         self.logs_version.fetch_add(1, Ordering::Relaxed);
-        let log_path = Self::logs_file_path();
-        run_blocking_io(move || {
-            let _guard = log_file_mutex().lock();
-            let _ = std::fs::remove_file(log_path);
-        });
+        if let Some(log_path) = self.resolve_logs_path() {
+            run_blocking_io(move || {
+                let _guard = log_file_mutex().lock();
+                let _ = std::fs::remove_file(log_path);
+            });
+        }
     }
 
     /// Computes statistics filtered by time range:

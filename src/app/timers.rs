@@ -574,6 +574,7 @@ pub fn setup_ui_timer(
 
             if mem_tick == 0 {
                 w.set_app_memory(get_process_memory_string().into());
+                s_timer.flush_if_dirty();
             }
             mem_tick = (mem_tick + 1) % 4;
 

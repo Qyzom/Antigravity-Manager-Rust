@@ -30,7 +30,7 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
                     .replace('"', "\\\"")
                     .replace('%', "%%");
                 let entry_content = format!(
-                    "[Desktop Entry]\nType=Application\nVersion=1.0\nName=AMR\nComment=AMR (Antigravity Manager Rust) AI Protocol Proxy Daemon\nExec=\"{}\" --start-minimized\nTerminal=false\nIcon=amr\nCategories=Utility;Development;\n",
+                    "[Desktop Entry]\nType=Application\nVersion=1.0\nName=AMR\nComment=AMR (Antigravity Manager Rust) AI Protocol Proxy Daemon\nExec=\"{}\" --start-minimized\nTerminal=false\nIcon=amr\nCategories=Utility;Development;\nStartupNotify=false\nStartupWMClass=amr\n",
                     exe_escaped
                 );
                 std::fs::write(&desktop_file, entry_content)

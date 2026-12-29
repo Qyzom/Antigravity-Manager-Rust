@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn test_proxy_stats() {
-        let stats = ProxyStats::new();
+        let stats = ProxyStats::in_memory();
         stats.reset_stats();
         stats.record_request("POST", "/v1/chat/completions", "gpt-4o", 200, 100, 25);
         stats.record_request("POST", "/v1/chat/completions", "gpt-4o", 200, 200, 75);
@@ -1324,7 +1324,7 @@ mod tests {
         use std::sync::Arc;
         use tower::ServiceExt;
 
-        let stats = Arc::new(ProxyStats::new());
+        let stats = Arc::new(ProxyStats::in_memory());
         stats.total_tokens.store(500_000, Ordering::Relaxed);
         let config = Arc::new(parking_lot::RwLock::new(AppConfig::default()));
         let balancer = Arc::new(amr::proxy::balancer::LoadBalancer::new());
@@ -2638,7 +2638,7 @@ mod tests {
         let config = Arc::new(parking_lot::RwLock::new(cfg));
         let state = AppState {
             config: config.clone(),
-            stats: Arc::new(amr::proxy::stats::ProxyStats::new()),
+            stats: Arc::new(amr::proxy::stats::ProxyStats::in_memory()),
             balancer: Arc::new(amr::proxy::balancer::LoadBalancer::new()),
             http_client: wreq::Client::new(),
             cfg_version: Arc::new(AtomicU64::new(1)),
@@ -2683,7 +2683,7 @@ mod tests {
         assert!(build_gfe_wreq_client(usize::MAX, Some("://")).is_err());
         let state = AppState {
             config: Arc::new(parking_lot::RwLock::new(AppConfig::default())),
-            stats: Arc::new(amr::proxy::stats::ProxyStats::new()),
+            stats: Arc::new(amr::proxy::stats::ProxyStats::in_memory()),
             balancer: Arc::new(amr::proxy::balancer::LoadBalancer::new()),
             http_client: wreq::Client::new(),
             cfg_version: Arc::new(AtomicU64::new(1)),
@@ -2708,7 +2708,7 @@ mod tests {
         cfg.master_api_key = "test-master-key".into();
         let state = AppState {
             config: Arc::new(parking_lot::RwLock::new(cfg)),
-            stats: Arc::new(amr::proxy::stats::ProxyStats::new()),
+            stats: Arc::new(amr::proxy::stats::ProxyStats::in_memory()),
             balancer: Arc::new(amr::proxy::balancer::LoadBalancer::new()),
             http_client: wreq::Client::new(),
             cfg_version: Arc::new(AtomicU64::new(1)),

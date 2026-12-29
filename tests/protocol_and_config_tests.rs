@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn test_stats_time_range_filtering_and_thinking_tokens() {
         use amr::proxy::stats::ProxyStats;
-        let stats = ProxyStats::new();
+        let stats = ProxyStats::in_memory();
         stats.reset_stats();
 
         stats.record_detailed_request_full(
@@ -670,7 +670,7 @@ mod tests {
     #[test]
     fn test_stats_reset_and_latency_percentiles() {
         use amr::proxy::stats::ProxyStats;
-        let stats = ProxyStats::new();
+        let stats = ProxyStats::in_memory();
         stats.reset_stats();
         for lat in [10u64, 20, 30, 40, 100] {
             stats.record_request("POST", "/v1/chat/completions", "claude-sonnet-4-6", 200, 10, lat);
@@ -1610,7 +1610,7 @@ mod tests {
         use amr::proxy::stats::ProxyStats;
         use std::sync::atomic::Ordering;
 
-        let stats = ProxyStats::new();
+        let stats = ProxyStats::in_memory();
         let v_log_0 = stats.logs_version.load(Ordering::Relaxed);
         let v_stat_0 = stats.stats_version.load(Ordering::Relaxed);
 
@@ -1831,5 +1831,53 @@ mod tests {
         no_curated.rebuild_models_from_accounts();
         assert!(no_curated.models.is_empty());
         assert!(no_curated.get_broadcast_models().is_empty());
+    }
+
+    #[test]
+    fn test_stats_persist_burst_and_thinking_tokens_across_reload() {
+        use amr::proxy::stats::ProxyStats;
+
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let stats = ProxyStats::with_dir(dir.path().to_path_buf());
+            // Rapid burst within <1s so the second request + thinking tokens hit the dirty path.
+            for idx in 0..3 {
+                stats.record_detailed_request_full(
+                    "POST",
+                    "/v1/chat/completions",
+                    if idx == 0 {
+                        "claude-sonnet-4-6"
+                    } else {
+                        "gemini-3-flash"
+                    },
+                    200,
+                    150,
+                    100,
+                    50,
+                    10,
+                    40,
+                    "acc1",
+                    "high",
+                    "",
+                    "",
+                    "",
+                    None,
+                );
+                stats.record_thinking_tokens(25);
+            }
+            stats.flush_sync();
+        }
+
+        let reloaded = ProxyStats::with_dir(dir.path().to_path_buf());
+        let (reqs, tokens, _) = reloaded.get_metrics();
+        assert_eq!(reqs, 3);
+        assert_eq!(tokens, 450);
+        let all_time = reloaded.get_stats_for_range(3, 0.0);
+        assert_eq!(all_time.total_requests, 3);
+        assert_eq!(all_time.successful_requests, 3);
+        assert_eq!(all_time.thinking_tokens, 75);
+        let today = reloaded.get_stats_for_range(0, 0.0);
+        assert_eq!(today.total_requests, 3);
+        assert_eq!(today.thinking_tokens, 75);
     }
 }

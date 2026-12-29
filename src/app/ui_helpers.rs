@@ -173,10 +173,12 @@ pub fn show_and_focus_window(w: &MainWindow) {
 
     #[cfg(not(windows))]
     {
+        use i_slint_backend_winit::winit::window::CursorIcon;
         use i_slint_backend_winit::WinitWindowAccessor;
         w.window().with_winit_window(|win| {
             win.set_minimized(false);
             win.set_visible(true);
+            win.set_cursor(CursorIcon::Default);
             win.focus_window();
         });
     }

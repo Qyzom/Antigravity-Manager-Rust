@@ -375,7 +375,7 @@ mod tests {
         };
         let state = AppState {
             config: Arc::new(parking_lot::RwLock::new(cfg)),
-            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::in_memory()),
             balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
             http_client: wreq::Client::new(),
             cfg_version: Default::default(),
@@ -471,7 +471,7 @@ mod tests {
         };
         let state = AppState {
             config: Arc::new(parking_lot::RwLock::new(cfg)),
-            stats: Arc::new(crate::proxy::stats::ProxyStats::new()),
+            stats: Arc::new(crate::proxy::stats::ProxyStats::in_memory()),
             balancer: Arc::new(crate::proxy::balancer::LoadBalancer::new()),
             http_client: wreq::Client::new(),
             cfg_version: Default::default(),

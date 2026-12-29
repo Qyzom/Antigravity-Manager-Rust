@@ -169,6 +169,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    // Periodic stats flush loop (persists any throttled updates within 2s)
+    {
+        let stats_flush = Arc::clone(&stats_arc);
+        let mut flush_stop = stop_rx.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                    _ = flush_stop.changed() => {
+                        if *flush_stop.borrow() { break; }
+                    }
+                }
+                if *flush_stop.borrow() {
+                    break;
+                }
+                stats_flush.flush_if_dirty();
+            }
+        });
+    }
+
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
     let web_ui_status = if config_arc.read().web_admin_enabled {
         format!("{}/", public_url.trim_end_matches('/'))
@@ -210,5 +230,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_graceful_shutdown(graceful)
         .await?;
 
+    stats_arc.flush_sync();
     Ok(())
 }
