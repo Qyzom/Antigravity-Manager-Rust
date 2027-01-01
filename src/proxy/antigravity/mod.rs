@@ -325,12 +325,16 @@ struct QuotaSummaryBucket {
 pub struct DetailedQuotaInfo {
     pub claude_percent: i32,
     pub claude_reset: String,
+    pub claude_reset_at: Option<i64>,
     pub claude_weekly_percent: i32,
     pub claude_weekly_reset: String,
+    pub claude_weekly_reset_at: Option<i64>,
     pub gemini_percent: i32,
     pub gemini_reset: String,
+    pub gemini_reset_at: Option<i64>,
     pub gemini_weekly_percent: i32,
     pub gemini_weekly_reset: String,
+    pub gemini_weekly_reset_at: Option<i64>,
 }
 
 pub async fn fetch_user_quota_summary_with_ua(
@@ -355,15 +359,19 @@ pub async fn fetch_user_quota_summary_with_ua(
                 if let Ok(data) = resp.json::<QuotaSummaryResponse>().await {
                     let mut claude_5h_frac = 1.0f64;
                     let mut claude_5h_reset = "4h 00m".to_string();
+                    let mut claude_5h_reset_at: Option<i64> = None;
                     let mut claude_week_frac = 1.0f64;
                     let mut claude_week_reset = "7d 00h".to_string();
+                    let mut claude_week_reset_at: Option<i64> = None;
                     let mut seen_claude_5h = false;
                     let mut seen_claude_week = false;
 
                     let mut gemini_5h_frac = 1.0f64;
                     let mut gemini_5h_reset = "4h 00m".to_string();
+                    let mut gemini_5h_reset_at: Option<i64> = None;
                     let mut gemini_week_frac = 1.0f64;
                     let mut gemini_week_reset = "7d 00h".to_string();
+                    let mut gemini_week_reset_at: Option<i64> = None;
                     let mut seen_gemini_5h = false;
                     let mut seen_gemini_week = false;
 
@@ -385,11 +393,13 @@ pub async fn fetch_user_quota_summary_with_ua(
 
                             let mut total_hours = 4;
                             let mut formatted_reset = "4h 00m".to_string();
+                            let mut reset_at: Option<i64> = None;
                             if let Some(rt) = bucket.reset_time {
                                 if let Ok(parsed_time) = DateTime::parse_from_rfc3339(&rt) {
+                                    let utc_time = parsed_time.with_timezone(&Utc);
+                                    reset_at = Some(utc_time.timestamp());
                                     let now = Utc::now();
-                                    let dur =
-                                        parsed_time.with_timezone(&Utc).signed_duration_since(now);
+                                    let dur = utc_time.signed_duration_since(now);
                                     let total_min = dur.num_minutes().max(0);
                                     total_hours = dur.num_hours().max(0);
                                     let days = total_hours / 24;
@@ -417,12 +427,18 @@ pub async fn fetch_user_quota_summary_with_ua(
                                     if frac < gemini_week_frac {
                                         gemini_week_frac = frac;
                                         gemini_week_reset = formatted_reset;
+                                        gemini_week_reset_at = reset_at;
+                                    } else if gemini_week_reset_at.is_none() {
+                                        gemini_week_reset_at = reset_at;
                                     }
                                 } else {
                                     seen_gemini_5h = true;
                                     if frac < gemini_5h_frac {
                                         gemini_5h_frac = frac;
                                         gemini_5h_reset = formatted_reset;
+                                        gemini_5h_reset_at = reset_at;
+                                    } else if gemini_5h_reset_at.is_none() {
+                                        gemini_5h_reset_at = reset_at;
                                     }
                                 }
                             } else {
@@ -431,51 +447,71 @@ pub async fn fetch_user_quota_summary_with_ua(
                                     if frac < claude_week_frac {
                                         claude_week_frac = frac;
                                         claude_week_reset = formatted_reset;
+                                        claude_week_reset_at = reset_at;
+                                    } else if claude_week_reset_at.is_none() {
+                                        claude_week_reset_at = reset_at;
                                     }
                                 } else {
                                     seen_claude_5h = true;
                                     if frac < claude_5h_frac {
                                         claude_5h_frac = frac;
                                         claude_5h_reset = formatted_reset;
+                                        claude_5h_reset_at = reset_at;
+                                    } else if claude_5h_reset_at.is_none() {
+                                        claude_5h_reset_at = reset_at;
                                     }
                                 }
                             }
                         }
                     }
 
+                    // Treat <= 1.5% (1% phantom remainder) as 0% exhausted so exhausted accounts
+                    // are not routed into 429 quarantine loops.
+                    let frac_to_pct = |f: f64| -> i32 {
+                        if f <= 0.015 {
+                            0
+                        } else {
+                            (f * 100.0).round() as i32
+                        }
+                    };
+
                     let c_pct = if seen_claude_5h {
-                        (claude_5h_frac * 100.0).round() as i32
+                        frac_to_pct(claude_5h_frac)
                     } else if seen_claude_week {
-                        (claude_week_frac * 100.0).round() as i32
+                        frac_to_pct(claude_week_frac)
                     } else {
                         0
                     };
                     let c_week_pct = if seen_claude_week {
-                        (claude_week_frac * 100.0).round() as i32
+                        frac_to_pct(claude_week_frac)
                     } else {
                         c_pct
                     };
                     let g_pct = if seen_gemini_5h {
-                        (gemini_5h_frac * 100.0).round() as i32
+                        frac_to_pct(gemini_5h_frac)
                     } else if seen_gemini_week {
-                        (gemini_week_frac * 100.0).round() as i32
+                        frac_to_pct(gemini_week_frac)
                     } else {
                         0
                     };
                     let g_week_pct = if seen_gemini_week {
-                        (gemini_week_frac * 100.0).round() as i32
+                        frac_to_pct(gemini_week_frac)
                     } else {
                         g_pct
                     };
                     return DetailedQuotaInfo {
                         claude_percent: c_pct,
                         claude_reset: claude_5h_reset,
+                        claude_reset_at: claude_5h_reset_at,
                         claude_weekly_percent: c_week_pct,
                         claude_weekly_reset: claude_week_reset,
+                        claude_weekly_reset_at: claude_week_reset_at,
                         gemini_percent: g_pct,
                         gemini_reset: gemini_5h_reset,
+                        gemini_reset_at: gemini_5h_reset_at,
                         gemini_weekly_percent: g_week_pct,
                         gemini_weekly_reset: gemini_week_reset,
+                        gemini_weekly_reset_at: gemini_week_reset_at,
                     };
                 }
             }
@@ -485,12 +521,16 @@ pub async fn fetch_user_quota_summary_with_ua(
     DetailedQuotaInfo {
         claude_percent: 100,
         claude_reset: "4h 00m".to_string(),
+        claude_reset_at: None,
         claude_weekly_percent: 100,
         claude_weekly_reset: "7d 00h".to_string(),
+        claude_weekly_reset_at: None,
         gemini_percent: 100,
         gemini_reset: "4h 00m".to_string(),
+        gemini_reset_at: None,
         gemini_weekly_percent: 100,
         gemini_weekly_reset: "7d 00h".to_string(),
+        gemini_weekly_reset_at: None,
     }
 }
 
@@ -734,10 +774,10 @@ pub async fn fetch_account_models_and_quota_with_ua(
                             let mut quota_summary = quota_summary;
                             let has_active_claude = account_models
                                 .iter()
-                                .any(|m| !m.disabled && m.provider != "gemini" && m.remaining_fraction > 0.005);
+                                .any(|m| !m.disabled && m.provider != "gemini" && m.remaining_fraction > 0.015);
                             let has_active_gemini = account_models
                                 .iter()
-                                .any(|m| !m.disabled && m.provider == "gemini" && m.remaining_fraction > 0.005);
+                                .any(|m| !m.disabled && m.provider == "gemini" && m.remaining_fraction > 0.015);
                             if !has_active_claude {
                                 quota_summary.claude_percent = 0;
                                 quota_summary.claude_weekly_percent = 0;

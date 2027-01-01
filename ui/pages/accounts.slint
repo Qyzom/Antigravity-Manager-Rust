@@ -20,6 +20,7 @@ export component AccountsPage inherits VerticalLayout {
     in-out property <string> quota_view_mode;
     callback add_account();
     callback add_account_browser_oauth();
+    callback copy_oauth_url();
     callback delete_account(string);
     callback open_account_info(string);
     callback refresh_account_quota(string);
@@ -47,11 +48,20 @@ export component AccountsPage inherits VerticalLayout {
                                         Text { text: root.i18n.acc_title; font-size: 13px; font-weight: 700; color: #ffffff; }
                                         Text { text: root.i18n.acc_subtitle; font-size: 11px; color: #71717a; }
                                     }
-                                    ActionButton {
-                                        text: root.i18n.btn_login_oauth;
-                                        is_accent: true;
-                                        is_disabled: root.acc_adding_in_progress;
-                                        clicked => { root.add_account_browser_oauth(); }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ActionButton {
+                                            text: root.i18n.btn_copy_link;
+                                            is_primary: false;
+                                            is_disabled: root.acc_adding_in_progress;
+                                            clicked => { root.copy_oauth_url(); }
+                                        }
+                                        ActionButton {
+                                            text: root.i18n.btn_login_oauth;
+                                            is_accent: true;
+                                            is_disabled: root.acc_adding_in_progress;
+                                            clicked => { root.add_account_browser_oauth(); }
+                                        }
                                     }
                                 }
 

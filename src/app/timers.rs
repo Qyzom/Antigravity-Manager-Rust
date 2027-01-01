@@ -911,6 +911,50 @@ pub fn setup_ui_timer(
                 }
             }
 
+            // Live 1-second quota reset countdown refresh (Dashboard, Accounts, Account Info modal)
+            if mem_tick % 2 == 0 {
+                let cfg = c_timer.read();
+                let is_ru = cfg.language.eq_ignore_ascii_case("ru");
+                let is_zh = cfg.language.eq_ignore_ascii_case("zh");
+                let (nearest_cl_time, nearest_cl_acc) = cfg.nearest_reset_details(true, false);
+                let (nearest_gm_time, nearest_gm_acc) = cfg.nearest_reset_details(false, false);
+                w.set_global_claude_reset(nearest_cl_time.into());
+                w.set_dash_nearest_claude_account(nearest_cl_acc.into());
+                w.set_global_claude_weekly_reset(cfg.nearest_claude_weekly_reset().into());
+                w.set_global_gemini_reset(nearest_gm_time.into());
+                w.set_dash_nearest_gemini_account(nearest_gm_acc.into());
+                w.set_global_gemini_weekly_reset(cfg.nearest_gemini_weekly_reset().into());
+
+                for idx in 0..accounts_model.row_count() {
+                    if let Some(mut row) = accounts_model.row_data(idx) {
+                        if let Some(acc) = cfg.accounts.iter().find(|a| a.id == row.id.as_str()) {
+                            let c5: slint::SharedString = AppConfig::format_live_reset(acc.claude_reset_at, &acc.claude_reset, is_ru, is_zh).into();
+                            let cw: slint::SharedString = AppConfig::format_live_reset(acc.claude_weekly_reset_at, &acc.claude_weekly_reset, is_ru, is_zh).into();
+                            let g5: slint::SharedString = AppConfig::format_live_reset(acc.gemini_reset_at, &acc.gemini_reset, is_ru, is_zh).into();
+                            let gw: slint::SharedString = AppConfig::format_live_reset(acc.gemini_weekly_reset_at, &acc.gemini_weekly_reset, is_ru, is_zh).into();
+                            if row.claude_reset != c5 || row.claude_weekly_reset != cw || row.gemini_reset != g5 || row.gemini_weekly_reset != gw {
+                                row.quota_reset = c5.clone();
+                                row.claude_reset = c5;
+                                row.claude_weekly_reset = cw;
+                                row.gemini_reset = g5;
+                                row.gemini_weekly_reset = gw;
+                                accounts_model.set_row_data(idx, row);
+                            }
+                        }
+                    }
+                }
+
+                if w.get_show_account_info() {
+                    let acc_id = w.get_info_account_id();
+                    if let Some(acc) = cfg.accounts.iter().find(|a| a.id == acc_id.as_str()) {
+                        w.set_info_account_claude_5h_reset(AppConfig::format_live_reset(acc.claude_reset_at, &acc.claude_reset, is_ru, is_zh).into());
+                        w.set_info_account_claude_week_reset(AppConfig::format_live_reset(acc.claude_weekly_reset_at, &acc.claude_weekly_reset, is_ru, is_zh).into());
+                        w.set_info_account_gemini_5h_reset(AppConfig::format_live_reset(acc.gemini_reset_at, &acc.gemini_reset, is_ru, is_zh).into());
+                        w.set_info_account_gemini_week_reset(AppConfig::format_live_reset(acc.gemini_weekly_reset_at, &acc.gemini_weekly_reset, is_ru, is_zh).into());
+                    }
+                }
+            }
+
             // Lightweight, version-gated logs sync (never clones request/response bodies!)
             let cur_logs_ver = s_timer.logs_version.load(Ordering::Relaxed);
             if cur_logs_ver != last_logs_version {

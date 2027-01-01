@@ -337,6 +337,7 @@ pub(crate) fn apply_translations(ui: &MainWindow, lang: Language) {
         btn_test_account: t.btn_test_account.into(),
         lbl_testing_account: t.lbl_testing_account.into(),
         btn_verify_account: t.btn_verify_account.into(),
+        btn_copy_link: t.btn_copy_link.into(),
         btn_submit_appeal: t.btn_submit_appeal.into(),
         lbl_appeal_hint: t.lbl_appeal_hint.into(),
         lbl_max_concurrent_account: t.lbl_max_concurrent_account.into(),

@@ -159,8 +159,8 @@
   "lbl_status_active": "활성",
   "lbl_status_error": "오류",
   "lbl_status_disabled": "비활성화됨",
-  "lbl_modal_claude_quota": "Claude & GPT 할당량 (Anthropic & OpenAI)",
-  "lbl_modal_gemini_quota": "Gemini 할당량 (Google Cloud Code / Gemini 3.x & 4)",
+  "lbl_modal_claude_quota": "Claude",
+  "lbl_modal_gemini_quota": "Gemini",
   "lbl_modal_5h": "5시간 창",
   "lbl_modal_week": "주간 창",
   "lbl_modal_endpoint": "업스트림 서비스 엔드포인트",
@@ -407,5 +407,6 @@
   "lbl_datacollection_opt_in": "Hub Telemetry Opt-In (datacollection_opt_in)",
   "lbl_datacollection_opt_in_desc": "Send datacollection_opt_in=true in official Hub User-Agent",
   "lbl_custom_user_agent": "Custom User-Agent Override",
-  "lbl_custom_user_agent_desc": "Optional full egress User-Agent override (leave empty for official Hub UA; must contain 'antigravity')"
+  "lbl_custom_user_agent_desc": "Optional full egress User-Agent override (leave empty for official Hub UA; must contain 'antigravity')",
+  "btn_copy_link": "링크 복사"
 }

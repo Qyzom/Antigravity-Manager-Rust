@@ -392,15 +392,16 @@ pub(crate) fn build_account_data_list(cfg: &AppConfig) -> Vec<AccountData> {
             quota_used: acc.quota_used as i32,
             quota_limit: acc.quota_limit as i32,
             quota_percent: acc.claude_percent,
-            quota_reset: AppConfig::localize_reset_str(&acc.claude_reset, is_ru, is_zh).into(),
+            quota_reset: AppConfig::format_live_reset(acc.claude_reset_at, &acc.claude_reset, is_ru, is_zh).into(),
             claude_percent: acc.claude_percent,
             claude_pct_text: cfg.format_percent_num(acc.claude_percent as f64).into(),
-            claude_reset: AppConfig::localize_reset_str(&acc.claude_reset, is_ru, is_zh).into(),
+            claude_reset: AppConfig::format_live_reset(acc.claude_reset_at, &acc.claude_reset, is_ru, is_zh).into(),
             claude_weekly_percent: acc.claude_weekly_percent,
             claude_weekly_pct_text: cfg
                 .format_percent_num(acc.claude_weekly_percent as f64)
                 .into(),
-            claude_weekly_reset: AppConfig::localize_reset_str(
+            claude_weekly_reset: AppConfig::format_live_reset(
+                acc.claude_weekly_reset_at,
                 &acc.claude_weekly_reset,
                 is_ru,
                 is_zh,
@@ -408,12 +409,13 @@ pub(crate) fn build_account_data_list(cfg: &AppConfig) -> Vec<AccountData> {
             .into(),
             gemini_percent: acc.gemini_percent,
             gemini_pct_text: cfg.format_percent_num(acc.gemini_percent as f64).into(),
-            gemini_reset: AppConfig::localize_reset_str(&acc.gemini_reset, is_ru, is_zh).into(),
+            gemini_reset: AppConfig::format_live_reset(acc.gemini_reset_at, &acc.gemini_reset, is_ru, is_zh).into(),
             gemini_weekly_percent: acc.gemini_weekly_percent,
             gemini_weekly_pct_text: cfg
                 .format_percent_num(acc.gemini_weekly_percent as f64)
                 .into(),
-            gemini_weekly_reset: AppConfig::localize_reset_str(
+            gemini_weekly_reset: AppConfig::format_live_reset(
+                acc.gemini_weekly_reset_at,
                 &acc.gemini_weekly_reset,
                 is_ru,
                 is_zh,

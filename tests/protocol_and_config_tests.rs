@@ -1915,4 +1915,39 @@ mod tests {
         assert!(disk_log.contains(&big_req));
         assert!(disk_log.contains(&big_resp));
     }
+
+    #[test]
+    fn test_phantom_one_percent_quota_rejected_and_live_countdown_updates() {
+        use amr::config::AccountModelStatus;
+
+        let zero_acc = UpstreamAccount {
+            claude_percent: 0,
+            claude_weekly_percent: 0,
+            gemini_percent: 1, // 1% phantom remainder
+            gemini_weekly_percent: 100,
+            available_models: vec![AccountModelStatus {
+                id: "gemini-3-flash".into(),
+                remaining_fraction: 0.01,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(!zero_acc.has_usable_quota());
+
+        let ok_acc = UpstreamAccount {
+            claude_percent: 0,
+            claude_weekly_percent: 0,
+            gemini_percent: 15,
+            gemini_weekly_percent: 100,
+            ..Default::default()
+        };
+        assert!(ok_acc.has_usable_quota());
+
+        let future = chrono::Utc::now().timestamp() + 3665;
+        let en = AppConfig::format_live_reset(Some(future), "4h 00m", false, false);
+        let ru = AppConfig::format_live_reset(Some(future), "4h 00m", true, false);
+        assert!(en.starts_with("1h "));
+        assert!(ru.starts_with("1ч "));
+        assert_eq!(AppConfig::format_live_reset(Some(chrono::Utc::now().timestamp() - 5), "4h 00m", false, false), "0s");
+    }
 }

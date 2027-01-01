@@ -1014,12 +1014,16 @@ async fn complete_oauth_callback(
                 existing.quota_reset = quota_reset;
                 existing.claude_percent = detailed_quota.claude_percent;
                 existing.claude_reset = detailed_quota.claude_reset;
+                existing.claude_reset_at = detailed_quota.claude_reset_at;
                 existing.claude_weekly_percent = detailed_quota.claude_weekly_percent;
                 existing.claude_weekly_reset = detailed_quota.claude_weekly_reset;
+                existing.claude_weekly_reset_at = detailed_quota.claude_weekly_reset_at;
                 existing.gemini_percent = detailed_quota.gemini_percent;
                 existing.gemini_reset = detailed_quota.gemini_reset;
+                existing.gemini_reset_at = detailed_quota.gemini_reset_at;
                 existing.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
                 existing.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
+                existing.gemini_weekly_reset_at = detailed_quota.gemini_weekly_reset_at;
                 existing.status = "ACTIVE".to_string();
                 existing.error_message = None;
                 existing.is_active = true;
@@ -1042,12 +1046,16 @@ async fn complete_oauth_callback(
                     quota_reset,
                     claude_percent: detailed_quota.claude_percent,
                     claude_reset: detailed_quota.claude_reset,
+                    claude_reset_at: detailed_quota.claude_reset_at,
                     claude_weekly_percent: detailed_quota.claude_weekly_percent,
                     claude_weekly_reset: detailed_quota.claude_weekly_reset,
+                    claude_weekly_reset_at: detailed_quota.claude_weekly_reset_at,
                     gemini_percent: detailed_quota.gemini_percent,
                     gemini_reset: detailed_quota.gemini_reset,
+                    gemini_reset_at: detailed_quota.gemini_reset_at,
                     gemini_weekly_percent: detailed_quota.gemini_weekly_percent,
                     gemini_weekly_reset: detailed_quota.gemini_weekly_reset,
+                    gemini_weekly_reset_at: detailed_quota.gemini_weekly_reset_at,
                     status: "ACTIVE".to_string(),
                     error_message: None,
                     is_active: true,

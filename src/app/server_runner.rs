@@ -150,6 +150,9 @@ pub fn spawn_background_tasks(
                 AppConfig::calculate_jittered_secs(init_pool_mins, init_jitter) + 45,
             );
 
+        let mut last_reset_sync: std::collections::HashMap<String, tokio::time::Instant> =
+            std::collections::HashMap::new();
+
         loop {
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_secs(5)) => {}
@@ -159,6 +162,29 @@ pub fn spawn_background_tasks(
             }
 
             bg_balancer.cleanup_expired_sessions(3600);
+
+            // Immediately sync any reserve-disabled or exhausted account whose reset timestamp just elapsed.
+            let now_unix = chrono::Utc::now().timestamp();
+            let now_inst = tokio::time::Instant::now();
+            let expired_ids: Vec<String> = {
+                let cfg = bg_cfg.read();
+                cfg.accounts
+                    .iter()
+                    .filter(|a| {
+                        (a.auto_disabled_by_quota_reserve || (a.is_active && !a.has_usable_quota()))
+                            && !(a.status == "ERROR" && a.refresh_token.is_none())
+                            && a.has_expired_reset(now_unix)
+                            && last_reset_sync
+                                .get(&a.id)
+                                .is_none_or(|t| now_inst.duration_since(*t) >= Duration::from_secs(90))
+                    })
+                    .map(|a| a.id.clone())
+                    .collect()
+            };
+            for id in expired_ids {
+                last_reset_sync.insert(id.clone(), now_inst);
+                sync_account_quota_and_models(&bg_state, &id, false, false).await;
+            }
 
             let (active_id, active_mins, pool_mins, jitter_pct) = {
                 let cfg = bg_cfg.read();
@@ -251,7 +277,7 @@ pub fn spawn_background_tasks(
             let cfg = startup_cfg.read();
             cfg.accounts
                 .iter()
-                .filter(|a| a.is_active && !a.api_key.is_empty())
+                .filter(|a| (a.is_active || a.auto_disabled_by_quota_reserve) && !a.api_key.is_empty())
                 .map(|a| a.id.clone())
                 .collect()
         };

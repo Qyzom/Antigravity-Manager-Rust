@@ -159,8 +159,8 @@
   "lbl_status_active": "АКТИВНИЙ",
   "lbl_status_error": "ПОМИЛКА",
   "lbl_status_disabled": "ВИМКНЕНО",
-  "lbl_modal_claude_quota": "Квота Claude і GPT (Anthropic та OpenAI)",
-  "lbl_modal_gemini_quota": "Квота Gemini (Google Cloud Code / Gemini 3.x і 4)",
+  "lbl_modal_claude_quota": "Claude",
+  "lbl_modal_gemini_quota": "Gemini",
   "lbl_modal_5h": "5-годинне вікно",
   "lbl_modal_week": "Тижневе вікно",
   "lbl_modal_endpoint": "Апстрім-ендпоінт",
@@ -407,5 +407,6 @@
   "lbl_datacollection_opt_in": "Телеметрія Hub (datacollection_opt_in)",
   "lbl_datacollection_opt_in_desc": "Надсилати datacollection_opt_in=true в офіційному Hub User-Agent",
   "lbl_custom_user_agent": "Власний User-Agent",
-  "lbl_custom_user_agent_desc": "Повне перевизначення User-Agent (порожньо = офіційний Hub UA; має містити 'antigravity')"
+  "lbl_custom_user_agent_desc": "Повне перевизначення User-Agent (порожньо = офіційний Hub UA; має містити 'antigravity')",
+  "btn_copy_link": "Копіювати посилання"
 }

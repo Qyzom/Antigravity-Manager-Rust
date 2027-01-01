@@ -187,12 +187,16 @@ pub fn register_account_callbacks(
                     quota_reset,
                     claude_percent: detailed_quota.claude_percent,
                     claude_reset: detailed_quota.claude_reset,
+                    claude_reset_at: detailed_quota.claude_reset_at,
                     claude_weekly_percent: detailed_quota.claude_weekly_percent,
                     claude_weekly_reset: detailed_quota.claude_weekly_reset,
+                    claude_weekly_reset_at: detailed_quota.claude_weekly_reset_at,
                     gemini_percent: detailed_quota.gemini_percent,
                     gemini_reset: detailed_quota.gemini_reset,
+                    gemini_reset_at: detailed_quota.gemini_reset_at,
                     gemini_weekly_percent: detailed_quota.gemini_weekly_percent,
                     gemini_weekly_reset: detailed_quota.gemini_weekly_reset,
+                    gemini_weekly_reset_at: detailed_quota.gemini_weekly_reset_at,
                     status: "ACTIVE".to_string(),
                     error_message: None,
                     refresh_token: refresh_token_opt,
@@ -242,6 +246,14 @@ pub fn register_account_callbacks(
         let auth_url = antigravity::get_oauth_authorization_url(port_oauth);
         log::info!("Opening Google OAuth in browser: {}", auth_url);
         open_in_system(&auth_url);
+    });
+
+    // Copy Google OAuth authorization link to clipboard
+    let c_oauth_copy = Arc::clone(&config_arc);
+    main_window.on_copy_oauth_url(move || {
+        let port_oauth = c_oauth_copy.read().port;
+        let auth_url = antigravity::get_oauth_authorization_url(port_oauth);
+        let _ = arboard::Clipboard::new().and_then(|mut cb| cb.set_text(auth_url));
     });
 
 
@@ -319,7 +331,19 @@ pub fn register_account_callbacks(
                     sync_account_quota_and_models(&state_clone, &id_str, true, true),
                     amr::proxy::server::run_account_health_check(&state_clone, &id_str)
                 );
-                if health.0 {
+                let (can_enable, no_quota) = {
+                    let cfg = c_clone.read();
+                    cfg.accounts
+                        .iter()
+                        .find(|a| a.id == id_str)
+                        .map(|a| {
+                            let ok_err = a.status != "ERROR";
+                            let has_q = a.has_usable_quota();
+                            (health.0 && ok_err && has_q, health.0 && ok_err && !has_q)
+                        })
+                        .unwrap_or((false, false))
+                };
+                if can_enable {
                     {
                         let mut cfg = c_clone.write();
                         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
@@ -335,7 +359,7 @@ pub fn register_account_callbacks(
                 }
 
                 let current_lang = Language::from_str_code(&c_clone.read().language);
-                let result_str = if health.0 {
+                let result_str = if can_enable {
                     match current_lang {
                         Language::Ru => "Включён",
                         Language::Zh => "已启用",
@@ -351,6 +375,23 @@ pub fn register_account_callbacks(
                         Language::Tr => "Etkin",
                         Language::Vi => "Đã bật",
                         Language::En => "Enabled",
+                    }
+                } else if no_quota {
+                    match current_lang {
+                        Language::Ru => "Нет квоты",
+                        Language::Zh => "无配额",
+                        Language::Uk => "Немає квоти",
+                        Language::De => "Kein Kontingent",
+                        Language::Fr => "Sans quota",
+                        Language::Es => "Sin cuota",
+                        Language::Pt => "Sem cota",
+                        Language::Ja => "クォータなし",
+                        Language::Ko => "할당량 없음",
+                        Language::It => "Nessuna quota",
+                        Language::Pl => "Brak limitu",
+                        Language::Tr => "Kota yok",
+                        Language::Vi => "Hết hạn mức",
+                        Language::En => "No Quota",
                     }
                 } else {
                     match current_lang {

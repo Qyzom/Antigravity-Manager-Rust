@@ -159,8 +159,8 @@
   "lbl_status_active": "AKTYWNE",
   "lbl_status_error": "BŁĄD",
   "lbl_status_disabled": "WYŁĄCZONE",
-  "lbl_modal_claude_quota": "Limity Claude & GPT (Anthropic & OpenAI)",
-  "lbl_modal_gemini_quota": "Limity Gemini (Google Cloud Code / Gemini 3.x & 4)",
+  "lbl_modal_claude_quota": "Claude",
+  "lbl_modal_gemini_quota": "Gemini",
   "lbl_modal_5h": "Okno 5-godzinne",
   "lbl_modal_week": "Okno tygodniowe",
   "lbl_modal_endpoint": "Endpoint usługi upstream",
@@ -407,5 +407,6 @@
   "lbl_datacollection_opt_in": "Hub Telemetry Opt-In (datacollection_opt_in)",
   "lbl_datacollection_opt_in_desc": "Send datacollection_opt_in=true in official Hub User-Agent",
   "lbl_custom_user_agent": "Custom User-Agent Override",
-  "lbl_custom_user_agent_desc": "Optional full egress User-Agent override (leave empty for official Hub UA; must contain 'antigravity')"
+  "lbl_custom_user_agent_desc": "Optional full egress User-Agent override (leave empty for official Hub UA; must contain 'antigravity')",
+  "btn_copy_link": "Kopiuj link"
 }

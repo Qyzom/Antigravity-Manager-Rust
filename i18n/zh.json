@@ -159,8 +159,8 @@
   "lbl_status_active": "有效",
   "lbl_status_error": "错误",
   "lbl_status_disabled": "已禁用",
-  "lbl_modal_claude_quota": "Claude 与 GPT 配额 (Anthropic 与 OpenAI)",
-  "lbl_modal_gemini_quota": "Gemini 配额 (Google Cloud Code / Gemini 3.x 与 4)",
+  "lbl_modal_claude_quota": "Claude",
+  "lbl_modal_gemini_quota": "Gemini",
   "lbl_modal_5h": "5小时窗口",
   "lbl_modal_week": "每周窗口",
   "lbl_modal_endpoint": "上游服务网关",
@@ -407,5 +407,6 @@
   "lbl_datacollection_opt_in": "Hub 遥测开关 (datacollection_opt_in)",
   "lbl_datacollection_opt_in_desc": "在官方 Hub User-Agent 中发送 datacollection_opt_in=true",
   "lbl_custom_user_agent": "自定义 User-Agent 覆盖",
-  "lbl_custom_user_agent_desc": "可选的完整出站 User-Agent 覆盖（留空使用官方 Hub UA；必须包含 'antigravity'）"
+  "lbl_custom_user_agent_desc": "可选的完整出站 User-Agent 覆盖（留空使用官方 Hub UA；必须包含 'antigravity'）",
+  "btn_copy_link": "复制链接"
 }

@@ -37,6 +37,47 @@ impl AppConfig {
         min_ms + ((x as u64) % (max_ms - min_ms + 1))
     }
 
+    pub fn format_live_reset(
+        reset_at: Option<i64>,
+        fallback: &str,
+        is_ru: bool,
+        is_zh: bool,
+    ) -> String {
+        if let Some(ts) = reset_at {
+            let now = chrono::Utc::now().timestamp();
+            let rem_secs = (ts - now).max(0) as u64;
+            let days = rem_secs / 86_400;
+            let hours = (rem_secs % 86_400) / 3_600;
+            let mins = (rem_secs % 3_600) / 60;
+            let secs = rem_secs % 60;
+            let raw = if days > 0 {
+                format!("{}d {:02}h", days, hours)
+            } else if hours > 0 {
+                format!("{}h {:02}m", hours, mins)
+            } else if mins >= 10 {
+                format!("{}m", mins)
+            } else if mins > 0 {
+                format!("{}m {:02}s", mins, secs)
+            } else {
+                format!("{}s", secs)
+            };
+            return if is_ru {
+                raw.replace('d', "д")
+                    .replace('h', "ч")
+                    .replace('m', "м")
+                    .replace('s', "с")
+            } else if is_zh {
+                raw.replace('d', "天")
+                    .replace('h', "小时")
+                    .replace('m', "分")
+                    .replace('s', "秒")
+            } else {
+                raw
+            };
+        }
+        Self::localize_reset_str(fallback, is_ru, is_zh)
+    }
+
     pub fn localize_reset_str(raw: &str, is_ru: bool, is_zh: bool) -> String {
         let clean = raw
             .trim()
@@ -194,19 +235,25 @@ impl AppConfig {
     pub fn nearest_reset_details(&self, is_claude: bool, weekly: bool) -> (String, String) {
         let is_ru = self.language.eq_ignore_ascii_case("ru");
         let is_zh = self.language.eq_ignore_ascii_case("zh");
+        let now_secs = chrono::Utc::now().timestamp();
         let mut best: Option<(u64, String, String)> = None;
         let mut fallback: Option<(String, String)> = None;
 
         for acc in self.accounts.iter().filter(|a| a.is_active) {
-            let raw = match (is_claude, weekly) {
-                (true, false) => &acc.claude_reset,
-                (true, true) => &acc.claude_weekly_reset,
-                (false, false) => &acc.gemini_reset,
-                (false, true) => &acc.gemini_weekly_reset,
+            let (raw, reset_at) = match (is_claude, weekly) {
+                (true, false) => (&acc.claude_reset, acc.claude_reset_at),
+                (true, true) => (&acc.claude_weekly_reset, acc.claude_weekly_reset_at),
+                (false, false) => (&acc.gemini_reset, acc.gemini_reset_at),
+                (false, true) => (&acc.gemini_weekly_reset, acc.gemini_weekly_reset_at),
             };
-            let localized = Self::localize_reset_str(raw, is_ru, is_zh);
+            let localized = Self::format_live_reset(reset_at, raw, is_ru, is_zh);
             let label = acc.name.clone();
-            if let Some(mins) = Self::parse_reset_minutes(raw) {
+            if let Some(ts) = reset_at {
+                let mins = ((ts - now_secs).max(0) as u64) / 60;
+                if best.as_ref().is_none_or(|(b_mins, _, _)| mins < *b_mins) {
+                    best = Some((mins, localized, label));
+                }
+            } else if let Some(mins) = Self::parse_reset_minutes(raw) {
                 if best.as_ref().is_none_or(|(b_mins, _, _)| mins < *b_mins) {
                     best = Some((mins, localized, label));
                 }

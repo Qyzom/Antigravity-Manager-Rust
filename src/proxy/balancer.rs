@@ -1017,7 +1017,7 @@ impl LoadBalancer {
                     any_account_has_model = true;
                     matching
                         .iter()
-                        .any(|m| !m.disabled && m.remaining_fraction > 0.005)
+                        .any(|m| !m.disabled && m.remaining_fraction > 0.015)
                 } else {
                     false
                 }

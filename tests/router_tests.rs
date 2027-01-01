@@ -80,6 +80,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -692,6 +696,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -723,6 +731,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -791,6 +803,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -823,6 +839,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -1081,6 +1101,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -1112,6 +1136,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -1143,6 +1171,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -1625,6 +1657,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -1774,6 +1810,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
 
@@ -1882,6 +1922,10 @@ mod tests {
             device_profile: None,
             proxy_url: None,
             available_models: Vec::new(),
+            claude_reset_at: None,
+            claude_weekly_reset_at: None,
+            gemini_reset_at: None,
+            gemini_weekly_reset_at: None,
             auto_disabled_by_quota_reserve: false,
         };
         assert_eq!(resolve_model("gemini-3.5-transcribe", &acc), "gemini-3.5-transcribe");

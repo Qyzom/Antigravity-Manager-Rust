@@ -159,8 +159,8 @@
   "lbl_status_active": "АКТИВЕН",
   "lbl_status_error": "ОШИБКА",
   "lbl_status_disabled": "ОТКЛЮЧЕН",
-  "lbl_modal_claude_quota": "Квота Claude & GPT (Anthropic & OpenAI)",
-  "lbl_modal_gemini_quota": "Квота Gemini (Google Cloud Code / Gemini 3.x & 4)",
+  "lbl_modal_claude_quota": "Claude",
+  "lbl_modal_gemini_quota": "Gemini",
   "lbl_modal_5h": "5-часовое окно",
   "lbl_modal_week": "Недельное окно",
   "lbl_modal_endpoint": "Шлюз сервиса апстрима",
@@ -407,5 +407,6 @@
   "lbl_datacollection_opt_in": "Флаг телеметрии Hub (datacollection_opt_in)",
   "lbl_datacollection_opt_in_desc": "Передавать datacollection_opt_in=true в официальном Hub User-Agent",
   "lbl_custom_user_agent": "Свой User-Agent (переопределение)",
-  "lbl_custom_user_agent_desc": "Полное переопределение User-Agent (пусто = официальный Hub UA; должно содержать 'antigravity')"
+  "lbl_custom_user_agent_desc": "Полное переопределение User-Agent (пусто = официальный Hub UA; должно содержать 'antigravity')",
+  "btn_copy_link": "Копировать ссылку"
 }

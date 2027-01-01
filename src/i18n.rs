@@ -446,6 +446,7 @@ pub struct TranslationBundle {
     pub btn_test_account: String,
     pub lbl_testing_account: String,
     pub btn_verify_account: String,
+    pub btn_copy_link: String,
     pub btn_submit_appeal: String,
     pub lbl_appeal_hint: String,
     pub lbl_max_concurrent_account: String,

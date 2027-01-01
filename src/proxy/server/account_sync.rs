@@ -126,22 +126,24 @@ pub async fn sync_account_quota_and_models(
                     acc.quota_reset = reset;
                     acc.claude_percent = detailed_quota.claude_percent;
                     acc.claude_reset = detailed_quota.claude_reset;
+                    acc.claude_reset_at = detailed_quota.claude_reset_at;
                     acc.claude_weekly_percent = detailed_quota.claude_weekly_percent;
                     acc.claude_weekly_reset = detailed_quota.claude_weekly_reset;
+                    acc.claude_weekly_reset_at = detailed_quota.claude_weekly_reset_at;
                     acc.gemini_percent = detailed_quota.gemini_percent;
                     acc.gemini_reset = detailed_quota.gemini_reset;
+                    acc.gemini_reset_at = detailed_quota.gemini_reset_at;
                     acc.gemini_weekly_percent = detailed_quota.gemini_weekly_percent;
                     acc.gemini_weekly_reset = detailed_quota.gemini_weekly_reset;
-                    if acc.status != "ERROR" {
-                        acc.error_message = None;
-                        acc.status = if acc.is_active {
-                            "ACTIVE".to_string()
-                        } else if acc.auto_disabled_by_quota_reserve {
-                            "QUOTA_RESERVE".to_string()
-                        } else {
-                            "DISABLED".to_string()
-                        };
-                    }
+                    acc.gemini_weekly_reset_at = detailed_quota.gemini_weekly_reset_at;
+                    acc.error_message = None;
+                    acc.status = if acc.is_active {
+                        "ACTIVE".to_string()
+                    } else if acc.auto_disabled_by_quota_reserve {
+                        "QUOTA_RESERVE".to_string()
+                    } else {
+                        "DISABLED".to_string()
+                    };
                     acc.tier = crate::proxy::antigravity::refine_tier_from_models(
                         fetched_tier.as_deref().unwrap_or(&acc.tier),
                         &acc.available_models,

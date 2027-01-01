@@ -294,6 +294,7 @@ export component MainWindow inherits Window {
     callback set_max_logs(int);
     callback add_account();
     callback add_account_browser_oauth();
+    callback copy_oauth_url();
     callback delete_account(string);
     callback toggle_account_active(string);
     callback refresh_account_quota(string);
@@ -578,6 +579,7 @@ export component MainWindow inherits Window {
                         quota_view_mode <=> root.quota_view_mode;
                         add_account() => { root.add_account(); }
                         add_account_browser_oauth() => { root.add_account_browser_oauth(); }
+                        copy_oauth_url() => { root.copy_oauth_url(); }
                         delete_account(a0) => { root.delete_account(a0); }
                         open_account_info(a0) => { root.open_account_info(a0); }
                         refresh_account_quota(a0) => { root.refresh_account_quota(a0); }
@@ -897,6 +899,7 @@ export component MainWindow inherits Window {
         add_account_browser_oauth() => { root.add_account_browser_oauth(); }
         confirm_unlock_spoofing() => { root.confirm_unlock_spoofing(); }
         copy_model_id(a0) => { root.copy_model_id(a0); }
+        copy_oauth_url() => { root.copy_oauth_url(); }
         copy_text_to_clipboard(a0) => { root.copy_text_to_clipboard(a0); }
         open_external_url(a0) => { root.open_external_url(a0); }
         regenerate_account_device_fingerprint(a0) => { root.regenerate_account_device_fingerprint(a0); }

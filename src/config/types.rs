@@ -248,18 +248,26 @@ pub struct UpstreamAccount {
     pub claude_percent: i32,
     #[serde(default = "default_quota_reset", alias = "claude_gpt_reset")]
     pub claude_reset: String,
+    #[serde(default)]
+    pub claude_reset_at: Option<i64>,
     #[serde(default = "default_pct_100", alias = "claude_gpt_weekly_percent")]
     pub claude_weekly_percent: i32,
     #[serde(default = "default_weekly_reset", alias = "claude_gpt_weekly_reset")]
     pub claude_weekly_reset: String,
+    #[serde(default)]
+    pub claude_weekly_reset_at: Option<i64>,
     #[serde(default = "default_pct_100")]
     pub gemini_percent: i32,
     #[serde(default = "default_quota_reset")]
     pub gemini_reset: String,
+    #[serde(default)]
+    pub gemini_reset_at: Option<i64>,
     #[serde(default = "default_pct_100")]
     pub gemini_weekly_percent: i32,
     #[serde(default = "default_weekly_reset")]
     pub gemini_weekly_reset: String,
+    #[serde(default)]
+    pub gemini_weekly_reset_at: Option<i64>,
     #[serde(default = "default_status")]
     pub status: String, // "ACTIVE", "DISABLED", "ERROR", "QUOTA_RESERVE"
     pub is_active: bool,
@@ -321,12 +329,16 @@ impl Default for UpstreamAccount {
             quota_reset: "4h 00m".to_string(),
             claude_percent: 100,
             claude_reset: "4h 00m".to_string(),
+            claude_reset_at: None,
             claude_weekly_percent: 100,
             claude_weekly_reset: "7d 00h".to_string(),
+            claude_weekly_reset_at: None,
             gemini_percent: 100,
             gemini_reset: "4h 00m".to_string(),
+            gemini_reset_at: None,
             gemini_weekly_percent: 100,
             gemini_weekly_reset: "7d 00h".to_string(),
+            gemini_weekly_reset_at: None,
             status: "ACTIVE".to_string(),
             is_active: true,
             error_message: None,
@@ -338,6 +350,31 @@ impl Default for UpstreamAccount {
             available_models: Vec::new(),
             auto_disabled_by_quota_reserve: false,
         }
+    }
+}
+
+impl UpstreamAccount {
+    /// Returns true if the account has at least one usable model/family above the 1% phantom floor.
+    pub fn has_usable_quota(&self) -> bool {
+        (self.claude_percent > 1 && self.claude_weekly_percent > 1)
+            || (self.gemini_percent > 1 && self.gemini_weekly_percent > 1)
+            || self
+                .available_models
+                .iter()
+                .any(|m| !m.disabled && m.remaining_fraction > 0.015)
+    }
+
+    /// Returns true if any recorded reset timestamp for this account has already elapsed.
+    pub fn has_expired_reset(&self, now_secs: i64) -> bool {
+        [
+            self.claude_reset_at,
+            self.claude_weekly_reset_at,
+            self.gemini_reset_at,
+            self.gemini_weekly_reset_at,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|ts| ts <= now_secs)
     }
 }
 

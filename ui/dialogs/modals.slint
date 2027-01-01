@@ -83,6 +83,7 @@ export component AppModals inherits Rectangle {
     callback add_account_browser_oauth();
     callback confirm_unlock_spoofing();
     callback copy_model_id(string);
+    callback copy_oauth_url();
     callback copy_text_to_clipboard(string);
     callback open_external_url(string);
     callback regenerate_account_device_fingerprint(string);
@@ -130,8 +131,8 @@ export component AppModals inherits Rectangle {
                 modal_inner1 := VerticalLayout {
                     alignment: start;
                     padding: 16px;
-                    padding-bottom: 16px;
-                    spacing: 8px;
+                    padding-bottom: 22px;
+                    spacing: 10px;
 
                 HorizontalLayout {
                     alignment: space-between;
@@ -507,7 +508,7 @@ export component AppModals inherits Rectangle {
                     border-width: 1px;
                     border-color: #7f1d1d;
                     VerticalLayout {
-                        padding: 10px;
+                        padding: 12px;
                         spacing: 8px;
                         Text { text: root.i18n.lbl_modal_error_details; font-size: 10px; font-weight: 700; color: #f87171; }
                         if root.info_account_error_summary != "": Text { text: root.info_account_error_summary; font-size: 11px; font-weight: 600; color: #fecaca; wrap: word-wrap; }
@@ -523,12 +524,28 @@ export component AppModals inherits Rectangle {
                                     root.open_external_url(root.info_account_error_url);
                                 }
                             }
+                            if root.info_account_error_action == "verify" && root.info_account_error_url != "": ActionButton {
+                                text: root.i18n.btn_copy_link;
+                                is_primary: false;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.copy_text_to_clipboard(root.info_account_error_url);
+                                }
+                            }
                             if root.info_account_error_action == "appeal": ActionButton {
                                 text: root.i18n.btn_submit_appeal;
                                 is_accent: true;
                                 custom_height: 28px;
                                 clicked => {
                                     root.open_external_url(root.info_account_error_url);
+                                }
+                            }
+                            if root.info_account_error_action == "appeal" && root.info_account_error_url != "": ActionButton {
+                                text: root.i18n.btn_copy_link;
+                                is_primary: false;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.copy_text_to_clipboard(root.info_account_error_url);
                                 }
                             }
                             if root.info_account_error_action != "verify" && root.info_account_error_action != "appeal": ActionButton {
@@ -538,6 +555,14 @@ export component AppModals inherits Rectangle {
                                 clicked => {
                                     root.show_account_info = false;
                                     root.add_account_browser_oauth();
+                                }
+                            }
+                            if root.info_account_error_action != "verify" && root.info_account_error_action != "appeal": ActionButton {
+                                text: root.i18n.btn_copy_link;
+                                is_primary: false;
+                                custom_height: 28px;
+                                clicked => {
+                                    root.copy_oauth_url();
                                 }
                             }
                         }

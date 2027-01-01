@@ -339,6 +339,8 @@ pub(super) async fn admin_status(
         format!("http://{}:{}", host_disp, cfg.port)
     };
 
+    let is_ru = cfg.language.eq_ignore_ascii_case("ru");
+    let is_zh = cfg.language.eq_ignore_ascii_case("zh");
     let accounts: Vec<Value> = cfg
         .accounts
         .iter()
@@ -377,13 +379,13 @@ pub(super) async fn admin_status(
                 "is_active": a.is_active,
                 "is_selected": is_active_sel,
                 "claude_percent": a.claude_percent,
-                "claude_reset": a.claude_reset,
+                "claude_reset": AppConfig::format_live_reset(a.claude_reset_at, &a.claude_reset, is_ru, is_zh),
                 "claude_weekly_percent": a.claude_weekly_percent,
-                "claude_weekly_reset": a.claude_weekly_reset,
+                "claude_weekly_reset": AppConfig::format_live_reset(a.claude_weekly_reset_at, &a.claude_weekly_reset, is_ru, is_zh),
                 "gemini_percent": a.gemini_percent,
-                "gemini_reset": a.gemini_reset,
+                "gemini_reset": AppConfig::format_live_reset(a.gemini_reset_at, &a.gemini_reset, is_ru, is_zh),
                 "gemini_weekly_percent": a.gemini_weekly_percent,
-                "gemini_weekly_reset": a.gemini_weekly_reset,
+                "gemini_weekly_reset": AppConfig::format_live_reset(a.gemini_weekly_reset_at, &a.gemini_weekly_reset, is_ru, is_zh),
                 "error_message": a.error_message,
                 "models_count": a.available_models.len(),
             })
@@ -894,23 +896,35 @@ pub(super) async fn admin_toggle_account(
 ) -> Response {
     let mut found = false;
     let mut now_active = false;
+    let mut reject_reason: Option<&'static str> = None;
     {
         let mut cfg = state.config.write();
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id) {
-            acc.is_active = !acc.is_active;
-            now_active = acc.is_active;
-            acc.auto_disabled_by_quota_reserve = false;
-            acc.status = if acc.is_active {
-                acc.error_message = None;
-                "ACTIVE".to_string()
-            } else {
-                "DISABLED".to_string()
-            };
             found = true;
+            if !acc.is_active {
+                if acc.status == "ERROR" {
+                    reject_reason = Some("Cannot enable an account with an active error; test or re-authorize it first.");
+                } else if !acc.has_usable_quota() {
+                    reject_reason = Some("Cannot enable an account with 0% remaining quota; wait for reset or refresh quota first.");
+                } else {
+                    acc.is_active = true;
+                    now_active = true;
+                    acc.auto_disabled_by_quota_reserve = false;
+                    acc.error_message = None;
+                    acc.status = "ACTIVE".to_string();
+                }
+            } else {
+                acc.is_active = false;
+                acc.auto_disabled_by_quota_reserve = false;
+                acc.status = "DISABLED".to_string();
+            }
         }
-        if found {
+        if found && reject_reason.is_none() {
             cfg.rebuild_models_from_accounts();
         }
+    }
+    if let Some(err) = reject_reason {
+        return (StatusCode::BAD_REQUEST, Json(json!({"ok": false, "error": err}))).into_response();
     }
     if found {
         if now_active {
@@ -1111,12 +1125,16 @@ pub(super) async fn admin_add_account(
         quota_reset,
         claude_percent: detailed_quota.claude_percent,
         claude_reset: detailed_quota.claude_reset,
+        claude_reset_at: detailed_quota.claude_reset_at,
         claude_weekly_percent: detailed_quota.claude_weekly_percent,
         claude_weekly_reset: detailed_quota.claude_weekly_reset,
+        claude_weekly_reset_at: detailed_quota.claude_weekly_reset_at,
         gemini_percent: detailed_quota.gemini_percent,
         gemini_reset: detailed_quota.gemini_reset,
+        gemini_reset_at: detailed_quota.gemini_reset_at,
         gemini_weekly_percent: detailed_quota.gemini_weekly_percent,
         gemini_weekly_reset: detailed_quota.gemini_weekly_reset,
+        gemini_weekly_reset_at: detailed_quota.gemini_weekly_reset_at,
         status: "ACTIVE".to_string(),
         error_message: None,
         refresh_token: refresh_token_opt,
