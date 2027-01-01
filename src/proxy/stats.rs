@@ -21,6 +21,25 @@ fn run_blocking_io(task: impl FnOnce() + Send + 'static) {
     }
 }
 
+const MAX_IN_MEMORY_LOG_BODY_BYTES: usize = 32 * 1024;
+const MAX_IN_MEMORY_LOG_HEADERS_BYTES: usize = 8 * 1024;
+
+fn truncate_for_memory(s: String, max_bytes: usize, label: &str) -> String {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!(
+        "{}\n... [truncated {} ({} bytes total) in RAM; full payload saved to logs.jsonl]",
+        &s[..end],
+        label,
+        s.len()
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LogItem {
     pub id: String,
@@ -656,6 +675,25 @@ impl ProxyStats {
                     });
                 }
             }
+
+            // Cap in-memory ring-buffer payloads so large coding contexts/images
+            // do not accumulate hundreds of MB of heap across 100+ recent logs.
+            let mut item = item;
+            item.request_headers = truncate_for_memory(
+                item.request_headers,
+                MAX_IN_MEMORY_LOG_HEADERS_BYTES,
+                "headers",
+            );
+            item.request_body = truncate_for_memory(
+                item.request_body,
+                MAX_IN_MEMORY_LOG_BODY_BYTES,
+                "request",
+            );
+            item.response_body = truncate_for_memory(
+                item.response_body,
+                MAX_IN_MEMORY_LOG_BODY_BYTES,
+                "response",
+            );
 
             // Write to in-memory ring buffer
             {

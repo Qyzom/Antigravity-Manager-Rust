@@ -1880,4 +1880,39 @@ mod tests {
         assert_eq!(today.total_requests, 3);
         assert_eq!(today.thinking_tokens, 75);
     }
+
+    #[test]
+    fn test_recent_logs_caps_in_memory_payload_while_preserving_disk_log() {
+        use amr::proxy::stats::ProxyStats;
+
+        let dir = tempfile::tempdir().unwrap();
+        let stats = ProxyStats::with_dir(dir.path().to_path_buf());
+        let big_req = "x".repeat(128 * 1024);
+        let big_resp = "y".repeat(128 * 1024);
+
+        stats.record_detailed_request(
+            "POST",
+            "/v1/chat/completions",
+            "gemini-3-flash",
+            200,
+            100,
+            50,
+            "acc1",
+            "",
+            "",
+            &big_req,
+            &big_resp,
+            None,
+        );
+
+        let logs = stats.get_recent_logs();
+        assert_eq!(logs.len(), 1);
+        assert!(logs[0].request_body.len() < 40 * 1024);
+        assert!(logs[0].response_body.len() < 40 * 1024);
+        assert!(logs[0].request_body.contains("full payload saved to logs.jsonl"));
+
+        let disk_log = std::fs::read_to_string(dir.path().join("logs.jsonl")).unwrap();
+        assert!(disk_log.contains(&big_req));
+        assert!(disk_log.contains(&big_resp));
+    }
 }
