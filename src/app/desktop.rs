@@ -148,6 +148,9 @@ pub(crate) fn capture_and_save_screenshots(target_dir: &str) -> Result<(), Box<d
     main_window.set_avg_latency("412 ms".into());
     main_window.set_app_memory("22.4 MB".into());
     main_window.set_healthy_accounts_count(2);
+    main_window.set_dash_pool_summary("2 active".into());
+    main_window.set_dash_nearest_claude_account("t0***l@gmail.com".into());
+    main_window.set_dash_nearest_gemini_account("t0***l@gmail.com".into());
 
     main_window.set_global_claude_percent(100);
     main_window.set_global_claude_label("100% Available".into());
