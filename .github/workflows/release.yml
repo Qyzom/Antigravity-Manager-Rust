@@ -292,7 +292,18 @@ jobs:
               pass
 
           print(f"## AMR (Antigravity Manager Rust) {tag}\n")
-          if ver == "1.6.0":
+          if ver == "1.6.1":
+              print("### Memory, Persistence & Desktop Fixes\n")
+              print("- **Low-RAM Log Ring Buffer:** `recent_logs` now caps in-memory request/response bodies to 32 KB (headers to 8 KB) while writing full payloads to `logs.jsonl` on a blocking worker, preventing hundreds of MB of heap growth during long coding sessions.")
+              print("- **Lock-Free Config & Stats Persistence:** `AppConfig::save_in_background` and `save_async` now clone snapshots before disk `fsync`, `thought_cache.json` assigns revisions inside the write lock with `0o600` permissions, and `stats.json` uses `sync_all()` without non-atomic fallbacks.")
+              print("- **Desktop UI & Tray Fixes:** Synced `request_type_mode` runtime state and Proxy/Spoofing toggles, ran `--start-minimized` connector sync and autostart repair at startup, fixed `HideWindow` tray toggle desync, fixed Windows autostart path quoting, and pruned stale animation state.")
+              print("\n### Quota, Balancer & Protocol Fixes\n")
+              print("- **1% Phantom Quota & Auto-Enable Guard:** Fractions <= 1.5% are now treated as 0% exhausted so depleted accounts are not hammered into quarantine loops; accounts with `ERROR` or 0% usable quota can no longer be manually enabled.")
+              print("- **Live Reset Countdowns & Faster Recovery:** Stored upstream `resetTime` timestamps for 1-second live countdowns in Dashboard, Accounts, Account Info, and Web Admin; background refresh now syncs `QUOTA_RESERVE` accounts immediately when reset timestamps elapse (and on startup).")
+              print("- **Balancer, Streaming & WAF-429:** `reconcile_synced_account_models` clears 429 cooldown/health state on recovery, per-model lockouts match client effort suffixes (`[high]`, `:high`), `process_claude_to_openai_stream` handles `event: error` and early `message_stop`, and `post_upstream_with_waf_retry` skips fold retries on body-indicated quota 429s.")
+              print("\n### Account Modal & OAuth UX\n")
+              print("- **Copy Link & Cleaner Labels:** Added **Copy Link** buttons next to **Browser Login (OAuth)** and in the Account Info error box (**Verify Account**, **Submit Appeal**, **Start OAuth**), simplified quota card titles to **Claude** and **Gemini** across all 14 locales, and fixed bottom padding inside the Account Info error box.")
+          elif ver == "1.6.0":
               print("### Chat prompts and Hub profile\n")
               print("- Chat requests now start with the opening sentence of the Antigravity coding assistant template by default. Turn off **Antigravity prompt prefix** in Spoofing or set `spoof_prompt_prefix` to `false`. Existing instructions are retained. Dedicated image, search and transcription requests are excluded.")
               print("- Updated the default Hub profile to 2.43.1 (build CL 1051944599). Existing custom CL overrides are preserved.")
