@@ -537,10 +537,18 @@ pub fn is_public_address(ip: std::net::IpAddr) -> bool {
 }
 
 pub fn strip_html_tags(html: &str) -> String {
-    let mut out = String::with_capacity(html.len());
+    let mut out = String::with_capacity(html.len().min(64 * 1024));
     let mut in_tag = false;
     let mut in_script_or_style: Option<&'static str> = None;
     let mut tag_buffer = String::new();
+    let mut last_space = true; // suppresses leading whitespace
+
+    let push_space = |out: &mut String, last_space: &mut bool| {
+        if !*last_space {
+            out.push(' ');
+            *last_space = true;
+        }
+    };
 
     for c in html.chars() {
         if let Some(closing) = in_script_or_style {
@@ -586,7 +594,7 @@ pub fn strip_html_tags(html: &str) -> String {
                         | "li" | "tr" | "br" | "hr" | "header" | "footer"
                         | "article" | "section" | "blockquote"
                 ) {
-                    out.push(' ');
+                    push_space(&mut out, &mut last_space);
                 }
                 tag_buffer.clear();
             } else if tag_buffer.len() < 32 {
@@ -595,24 +603,17 @@ pub fn strip_html_tags(html: &str) -> String {
             continue;
         }
 
-        out.push(c);
-    }
-
-    // Collapse multi-newlines and spaces preserving UTF-8 cleanly
-    let mut final_text = String::with_capacity(out.len());
-    let mut last_space = false;
-    for c in out.chars() {
         if c.is_whitespace() {
-            if !last_space {
-                final_text.push(' ');
-                last_space = true;
-            }
+            push_space(&mut out, &mut last_space);
         } else {
-            final_text.push(c);
+            out.push(c);
             last_space = false;
         }
     }
-    final_text.trim().to_string()
+
+    let trimmed_len = out.trim_end().len();
+    out.truncate(trimmed_len);
+    out
 }
 
 #[cfg(test)]

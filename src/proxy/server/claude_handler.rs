@@ -387,7 +387,7 @@ async fn execute_claude_request(
 
             let lat = start_time.elapsed().as_millis() as u64;
             let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
-            let resp_body_str = serde_json::to_string_pretty(&claude_resp).unwrap_or_default();
+            let resp_body_str = crate::proxy::server::lazy_pretty_json(state, &claude_resp);
             let is_safety_block = claude_resp.get("stop_reason").and_then(|v| v.as_str()) == Some("refusal");
             if is_safety_block {
                 let (lang, standardized) = {

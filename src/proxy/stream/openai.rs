@@ -160,10 +160,25 @@ pub fn process_claude_to_openai_stream(
                                                     yield Ok(Bytes::from(u_chunk));
                                                     sent_finish = true;
                                                 }
+                                            } else if current_event_type == "error" {
+                                                let msg = val
+                                                    .pointer("/error/message")
+                                                    .and_then(|m| m.as_str())
+                                                    .unwrap_or("Upstream Claude stream error");
+                                                stream_err = Some(msg.to_string());
+                                                break;
                                             } else if current_event_type == "message_stop" {
-                                                yield Ok(Bytes::from("data: [DONE]\n\n"));
                                                 let in_tok = resolve_input_tokens(total_input_tokens, &log_ctx);
                                                 let out_tok = total_output_tokens.max(1);
+                                                if !sent_finish {
+                                                    let usage_val = build_openai_usage(in_tok, out_tok, total_cached_tokens);
+                                                    let fallback_stop = if has_emitted_tools { "tool_calls" } else { "stop" };
+                                                    let chunk = create_stream_chunk_with_usage(&stream_id, &model_name, None, None, Some(fallback_stop), Some(usage_val.clone()));
+                                                    yield Ok(Bytes::from(chunk));
+                                                    let u_chunk = create_stream_usage_chunk(&stream_id, &model_name, usage_val);
+                                                    yield Ok(Bytes::from(u_chunk));
+                                                }
+                                                yield Ok(Bytes::from("data: [DONE]\n\n"));
                                                 let resp_display = if accumulated_response.is_empty() {
                                                     "[Claude Stream Complete]"
                                                 } else {

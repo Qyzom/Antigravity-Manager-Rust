@@ -755,6 +755,9 @@ pub fn setup_ui_timer(
                         }
                     }
 
+                    st.account_quotas
+                        .retain(|id, _| cfg.accounts.iter().any(|a| a.id == *id));
+
                     // Update per-model quota & account count tweens
                     let mut final_mods = new_mod_data;
                     for m in &mut final_mods {
@@ -769,10 +772,17 @@ pub fn setup_ui_timer(
                             m.available_accounts_count = entry[1].i32_val();
                         }
                     }
-                    models_model.set_vec(final_mods);
+                    st.model_tweens
+                        .retain(|id, _| final_mods.iter().any(|m| m.id.as_str() == id));
+                    if final_mods.len() != models_model.row_count() {
+                        models_model.set_vec(final_mods);
+                    } else {
+                        for (idx, row) in final_mods.into_iter().enumerate() {
+                            models_model.set_row_data(idx, row);
+                        }
+                    }
                 }
 
-                refresh_connectors_ui(&w, &cfg);
                 let cfg_for_sync = cfg.clone();
                 drop(cfg);
                 let w_conn_sync = w_timer.clone();

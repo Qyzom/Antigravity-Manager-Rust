@@ -513,6 +513,7 @@ pub fn register_proxy_callbacks(
         AppConfig::save_in_background(&c_conc);
         if let Some(h) = h_conc.upgrade() {
             h.set_max_concurrent_per_account(clamped as i32);
+            h.set_stealth_max_concurrent_per_account(clamped as i32);
         }
     });
 
@@ -530,9 +531,11 @@ pub fn register_proxy_callbacks(
             let mut cfg = c_req_type.write();
             cfg.request_type_mode = normalized.clone();
         }
+        amr::proxy::antigravity::set_request_type_mode(&normalized);
         AppConfig::save_in_background(&c_req_type);
         if let Some(h) = h_req_type.upgrade() {
-            h.set_request_type_mode(normalized.into());
+            h.set_request_type_mode(normalized.clone().into());
+            h.set_stealth_request_type_mode(normalized.into());
         }
     });
 

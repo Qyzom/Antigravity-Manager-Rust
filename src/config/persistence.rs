@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 static SAVE_LOCK: std::sync::OnceLock<parking_lot::Mutex<()>> = std::sync::OnceLock::new();
+static CONFIG_SAVE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl AppConfig {
     pub fn set_custom_config_path(path: PathBuf) {
@@ -33,22 +34,30 @@ impl AppConfig {
     }
 
     pub fn save_in_background(config: &std::sync::Arc<parking_lot::RwLock<AppConfig>>) {
-        let cfg_arc = std::sync::Arc::clone(config);
-        std::thread::spawn(move || {
-            // Keep the read guard until persistence completes: a newer writer
-            // cannot commit and then be overwritten by this older snapshot.
-            let cfg = cfg_arc.read();
-            let _ = cfg.save();
-        });
+        let (snapshot, seq) = {
+            let cfg = config.read();
+            let seq = CONFIG_SAVE_SEQ.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
+            (cfg.clone(), seq)
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn_blocking(move || {
+                let _ = snapshot.save_with_seq(Some(seq));
+            });
+        } else {
+            std::thread::spawn(move || {
+                let _ = snapshot.save_with_seq(Some(seq));
+            });
+        }
     }
 
     pub async fn save_async(config: &std::sync::Arc<parking_lot::RwLock<AppConfig>>) {
-        let cfg_arc = std::sync::Arc::clone(config);
+        let (snapshot, seq) = {
+            let cfg = config.read();
+            let seq = CONFIG_SAVE_SEQ.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
+            (cfg.clone(), seq)
+        };
         let _ = tokio::task::spawn_blocking(move || {
-            // Keep the read guard until persistence completes: a newer writer
-            // cannot commit and then be overwritten by this older snapshot.
-            let cfg = cfg_arc.read();
-            let _ = cfg.save();
+            let _ = snapshot.save_with_seq(Some(seq));
         })
         .await;
     }
@@ -384,19 +393,21 @@ impl AppConfig {
         };
 
         if enable {
+            copy_data_files(&std_dir, &port_dir)?;
             self.portable_mode = true;
             self.save_to_path(&port_cfg)?;
-            copy_data_files(&std_dir, &port_dir)?;
             for name in ["config.json", "stats.json", "thought_cache.json"] {
                 let p = std_dir.join(name);
                 if p.exists() && p != port_cfg {
-                    let _ = fs::remove_file(&p);
+                    if let Err(e) = fs::remove_file(&p) {
+                        log::warn!("Failed to remove legacy file {:?} during portable migration: {}", p, e);
+                    }
                 }
             }
         } else {
+            copy_data_files(&port_dir, &std_dir)?;
             self.portable_mode = false;
             self.save_to_path(&std_cfg)?;
-            copy_data_files(&port_dir, &std_dir)?;
             for p in [
                 port_cfg.clone(),
                 port_dir.join("stats.json"),
@@ -404,7 +415,9 @@ impl AppConfig {
                 PathBuf::from("amr.json"),
             ] {
                 if p.exists() && p != std_cfg && p != std_dir.join("stats.json") && p != std_dir.join("thought_cache.json") {
-                    let _ = fs::remove_file(&p);
+                    if let Err(e) = fs::remove_file(&p) {
+                        log::warn!("Failed to remove portable file {:?} during standard migration: {}", p, e);
+                    }
                 }
             }
         }
@@ -412,10 +425,21 @@ impl AppConfig {
     }
 
     fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
+        self.save_to_path_with_seq(path, None)
+    }
+
+    fn save_to_path_with_seq(&self, path: &Path, seq: Option<u64>) -> std::io::Result<()> {
         use std::io::Write;
         let _save_guard = SAVE_LOCK
             .get_or_init(|| parking_lot::Mutex::new(()))
             .lock();
+        if let Some(s) = seq {
+            if s < CONFIG_SAVE_SEQ.load(std::sync::atomic::Ordering::Acquire) {
+                return Ok(());
+            }
+        } else {
+            CONFIG_SAVE_SEQ.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        }
         let json = serde_json::to_string_pretty(self)?;
         let parent = path
             .parent()
@@ -437,6 +461,10 @@ impl AppConfig {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
+        self.save_with_seq(None)
+    }
+
+    fn save_with_seq(&self, seq: Option<u64>) -> std::io::Result<()> {
         let path = if Self::override_config_path().is_some() {
             Self::config_path()
         } else if self.portable_mode {
@@ -444,7 +472,7 @@ impl AppConfig {
         } else {
             Self::config_path()
         };
-        self.save_to_path(&path)
+        self.save_to_path_with_seq(&path, seq)
     }
 }
 

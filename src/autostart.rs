@@ -45,15 +45,10 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let current_exe = current_executable_path();
-        let exe_raw = current_exe.to_string_lossy();
-        let quoted_exe = if exe_raw.starts_with('"') {
-            exe_raw.to_string()
-        } else {
-            format!("\"{}\"", exe_raw)
-        };
+        let exe_path = current_exe.to_string_lossy();
         let auto = auto_launch::AutoLaunchBuilder::new()
             .set_app_name("AMR")
-            .set_app_path(&quoted_exe)
+            .set_app_path(exe_path.as_ref())
             .set_args(&["--start-minimized"])
             .build();
 

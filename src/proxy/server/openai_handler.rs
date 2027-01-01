@@ -429,7 +429,7 @@ async fn execute_chat_request(
 
             let lat = start_time.elapsed().as_millis() as u64;
             let req_body_str = crate::proxy::server::lazy_pretty_json(state, &payload);
-            let resp_body_str = serde_json::to_string_pretty(&oai_resp).unwrap_or_default();
+            let resp_body_str = crate::proxy::server::lazy_pretty_json(state, &oai_resp);
 
             let is_safety_block = oai_resp.choices.first().map(|c| {
                 let is_cf = c.finish_reason.as_deref() == Some("content_filter");

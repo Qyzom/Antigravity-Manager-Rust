@@ -293,7 +293,8 @@ pub fn register_settings_callbacks(
         amr::proxy::antigravity::set_request_type_mode(&norm);
         AppConfig::save_in_background(&c_rtm);
         if let Some(h) = h_rtm.upgrade() {
-            h.set_stealth_request_type_mode(norm.into());
+            h.set_stealth_request_type_mode(norm.clone().into());
+            h.set_request_type_mode(norm.into());
         }
     });
 
@@ -702,6 +703,7 @@ pub fn register_settings_callbacks(
         AppConfig::save_in_background(&c_smc);
         if let Some(h) = h_smc.upgrade() {
             h.set_stealth_max_concurrent_per_account(clamped as i32);
+            h.set_max_concurrent_per_account(clamped as i32);
         }
     });
 

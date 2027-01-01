@@ -193,13 +193,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     TrayAction::Toggle => {
                         if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
                             use i_slint_backend_winit::WinitWindowAccessor;
-                            let is_showing = w
-                                .window()
-                                .with_winit_window(|win| {
-                                    win.is_visible().unwrap_or(true)
-                                        && !win.is_minimized().unwrap_or(false)
-                                })
-                                .unwrap_or_else(|| vis.load(Ordering::SeqCst));
+                            let is_showing = vis.load(Ordering::SeqCst)
+                                && w.window()
+                                    .with_winit_window(|win| {
+                                        win.is_visible().unwrap_or(true)
+                                            && !win.is_minimized().unwrap_or(false)
+                                    })
+                                    .unwrap_or(true);
                             if is_showing {
                                 hide_window_to_tray(&w);
                                 vis.store(false, Ordering::SeqCst);
@@ -341,7 +341,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 main_window.window().on_close_requested(move || {
                     if cfg_close.read().minimize_to_tray {
                         if let Some(w) = w_close.upgrade() {
-                            w.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+                            hide_window_to_tray(&w);
                         }
                         vis_close.store(false, Ordering::SeqCst);
                         return slint::CloseRequestResponse::HideWindow;
@@ -363,6 +363,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     } else {
         is_window_visible.store(false, Ordering::SeqCst);
+        let cfg_bg = Arc::clone(&config_arc);
+        tokio::task::spawn_blocking(move || {
+            let (migrated, snapshot) = {
+                let mut cfg = cfg_bg.write();
+                let mig = amr::connectors::migrate_legacy_connector_ids(&mut cfg);
+                (mig, cfg.clone())
+            };
+            if migrated {
+                AppConfig::save_in_background(&cfg_bg);
+            }
+            if snapshot.autostart {
+                let _ = set_autostart(true);
+            }
+            amr::connectors::sync_all_enabled(&snapshot);
+        });
     }
 
     slint::run_event_loop_until_quit()?;

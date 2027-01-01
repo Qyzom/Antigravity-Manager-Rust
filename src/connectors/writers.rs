@@ -408,17 +408,42 @@ fn gemini_env_entry(line: &str) -> Option<(&str, &str)> {
     Some((key.trim(), value.trim()))
 }
 
-fn unquote_env_value(value: &str) -> &str {
+fn unquote_env_value(value: &str) -> std::borrow::Cow<'_, str> {
     let trimmed = value.trim();
     if trimmed.len() >= 2 {
         let bytes = trimmed.as_bytes();
-        if (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"')
-            || (bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
-        {
-            return &trimmed[1..trimmed.len() - 1];
+        if bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"' {
+            let inner = &trimmed[1..trimmed.len() - 1];
+            if !inner.contains('\\') {
+                return std::borrow::Cow::Borrowed(inner);
+            }
+            let mut out = String::with_capacity(inner.len());
+            let mut chars = inner.chars();
+            while let Some(c) = chars.next() {
+                if c == '\\' {
+                    match chars.next() {
+                        Some('"') => out.push('"'),
+                        Some('\\') => out.push('\\'),
+                        Some('n') => out.push('\n'),
+                        Some('r') => out.push('\r'),
+                        Some('t') => out.push('\t'),
+                        Some(other) => {
+                            out.push('\\');
+                            out.push(other);
+                        }
+                        None => out.push('\\'),
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            return std::borrow::Cow::Owned(out);
+        }
+        if bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'' {
+            return std::borrow::Cow::Borrowed(&trimmed[1..trimmed.len() - 1]);
         }
     }
-    trimmed
+    std::borrow::Cow::Borrowed(trimmed)
 }
 
 pub(crate) fn sync_gemini_cli_api(path: &Path, config: &AppConfig, enable: bool) -> Result<(), String> {
@@ -465,8 +490,8 @@ pub(crate) fn check_gemini_cli_api_status(path: &Path, config: &AppConfig) -> Co
         Ok(r) => r,
         Err(e) => return ConnectorSyncStatus::Error(e.to_string()),
     };
-    let mut url: Option<&str> = None;
-    let mut key: Option<&str> = None;
+    let mut url: Option<std::borrow::Cow<'_, str>> = None;
+    let mut key: Option<std::borrow::Cow<'_, str>> = None;
     for line in raw.lines() {
         if let Some((k, v)) = gemini_env_entry(line) {
             if k == "GOOGLE_GEMINI_BASE_URL" {
@@ -479,8 +504,8 @@ pub(crate) fn check_gemini_cli_api_status(path: &Path, config: &AppConfig) -> Co
     if url.is_none() && key.is_none() {
         return ConnectorSyncStatus::NotSynced;
     }
-    if url == Some(base_http_url(config).as_str())
-        && key == Some(config.master_api_key.as_str())
+    if url.as_deref() == Some(base_http_url(config).as_str())
+        && key.as_deref() == Some(config.master_api_key.as_str())
     {
         ConnectorSyncStatus::Synced
     } else {

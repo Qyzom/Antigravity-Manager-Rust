@@ -38,18 +38,48 @@ fn get_signature_cache() -> &'static RwLock<ThoughtSignatureCache> {
 
 fn write_cache_snapshot(snapshot: &ThoughtSignatureCache) {
     let path = cache_file_path();
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-        if let Ok(json) = serde_json::to_string(snapshot) {
-            if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
-                if tmp.write_all(json.as_bytes()).is_ok()
-                    && tmp.flush().is_ok()
-                    && tmp.as_file().sync_all().is_ok()
-                {
-                    let _ = tmp.persist(&path);
-                }
-            }
+    let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return;
+    };
+    if let Err(e) = std::fs::create_dir_all(parent) {
+        log::warn!("Failed to create thought cache dir {:?}: {}", parent, e);
+        return;
+    }
+    let json = match serde_json::to_string(snapshot) {
+        Ok(j) => j,
+        Err(e) => {
+            log::warn!("Failed to serialize thought cache: {}", e);
+            return;
         }
+    };
+    let mut tmp = match tempfile::NamedTempFile::new_in(parent) {
+        Ok(t) => t,
+        Err(e) => {
+            log::warn!("Failed to create temp thought cache file: {}", e);
+            return;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = tmp
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
+    if let Err(e) = tmp.write_all(json.as_bytes()) {
+        log::warn!("Failed to write temp thought cache: {}", e);
+        return;
+    }
+    if let Err(e) = tmp.flush() {
+        log::warn!("Failed to flush temp thought cache: {}", e);
+        return;
+    }
+    if let Err(e) = tmp.as_file().sync_all() {
+        log::warn!("Failed to sync temp thought cache: {}", e);
+        return;
+    }
+    if let Err(e) = tmp.persist(&path) {
+        log::warn!("Failed to persist thought cache to {:?}: {}", path, e.error);
     }
 }
 
@@ -108,8 +138,7 @@ pub fn record_thought_signature(call_id: &str, tool_name: &str, sig: &str) {
     if call_id.is_empty() || sig.is_empty() {
         return;
     }
-    let revision = INSERT_COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
-    let snapshot = {
+    let (snapshot, revision) = {
         let mut cache = get_signature_cache().write();
         if !cache.by_call_id.contains_key(call_id) {
             while cache.order.len() >= 1000 {
@@ -126,7 +155,8 @@ pub fn record_thought_signature(call_id: &str, tool_name: &str, sig: &str) {
         if !tool_name.is_empty() {
             cache.call_id_to_name.insert(call_id.to_string(), tool_name.to_string());
         }
-        cache.clone()
+        let revision = INSERT_COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
+        (cache.clone(), revision)
     };
     persist_cache_snapshot(snapshot, revision);
 }

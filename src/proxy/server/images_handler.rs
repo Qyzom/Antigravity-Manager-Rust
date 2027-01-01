@@ -133,20 +133,20 @@ fn extract_reference_image_parts(image_val: Option<&Value>) -> Vec<Value> {
             if let Some((meta, data)) = rest.split_once(";base64,") {
                 let mime = meta.split(';').next().unwrap_or("").trim();
                 let valid_mime = mime.is_empty() || mime.starts_with("image/");
-                let cleaned: String = data.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-                if valid_mime
-                    && !cleaned.is_empty()
-                    && cleaned.len() <= MAX_REF_IMAGE_B64_LEN
-                    && base64::engine::general_purpose::STANDARD
+                let non_ws_len = data.bytes().filter(|b| !b.is_ascii_whitespace()).count();
+                if valid_mime && non_ws_len > 0 && non_ws_len <= MAX_REF_IMAGE_B64_LEN {
+                    let cleaned: String = data.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+                    if base64::engine::general_purpose::STANDARD
                         .decode(&cleaned)
                         .is_ok()
-                {
-                    parts.push(json!({
-                        "inlineData": {
-                            "mimeType": if mime.is_empty() { "image/png" } else { mime },
-                            "data": cleaned
-                        }
-                    }));
+                    {
+                        parts.push(json!({
+                            "inlineData": {
+                                "mimeType": if mime.is_empty() { "image/png" } else { mime },
+                                "data": cleaned
+                            }
+                        }));
+                    }
                 }
             }
         }

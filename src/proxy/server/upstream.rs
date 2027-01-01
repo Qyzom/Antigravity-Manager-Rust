@@ -2,6 +2,7 @@
 use super::{
     apply_user_project_header, build_upstream_headers, build_upstream_headers_json,
     is_non_retryable_auth_block, post_upstream_with_waf_retry, refresh_account_token, AppState,
+    UpstreamOutcome,
     RefreshError,
 };
 use crate::config::UpstreamAccount;
@@ -191,7 +192,7 @@ async fn dispatch_to(
         loop {
             let token = fresh.as_deref().unwrap_or(&account.api_key);
             let allow_fold = fold && mode != Generation::Utility && fresh.is_none();
-            let response = match post_upstream_with_waf_retry(
+            let outcome = match post_upstream_with_waf_retry(
                 &client,
                 endpoint,
                 headers(token),
@@ -200,7 +201,7 @@ async fn dispatch_to(
             )
             .await
             {
-                Ok(response) => response,
+                Ok(outcome) => outcome,
                 Err(e) if e.is_connect() && index + 1 < endpoints.len() => break,
                 Err(_) => {
                     state.balancer.clear_probing(&account.id);
@@ -210,20 +211,36 @@ async fn dispatch_to(
                     ));
                 }
             };
-            let status = response.status();
-            if status.is_success() {
-                state.balancer.record_success(&account.id);
-                return Ok((response, guard));
-            }
-            if status == StatusCode::NOT_FOUND && index + 1 < endpoints.len() {
-                break;
-            }
-            let delay = response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(retry_after);
-            let body = response.text().await.unwrap_or_default();
+            let (status, delay, body) = match outcome {
+                UpstreamOutcome::Response(response) => {
+                    let status = response.status();
+                    if status.is_success() {
+                        state.balancer.record_success(&account.id);
+                        return Ok((response, guard));
+                    }
+                    if status == StatusCode::NOT_FOUND && index + 1 < endpoints.len() {
+                        break;
+                    }
+                    let delay = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(retry_after);
+                    let body = response.text().await.unwrap_or_default();
+                    (status, delay, body)
+                }
+                UpstreamOutcome::ErrorBody {
+                    status,
+                    headers: resp_headers,
+                    body,
+                } => {
+                    let delay = resp_headers
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(retry_after);
+                    (status, delay, body)
+                }
+            };
             if fresh.is_none() && account.refresh_token.is_some() && may_refresh(status, &body) {
                 match refresh_account_token(state, account).await {
                     Ok(token) => {

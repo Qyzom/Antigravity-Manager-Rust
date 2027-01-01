@@ -387,15 +387,24 @@ async fn refresh_account_token(
     Ok(fresh_token)
 }
 
-/// Sends an upstream request and, on HTTP 429, folds `systemInstruction` into `contents`
+pub(super) enum UpstreamOutcome {
+    Response(wreq::Response),
+    ErrorBody {
+        status: StatusCode,
+        headers: wreq::header::HeaderMap,
+        body: String,
+    },
+}
+
+/// Sends an upstream request and, on non-quota HTTP 429, folds `systemInstruction` into `contents`
 /// once to bypass upstream WAF rejections of third-party agent system prompts.
 async fn post_upstream_with_waf_retry(
     client: &wreq::Client,
     endpoint_url: &str,
     headers: wreq::header::HeaderMap,
-    payload_json: &mut Value,
+    payload_json: &Value,
     allow_waf_fold: bool,
-) -> Result<wreq::Response, wreq::Error> {
+) -> Result<UpstreamOutcome, wreq::Error> {
     let resp = client
         .post(endpoint_url)
         .headers(headers.clone())
@@ -405,23 +414,40 @@ async fn post_upstream_with_waf_retry(
     if allow_waf_fold
         && resp.status() == StatusCode::TOO_MANY_REQUESTS
         && !resp.headers().contains_key("retry-after")
-        && crate::proxy::antigravity::fold_system_instruction_into_contents(payload_json)
     {
-        let jitter_ms = 250 + (chrono::Utc::now().timestamp_subsec_millis() as u64 % 300);
-        tokio::time::sleep(std::time::Duration::from_millis(jitter_ms)).await;
-        log::info!(
-            "[WAF-429] Folding systemInstruction into contents and retrying {} (after {}ms)",
-            endpoint_url,
-            jitter_ms
-        );
-        return client
-            .post(endpoint_url)
-            .headers(headers)
-            .json(payload_json)
-            .send()
-            .await;
+        let resp_headers = resp.headers().clone();
+        let body = resp.text().await.unwrap_or_default();
+        if crate::proxy::antigravity::is_quota_or_capacity_429(&body) {
+            return Ok(UpstreamOutcome::ErrorBody {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                headers: resp_headers,
+                body,
+            });
+        }
+        let mut folded = payload_json.clone();
+        if crate::proxy::antigravity::fold_system_instruction_into_contents(&mut folded) {
+            let jitter_ms = 250 + (chrono::Utc::now().timestamp_subsec_millis() as u64 % 300);
+            tokio::time::sleep(std::time::Duration::from_millis(jitter_ms)).await;
+            log::info!(
+                "[WAF-429] Folding systemInstruction into contents and retrying {} (after {}ms)",
+                endpoint_url,
+                jitter_ms
+            );
+            let retried = client
+                .post(endpoint_url)
+                .headers(headers)
+                .json(&folded)
+                .send()
+                .await?;
+            return Ok(UpstreamOutcome::Response(retried));
+        }
+        return Ok(UpstreamOutcome::ErrorBody {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            headers: resp_headers,
+            body,
+        });
     }
-    Ok(resp)
+    Ok(UpstreamOutcome::Response(resp))
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -509,16 +509,31 @@ impl LoadBalancer {
             .map(|m| AppConfig::canonical_catalog_id(&m.id).to_ascii_lowercase())
             .collect();
 
-        let mut lockouts = self.quota_lockouts.write();
-        lockouts.retain(|k, _| {
-            if k == account_id {
-                return !any_available;
+        {
+            let mut lockouts = self.quota_lockouts.write();
+            lockouts.retain(|k, _| {
+                if k == account_id {
+                    return !any_available;
+                }
+                if let Some(model_canon) = k.strip_prefix(&prefix) {
+                    return !available_canons.contains(&model_canon.to_ascii_lowercase());
+                }
+                true
+            });
+        }
+
+        if any_available {
+            self.account_cooldowns.write().remove(account_id);
+            let mut health_map = self.account_health.write();
+            if let Some(rec) = health_map.get_mut(account_id) {
+                if rec.last_status_code == Some(429) {
+                    rec.failure_count = 0;
+                    rec.cooldown_until = None;
+                    rec.stage = HealthStage::Healthy;
+                    rec.last_failure_reason = None;
+                }
             }
-            if let Some(model_canon) = k.strip_prefix(&prefix) {
-                return !available_canons.contains(&model_canon.to_ascii_lowercase());
-            }
-            true
-        });
+        }
     }
 
     /// Returns remaining seconds if this account (or specific model on this account) has an active
@@ -583,26 +598,27 @@ impl LoadBalancer {
             }
         }
 
-        // Update health record so UI shows accurate countdown and stage without early probing.
-        {
-            let mut health_map = self.account_health.write();
-            let record = health_map.entry(account_id.to_string()).or_default();
-            record.total_failures += 1;
-            record.failure_count = record.failure_count.max(3);
-            record.last_failure_time = Some(now);
-            record.last_status_code = Some(429);
-            record.last_failure_reason = Some(reason_str.clone());
-            record.stage = if effective_secs > 90 {
-                HealthStage::Quarantine
-            } else {
-                HealthStage::Cooldown
-            };
-            if record.cooldown_until.is_none_or(|prev| prev < expiry) {
-                record.cooldown_until = Some(expiry);
-            }
-        }
-
+        // Update account-wide health/cooldown only for account-wide lockouts so a single
+        // exhausted model does not quarantine the entire account for other models.
         if model.is_none() {
+            {
+                let mut health_map = self.account_health.write();
+                let record = health_map.entry(account_id.to_string()).or_default();
+                record.total_failures += 1;
+                record.failure_count = record.failure_count.max(3);
+                record.last_failure_time = Some(now);
+                record.last_status_code = Some(429);
+                record.last_failure_reason = Some(reason_str.clone());
+                record.stage = if effective_secs > 90 {
+                    HealthStage::Quarantine
+                } else {
+                    HealthStage::Cooldown
+                };
+                if record.cooldown_until.is_none_or(|prev| prev < expiry) {
+                    record.cooldown_until = Some(expiry);
+                }
+            }
+
             let mut cds = self.account_cooldowns.write();
             if cds.get(account_id).is_none_or(|prev| *prev < expiry) {
                 cds.insert(account_id.to_string(), expiry);
@@ -1056,8 +1072,16 @@ impl LoadBalancer {
                 }
                 // Check explicit quota exhaustion lockout (account-wide or model-specific):
                 // Never bypassed by Probing until expected reset time passes or manually refreshed.
+                let (resolved_target, _) =
+                    crate::proxy::router::resolve_model_with_effort(target_model, &acc, None);
+                let resolved_canon = AppConfig::canonical_catalog_id(&resolved_target);
                 let model_lock_key = format!("{}:{}", acc.id, target_canon);
-                let active_quota_wait = [acc.id.as_str(), model_lock_key.as_str()]
+                let resolved_lock_key = format!("{}:{}", acc.id, resolved_canon);
+                let active_quota_wait = [
+                    acc.id.as_str(),
+                    model_lock_key.as_str(),
+                    resolved_lock_key.as_str(),
+                ]
                     .into_iter()
                     .filter_map(|k| quota_locks.get(k))
                     .filter(|(exp, _)| *exp > now)

@@ -363,3 +363,88 @@ fn responses_parallel_tool_results_match_their_calls_even_in_reverse_order() {
     assert_eq!(results[0]["name"], "beta");
     assert_eq!(results[1]["name"], "alpha");
 }
+
+#[tokio::test]
+async fn claude_to_openai_stream_handles_error_event_and_early_message_stop() {
+    let err_wire = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5}}}\n\n",
+        "event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"overloaded\"}}\n\n"
+    );
+    let err_stream = stream::process_claude_to_openai_stream(
+        Box::pin(iter([Ok(Bytes::from_static(err_wire.as_bytes()))])),
+        "chat".into(),
+        "claude-sonnet-4-6".into(),
+        None,
+    );
+    let err_events = collect(err_stream).await;
+    assert!(err_events
+        .iter()
+        .any(|e| e.pointer("/error/message") == Some(&json!("overloaded"))));
+    assert!(joined(&err_events, "/choices/0/finish_reason").is_empty());
+
+    let stop_wire = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":7}}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"hi\"}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+    );
+    let stop_stream = stream::process_claude_to_openai_stream(
+        Box::pin(iter([Ok(Bytes::from_static(stop_wire.as_bytes()))])),
+        "chat".into(),
+        "claude-sonnet-4-6".into(),
+        None,
+    );
+    let stop_events = collect(stop_stream).await;
+    assert_eq!(joined(&stop_events, "/choices/0/delta/content"), "hi");
+    assert_eq!(joined(&stop_events, "/choices/0/finish_reason"), "stop");
+    assert!(stop_events.iter().any(|e| e["usage"].is_object()));
+    assert_eq!(stop_events.last().unwrap(), &json!("[DONE]"));
+}
+
+#[test]
+fn balancer_reconcile_clears_429_health_and_blocks_client_suffix_bypass() {
+    use amr::config::{AccountModelStatus, AppConfig, UpstreamAccount};
+    use amr::proxy::balancer::{HealthStage, LoadBalancer};
+
+    let mut cfg = AppConfig::default();
+    cfg.accounts.push(UpstreamAccount {
+        id: "acc-1".into(),
+        name: "one".into(),
+        api_key: "tok".into(),
+        is_active: true,
+        claude_percent: 100,
+        claude_weekly_percent: 100,
+        gemini_percent: 100,
+        gemini_weekly_percent: 100,
+        available_models: vec![
+            AccountModelStatus {
+                id: "gemini-3-flash".into(),
+                provider: "gemini".into(),
+                remaining_fraction: 1.0,
+                modality: "chat".into(),
+                ..Default::default()
+            },
+            AccountModelStatus {
+                id: "claude-sonnet-4-6".into(),
+                provider: "claude".into(),
+                remaining_fraction: 1.0,
+                modality: "chat".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+
+    let lb = LoadBalancer::new();
+    // Model-level lockout must block client-suffixed requests too, without poisoning other models.
+    lb.record_quota_exhausted("acc-1", Some("gemini-3-flash"), 600, None);
+    assert!(lb.select_account_excluding(&cfg, "gemini-3-flash [high]", None, &[]).is_err());
+    assert!(lb.select_account_excluding(&cfg, "claude-sonnet-4-6", None, &[]).is_ok());
+
+    // Account-wide lockout + recovery sync must clear both cooldown and 429 health stage.
+    lb.record_quota_exhausted("acc-1", None, 600, None);
+    assert!(lb.select_account_excluding(&cfg, "claude-sonnet-4-6", None, &[]).is_err());
+    lb.reconcile_synced_account_models("acc-1", &cfg.accounts[0].available_models);
+    assert_eq!(lb.get_health_status("acc-1").0, HealthStage::Healthy);
+    assert!(lb.select_account_excluding(&cfg, "claude-sonnet-4-6", None, &[]).is_ok());
+    assert!(lb.select_account_excluding(&cfg, "gemini-3-flash [high]", None, &[]).is_ok());
+}
