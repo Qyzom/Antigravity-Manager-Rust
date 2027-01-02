@@ -171,7 +171,7 @@ pub fn connector_config_path(id: &str) -> Option<PathBuf> {
 pub(crate) fn model_has_xhigh_variant(config: &AppConfig, model_id: &str) -> bool {
     let clean_req = model_id.strip_suffix("-disabled").unwrap_or(model_id);
     let (base, _) = AppConfig::strip_effort_suffix(clean_req);
-    config.accounts.iter().filter(|a| a.is_active).any(|acc| {
+    config.accounts.iter().filter(|a| a.is_pool_active()).any(|acc| {
         acc.available_models.iter().any(|am| {
             let clean = am.id.strip_suffix("-disabled").unwrap_or(&am.id);
             let (am_base, eff) = AppConfig::strip_effort_suffix(clean);

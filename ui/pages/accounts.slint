@@ -195,7 +195,7 @@ export component AccountsPage inherits VerticalLayout {
                                 }
 
                                 // Claude & GPT 5-Hour Bar
-                                if root.quota_view_mode != "weekly": VerticalLayout {
+                                if acc.status != "ERROR" && root.quota_view_mode != "weekly": VerticalLayout {
                                     spacing: 3px;
                                     HorizontalLayout {
                                         alignment: space-between;
@@ -227,7 +227,7 @@ export component AccountsPage inherits VerticalLayout {
                                 }
 
                                 // Claude & GPT Weekly Bar
-                                if root.quota_view_mode != "5hour": VerticalLayout {
+                                if acc.status != "ERROR" && root.quota_view_mode != "5hour": VerticalLayout {
                                     spacing: 3px;
                                     HorizontalLayout {
                                         alignment: space-between;
@@ -259,7 +259,7 @@ export component AccountsPage inherits VerticalLayout {
                                 }
 
                                 // Gemini 5-Hour Bar
-                                if root.quota_view_mode != "weekly": VerticalLayout {
+                                if acc.status != "ERROR" && root.quota_view_mode != "weekly": VerticalLayout {
                                     spacing: 3px;
                                     HorizontalLayout {
                                         alignment: space-between;
@@ -291,7 +291,7 @@ export component AccountsPage inherits VerticalLayout {
                                 }
 
                                 // Gemini Weekly Bar
-                                if root.quota_view_mode != "5hour": VerticalLayout {
+                                if acc.status != "ERROR" && root.quota_view_mode != "5hour": VerticalLayout {
                                     spacing: 3px;
                                     HorizontalLayout {
                                         alignment: space-between;

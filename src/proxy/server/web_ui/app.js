@@ -248,7 +248,7 @@ function renderAll() {
 
   const quotaMode = cfg.quota_view_mode || 'both';
   const quotaFormat = n => cfg.quota_show_hundredths ? Number(n).toFixed(2) : String(Math.round(Number(n)));
-  const activeAccs = DATA.accounts.filter(a => a.is_active);
+  const activeAccs = DATA.accounts.filter(a => a.is_active && a.raw_status !== 'ERROR');
   const clAvg = activeAccs.length ? (activeAccs.reduce((x, a) => x + a.claude_percent, 0) / activeAccs.length) : 0;
   const gmAvg = activeAccs.length ? (activeAccs.reduce((x, a) => x + a.gemini_percent, 0) / activeAccs.length) : 0;
   const clReset = DATA.nearest_resets.claude;
@@ -313,7 +313,7 @@ function renderAll() {
               <button class="btn sm danger" data-id="${encodeURIComponent(a.id)}" onclick="deleteAccount(decodeURIComponent(this.dataset.id))">Delete</button>
             </div>
           </div>
-          ${[['Claude', 'claude'], ['Gemini', 'gemini']].map(([label, field]) =>
+          ${a.raw_status === 'ERROR' ? '' : [['Claude', 'claude'], ['Gemini', 'gemini']].map(([label, field]) =>
             [['5h', '', quotaMode !== 'weekly'], ['Weekly', '_weekly', quotaMode !== '5hour']].filter(([, , visible]) => visible).map(([window, suffix]) => {
               const pct = a[field + suffix + '_percent'];
               const reset = a[field + suffix + '_reset'];
@@ -323,6 +323,7 @@ function renderAll() {
         </div>`;
       }).join('');
     for (const a of DATA.accounts) {
+      if (a.raw_status === 'ERROR') continue;
       if (a.cooldown_remaining_secs > 0) {
         const prefix = String(a.status).split(' ')[0];
         animateNumber('accSt_' + a.id, document.getElementById('accSt_' + a.id), a.cooldown_remaining_secs, v => `${prefix} (${Math.round(v)}s)`);

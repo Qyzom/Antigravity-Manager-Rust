@@ -289,12 +289,12 @@ impl AppConfig {
                     d
                 };
 
-                let pct = if am.remaining_fraction <= 0.005 {
+                let pct = if am.remaining_fraction <= 0.015 {
                     0
                 } else {
                     (am.remaining_fraction * 100.0).round().clamp(0.0, 100.0) as i32
                 };
-                let ok_here = acc.is_active && !am.disabled && pct > 0;
+                let ok_here = acc.is_pool_active() && !am.disabled && pct > 0;
 
                 let entry = agg.entry(cid.clone()).or_insert_with(|| AggModel {
                     id: cid.clone(),
@@ -320,11 +320,11 @@ impl AppConfig {
                 entry.max_output_tokens = entry.max_output_tokens.max(am.max_output_tokens);
                 if !am.disabled {
                     entry.any_enabled = true;
-                    if acc.is_active {
+                    if acc.is_pool_active() {
                         entry.best_pct = entry.best_pct.max(pct);
                     }
                 }
-                if acc.is_active {
+                if acc.is_pool_active() {
                     entry.has_active_provider = true;
                 }
                 if ok_here {
@@ -392,7 +392,7 @@ impl AppConfig {
         // Append AMR virtual utility endpoints backed by active accounts (Audio STT / Gemini Transcribe)
         // Treated as experimental models so disabling `show_experimental_models` hides them from the catalog.
         if self.show_experimental_models {
-            let active_count = self.accounts.iter().filter(|a| a.is_active).count();
+            let active_count = self.accounts.iter().filter(|a| a.is_pool_active()).count();
             for (idx, (vid, vname, vprov)) in [
                 ("gemini-3.5-transcribe", "Gemini 3.5 Transcribe (Audio STT)", "google"),
             ]

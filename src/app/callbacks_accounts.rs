@@ -522,13 +522,13 @@ pub fn register_account_callbacks(
                 h.set_info_account_proxy_url(acc.proxy_url.clone().unwrap_or_default().into());
                 h.set_info_account_name(acc.name.clone().into());
                 h.set_info_account_status(acc.status.clone().into());
-                h.set_info_account_claude_5h_pct(acc.claude_percent);
+                h.set_info_account_claude_5h_pct(acc.available_percent(acc.claude_percent));
                 h.set_info_account_claude_5h_reset(acc.claude_reset.clone().into());
-                h.set_info_account_claude_week_pct(acc.claude_weekly_percent);
+                h.set_info_account_claude_week_pct(acc.available_percent(acc.claude_weekly_percent));
                 h.set_info_account_claude_week_reset(acc.claude_weekly_reset.clone().into());
-                h.set_info_account_gemini_5h_pct(acc.gemini_percent);
+                h.set_info_account_gemini_5h_pct(acc.available_percent(acc.gemini_percent));
                 h.set_info_account_gemini_5h_reset(acc.gemini_reset.clone().into());
-                h.set_info_account_gemini_week_pct(acc.gemini_weekly_percent);
+                h.set_info_account_gemini_week_pct(acc.available_percent(acc.gemini_weekly_percent));
                 h.set_info_account_gemini_week_reset(acc.gemini_weekly_reset.clone().into());
                 let lang = Language::from_str_code(&cfg.language);
                 let t = get_translations(lang);
@@ -541,7 +541,7 @@ pub fn register_account_callbacks(
                 let active_models_count = if account_servable {
                     visible_models
                         .iter()
-                        .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
+                        .filter(|m| !m.disabled && m.remaining_fraction > 0.015)
                         .count()
                 } else {
                     0

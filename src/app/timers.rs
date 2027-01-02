@@ -687,7 +687,7 @@ pub fn setup_ui_timer(
                     let clw = cfg.aggregate_claude_weekly_percent() as f64;
                     let gm5 = cfg.aggregate_gemini_percent() as f64;
                     let gmw = cfg.aggregate_gemini_weekly_percent() as f64;
-                    let healthy_cnt = cfg.accounts.iter().filter(|a| a.is_active).count() as f64;
+                    let healthy_cnt = cfg.accounts.iter().filter(|a| a.is_pool_active()).count() as f64;
 
                     w.set_global_claude_reset(nearest_cl_time.into());
                     w.set_dash_nearest_claude_account(nearest_cl_acc.into());
@@ -808,10 +808,10 @@ pub fn setup_ui_timer(
                                 (
                                     a.is_active,
                                     a.status.clone(),
-                                    a.claude_percent,
-                                    a.claude_weekly_percent,
-                                    a.gemini_percent,
-                                    a.gemini_weekly_percent,
+                                    a.available_percent(a.claude_percent),
+                                    a.available_percent(a.claude_weekly_percent),
+                                    a.available_percent(a.gemini_percent),
+                                    a.available_percent(a.gemini_weekly_percent),
                                 ),
                             )
                         })
@@ -878,7 +878,8 @@ pub fn setup_ui_timer(
                 // Real-time quarantine countdown & quotas in account info modal
                 if w.get_show_account_info() {
                     let acc_id = w.get_info_account_id();
-                    if let Some(&(_, _, cl5, clw, gm5, gmw)) = acc_cfg_map.get(acc_id.as_str()) {
+                    if let Some(&(_, ref status, cl5, clw, gm5, gmw)) = acc_cfg_map.get(acc_id.as_str()) {
+                        w.set_info_account_status(status.as_str().into());
                         st.info_cl_5h.set_target(cl5 as f64, animate);
                         st.info_cl_wk.set_target(clw as f64, animate);
                         st.info_gm_5h.set_target(gm5 as f64, animate);

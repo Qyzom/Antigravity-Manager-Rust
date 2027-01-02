@@ -492,7 +492,7 @@ impl LoadBalancer {
     }
 
     /// Reconcile quota lockouts after an upstream quota sync:
-    /// removes model-level lockouts for models that now report `remaining_fraction > 0.0`,
+    /// removes model-level lockouts for models that now report `remaining_fraction > 0.015`,
     /// and removes the account-level lockout if any non-disabled model has quota > 0.
     pub fn reconcile_synced_account_models(
         &self,
@@ -502,10 +502,10 @@ impl LoadBalancer {
         let prefix = format!("{}:", account_id);
         let any_available = models
             .iter()
-            .any(|m| !m.disabled && m.remaining_fraction > 0.0);
+            .any(|m| !m.disabled && m.remaining_fraction > 0.015);
         let available_canons: std::collections::HashSet<String> = models
             .iter()
-            .filter(|m| !m.disabled && m.remaining_fraction > 0.0)
+            .filter(|m| !m.disabled && m.remaining_fraction > 0.015)
             .map(|m| AppConfig::canonical_catalog_id(&m.id).to_ascii_lowercase())
             .collect();
 
@@ -951,7 +951,7 @@ impl LoadBalancer {
         let active_accounts: Vec<UpstreamAccount> = config
             .accounts
             .iter()
-            .filter(|a| a.is_active && a.status != "ERROR" && !a.api_key.is_empty())
+            .filter(|a| a.is_pool_active() && !a.api_key.is_empty())
             .cloned()
             .collect();
 
@@ -1139,7 +1139,7 @@ impl LoadBalancer {
         }
 
         let fraction_to_pct = |f: f64| -> i32 {
-            if f <= 0.005 {
+            if f <= 0.015 {
                 0
             } else {
                 (f * 100.0).round() as i32

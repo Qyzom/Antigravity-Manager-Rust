@@ -354,8 +354,23 @@ impl Default for UpstreamAccount {
 }
 
 impl UpstreamAccount {
+    pub fn is_pool_active(&self) -> bool {
+        self.is_active && self.status != "ERROR"
+    }
+
+    pub fn available_percent(&self, cached: i32) -> i32 {
+        if self.status == "ERROR" || cached <= 1 {
+            0
+        } else {
+            cached.min(100)
+        }
+    }
+
     /// Returns true if the account has at least one usable model/family above the 1% phantom floor.
     pub fn has_usable_quota(&self) -> bool {
+        if self.status == "ERROR" {
+            return false;
+        }
         (self.claude_percent > 1 && self.claude_weekly_percent > 1)
             || (self.gemini_percent > 1 && self.gemini_weekly_percent > 1)
             || self

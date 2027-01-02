@@ -376,15 +376,15 @@ pub(super) async fn admin_status(
                 "raw_status": a.status,
                 "cooldown_remaining_secs": rem_opt.unwrap_or(0),
                 "proxy_url": a.proxy_url,
-                "is_active": a.is_active,
+                "is_active": a.is_pool_active(),
                 "is_selected": is_active_sel,
-                "claude_percent": a.claude_percent,
+                "claude_percent": a.available_percent(a.claude_percent),
                 "claude_reset": AppConfig::format_live_reset(a.claude_reset_at, &a.claude_reset, is_ru, is_zh),
-                "claude_weekly_percent": a.claude_weekly_percent,
+                "claude_weekly_percent": a.available_percent(a.claude_weekly_percent),
                 "claude_weekly_reset": AppConfig::format_live_reset(a.claude_weekly_reset_at, &a.claude_weekly_reset, is_ru, is_zh),
-                "gemini_percent": a.gemini_percent,
+                "gemini_percent": a.available_percent(a.gemini_percent),
                 "gemini_reset": AppConfig::format_live_reset(a.gemini_reset_at, &a.gemini_reset, is_ru, is_zh),
-                "gemini_weekly_percent": a.gemini_weekly_percent,
+                "gemini_weekly_percent": a.available_percent(a.gemini_weekly_percent),
                 "gemini_weekly_reset": AppConfig::format_live_reset(a.gemini_weekly_reset_at, &a.gemini_weekly_reset, is_ru, is_zh),
                 "error_message": a.error_message,
                 "models_count": a.available_models.len(),
@@ -404,9 +404,9 @@ pub(super) async fn admin_status(
                     let (base, _) = AppConfig::strip_effort_suffix(clean);
                     am.id == m.id || clean == m.id || (cfg.group_reasoning_clones && base == m.id)
                 }) {
-                    let st = if !acc.is_active {
+                    let st = if !acc.is_pool_active() {
                         "disabled".to_string()
-                    } else if am.disabled || am.remaining_fraction <= 0.0 {
+                    } else if am.disabled || am.remaining_fraction <= 0.015 {
                         "0% (exhausted)".to_string()
                     } else {
                         format!("{}% quota", (am.remaining_fraction * 100.0).round() as i32)
@@ -1577,15 +1577,15 @@ pub(super) async fn admin_api_accounts(State(state): State<AppState>) -> Respons
                 "raw_status": a.status,
                 "cooldown_remaining_secs": rem_opt.unwrap_or(0),
                 "proxy_url": a.proxy_url,
-                "is_active": a.is_active,
+                "is_active": a.is_pool_active(),
                 "is_selected": is_active_sel,
-                "claude_percent": a.claude_percent,
+                "claude_percent": a.available_percent(a.claude_percent),
                 "claude_reset": a.claude_reset,
-                "claude_weekly_percent": a.claude_weekly_percent,
+                "claude_weekly_percent": a.available_percent(a.claude_weekly_percent),
                 "claude_weekly_reset": a.claude_weekly_reset,
-                "gemini_percent": a.gemini_percent,
+                "gemini_percent": a.available_percent(a.gemini_percent),
                 "gemini_reset": a.gemini_reset,
-                "gemini_weekly_percent": a.gemini_weekly_percent,
+                "gemini_weekly_percent": a.available_percent(a.gemini_weekly_percent),
                 "gemini_weekly_reset": a.gemini_weekly_reset,
                 "error_message": a.error_message,
                 "models_count": a.available_models.len(),
@@ -1609,9 +1609,9 @@ pub(super) async fn admin_api_models(State(state): State<AppState>) -> Response 
                     let (base, _) = AppConfig::strip_effort_suffix(clean);
                     am.id == m.id || clean == m.id || (cfg.group_reasoning_clones && base == m.id)
                 }) {
-                    let st = if !acc.is_active {
+                    let st = if !acc.is_pool_active() {
                         "disabled".to_string()
-                    } else if am.disabled || am.remaining_fraction <= 0.0 {
+                    } else if am.disabled || am.remaining_fraction <= 0.015 {
                         "0% (exhausted)".to_string()
                     } else {
                         format!("{}% quota", (am.remaining_fraction * 100.0).round() as i32)

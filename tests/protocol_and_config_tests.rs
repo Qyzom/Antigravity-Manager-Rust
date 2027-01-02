@@ -1927,6 +1927,49 @@ mod tests {
     }
 
     #[test]
+    fn error_accounts_never_supply_cached_quota() {
+        use amr::config::AccountModelStatus;
+        let mut cfg = AppConfig::default();
+        let mut account = UpstreamAccount {
+            id: "blocked".into(),
+            status: "ERROR".into(),
+            is_active: true,
+            gemini_percent: 100,
+            gemini_weekly_percent: 100,
+            available_models: vec![AccountModelStatus {
+                id: "gemini-3-flash".into(),
+                provider: "gemini".into(),
+                remaining_fraction: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(!account.has_usable_quota());
+        assert_eq!(account.available_percent(100), 0);
+        cfg.accounts.push(account.clone());
+        cfg.rebuild_models_from_accounts();
+        assert_eq!(cfg.aggregate_gemini_percent(), 0);
+        assert_eq!(cfg.aggregate_gemini_weekly_percent(), 0);
+        assert_eq!(cfg.pool_status_counts(), (0, 0, 1));
+        assert_eq!(cfg.models[0].quota_percent, 0);
+        assert_eq!(cfg.models[0].available_accounts_count, 0);
+        account.id = "healthy".into();
+        account.status = "ACTIVE".into();
+        account.gemini_percent = 28;
+        account.gemini_weekly_percent = 42;
+        account.available_models[0].remaining_fraction = 0.015;
+        cfg.accounts.push(account);
+        cfg.rebuild_models_from_accounts();
+        assert_eq!(cfg.aggregate_gemini_percent_f64(), 28.0);
+        assert_eq!(cfg.aggregate_gemini_weekly_percent(), 42);
+        assert_eq!(cfg.models[0].quota_percent, 0);
+        cfg.accounts[1].available_models[0].remaining_fraction = 0.28;
+        cfg.rebuild_models_from_accounts();
+        assert_eq!(cfg.models[0].quota_percent, 28);
+        assert_eq!(cfg.models[0].available_accounts_count, 1);
+    }
+
+    #[test]
     fn test_phantom_one_percent_quota_rejected_and_live_countdown_updates() {
         use amr::config::AccountModelStatus;
 

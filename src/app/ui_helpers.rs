@@ -391,14 +391,14 @@ pub(crate) fn build_account_data_list(cfg: &AppConfig) -> Vec<AccountData> {
             tier: acc.tier.clone().into(),
             quota_used: acc.quota_used as i32,
             quota_limit: acc.quota_limit as i32,
-            quota_percent: acc.claude_percent,
+            quota_percent: acc.available_percent(acc.claude_percent),
             quota_reset: AppConfig::format_live_reset(acc.claude_reset_at, &acc.claude_reset, is_ru, is_zh).into(),
-            claude_percent: acc.claude_percent,
-            claude_pct_text: cfg.format_percent_num(acc.claude_percent as f64).into(),
+            claude_percent: acc.available_percent(acc.claude_percent),
+            claude_pct_text: cfg.format_percent_num(acc.available_percent(acc.claude_percent) as f64).into(),
             claude_reset: AppConfig::format_live_reset(acc.claude_reset_at, &acc.claude_reset, is_ru, is_zh).into(),
-            claude_weekly_percent: acc.claude_weekly_percent,
+            claude_weekly_percent: acc.available_percent(acc.claude_weekly_percent),
             claude_weekly_pct_text: cfg
-                .format_percent_num(acc.claude_weekly_percent as f64)
+                .format_percent_num(acc.available_percent(acc.claude_weekly_percent) as f64)
                 .into(),
             claude_weekly_reset: AppConfig::format_live_reset(
                 acc.claude_weekly_reset_at,
@@ -407,12 +407,12 @@ pub(crate) fn build_account_data_list(cfg: &AppConfig) -> Vec<AccountData> {
                 is_zh,
             )
             .into(),
-            gemini_percent: acc.gemini_percent,
-            gemini_pct_text: cfg.format_percent_num(acc.gemini_percent as f64).into(),
+            gemini_percent: acc.available_percent(acc.gemini_percent),
+            gemini_pct_text: cfg.format_percent_num(acc.available_percent(acc.gemini_percent) as f64).into(),
             gemini_reset: AppConfig::format_live_reset(acc.gemini_reset_at, &acc.gemini_reset, is_ru, is_zh).into(),
-            gemini_weekly_percent: acc.gemini_weekly_percent,
+            gemini_weekly_percent: acc.available_percent(acc.gemini_weekly_percent),
             gemini_weekly_pct_text: cfg
-                .format_percent_num(acc.gemini_weekly_percent as f64)
+                .format_percent_num(acc.available_percent(acc.gemini_weekly_percent) as f64)
                 .into(),
             gemini_weekly_reset: AppConfig::format_live_reset(
                 acc.gemini_weekly_reset_at,
@@ -453,6 +453,6 @@ pub(crate) fn sync_dashboard_quota_summary(w: &MainWindow, cfg: &AppConfig) {
     w.set_dash_pool_summary(
         format!("{} active | {} disabled", pool_act + pool_exh, pool_dis).into(),
     );
-    w.set_healthy_accounts_count(cfg.accounts.iter().filter(|a| a.is_active).count() as i32);
+    w.set_healthy_accounts_count(cfg.accounts.iter().filter(|a| a.is_pool_active()).count() as i32);
 }
 

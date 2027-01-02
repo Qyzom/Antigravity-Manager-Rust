@@ -230,6 +230,7 @@ pub async fn sync_account_quota_and_models(
                         } else {
                             acc.error_message = Some(err_str.clone());
                         }
+                        cfg.rebuild_models_from_accounts();
                     }
                 }
                 AppConfig::save_async(&app_state.config).await;

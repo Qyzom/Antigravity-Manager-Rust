@@ -63,10 +63,10 @@ pub(crate) fn pick_dynamic_gemini_model(state: &AppState, modality: &str, reques
         }
     }
     let cfg = state.config.read();
-    for acc in cfg.accounts.iter().filter(|a| a.is_active) {
+    for acc in cfg.accounts.iter().filter(|a| a.is_pool_active()) {
         if let Some(found) = acc.available_models.iter().find(|m| {
             !m.disabled
-                && m.remaining_fraction > 0.0
+                && m.remaining_fraction > 0.015
                 && match modality {
                     "search" => m.modality == "search",
                     _ => m.provider == "gemini",

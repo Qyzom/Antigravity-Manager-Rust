@@ -307,6 +307,7 @@ pub async fn run_account_health_check(
                 acc.error_message = Some(last_err.clone());
                 state.balancer.reset_health(account_id);
             }
+            cfg.rebuild_models_from_accounts();
         }
     }
     crate::config::AppConfig::save_in_background(&state.config);

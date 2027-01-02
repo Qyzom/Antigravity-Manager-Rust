@@ -337,6 +337,32 @@ pub struct DetailedQuotaInfo {
     pub gemini_weekly_reset_at: Option<i64>,
 }
 
+impl DetailedQuotaInfo {
+    fn model_fraction(&self, gemini: bool, reported: Option<f64>, has_reset: bool) -> f64 {
+        let fraction = match reported {
+            Some(value) => value,
+            None if has_reset => 0.0,
+            None if gemini => self.gemini_percent.min(self.gemini_weekly_percent) as f64 / 100.0,
+            None => self.claude_percent.min(self.claude_weekly_percent) as f64 / 100.0,
+        };
+        if fraction > 0.015 { fraction.min(1.0) } else { 0.0 }
+    }
+}
+
+#[test]
+fn missing_model_fraction_never_invents_full_quota() {
+    let quota = DetailedQuotaInfo {
+        gemini_percent: 67,
+        gemini_weekly_percent: 21,
+        ..Default::default()
+    };
+    assert_eq!(quota.model_fraction(true, None, false), 0.21);
+    assert_eq!(quota.model_fraction(false, None, false), 0.0);
+    assert_eq!(quota.model_fraction(true, None, true), 0.0);
+    assert_eq!(quota.model_fraction(true, Some(0.015), false), 0.0);
+    assert_eq!(quota.model_fraction(true, Some(1.0), false), 1.0);
+}
+
 pub async fn fetch_user_quota_summary_with_ua(
     client: &wreq::Client,
     access_token: &str,
@@ -365,6 +391,9 @@ async fn checked_quota_summary(
         {
             if resp.status().is_success() {
                 if let Ok(data) = resp.json::<QuotaSummaryResponse>().await {
+                    if data.groups.iter().all(|group| group.buckets.is_empty()) {
+                        continue;
+                    }
                     let mut claude_5h_frac = 1.0f64;
                     let mut claude_5h_reset = "4h 00m".to_string();
                     let mut claude_5h_reset_at: Option<i64> = None;
@@ -389,13 +418,7 @@ async fn checked_quota_summary(
 
                         for bucket in group.buckets {
                             // In proto3 JSON, 0.0 is the default value and may be omitted while resetTime is present.
-                            let frac = bucket.remaining_fraction.unwrap_or_else(|| {
-                                if bucket.reset_time.is_some() {
-                                    0.0
-                                } else {
-                                    1.0
-                                }
-                            });
+                            let frac = bucket.remaining_fraction.unwrap_or(0.0).clamp(0.0, 1.0);
                             let b_id = bucket.bucket_id.as_deref().unwrap_or("").to_lowercase();
                             let win = bucket.window.as_deref().unwrap_or("").to_lowercase();
 
@@ -525,27 +548,14 @@ async fn checked_quota_summary(
             } else {
                 let status = resp.status();
                 let body = resp.text().await.unwrap_or_default();
-                if status.as_u16() == 401 || crate::proxy::server::is_non_retryable_auth_block(status, &body) {
+                if matches!(status.as_u16(), 401 | 403 | 429) || crate::proxy::server::is_non_retryable_auth_block(status, &body) {
                     return Err(format!("Upstream HTTP {}: {}", status.as_u16(), extract_clean_error_message(&body)));
                 }
             }
         }
     }
 
-    Ok(DetailedQuotaInfo {
-        claude_percent: 100,
-        claude_reset: "4h 00m".to_string(),
-        claude_reset_at: None,
-        claude_weekly_percent: 100,
-        claude_weekly_reset: "7d 00h".to_string(),
-        claude_weekly_reset_at: None,
-        gemini_percent: 100,
-        gemini_reset: "4h 00m".to_string(),
-        gemini_reset_at: None,
-        gemini_weekly_percent: 100,
-        gemini_weekly_reset: "7d 00h".to_string(),
-        gemini_weekly_reset_at: None,
-    })
+    Err("Quota summary unavailable".to_string())
 }
 
 pub async fn fetch_account_models_and_quota(
@@ -681,21 +691,17 @@ pub async fn fetch_account_models_and_quota_with_ua(
                             };
 
                             let disabled = entry.disabled.unwrap_or(false) || was_disabled_in_id;
-                            let frac = entry
-                                .quota_info
-                                .as_ref()
-                                .map(|q| {
-                                    q.remaining_fraction.unwrap_or_else(|| {
-                                        if disabled || q.reset_time.is_some() {
-                                            0.0
-                                        } else {
-                                            1.0
-                                        }
-                                    })
-                                })
-                                .unwrap_or(if disabled { 0.0 } else { 1.0 });
                             let reset_time =
                                 entry.quota_info.as_ref().and_then(|q| q.reset_time.clone());
+                            let frac = if disabled {
+                                0.0
+                            } else {
+                                quota_summary.model_fraction(
+                                    provider == "gemini",
+                                    entry.quota_info.as_ref().and_then(|q| q.remaining_fraction),
+                                    reset_time.is_some(),
+                                )
+                            };
 
                             if !disabled && frac < min_fraction {
                                 min_fraction = frac;

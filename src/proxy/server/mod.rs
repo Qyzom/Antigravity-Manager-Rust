@@ -168,6 +168,7 @@ pub(crate) fn mark_account_auth_error(
             acc.is_active = false;
             acc.auto_disabled_by_quota_reserve = false;
             acc.error_message = Some(helpful_err.clone());
+            cfg.rebuild_models_from_accounts();
         }
         if cfg.notify_on_errors {
             crate::notify_error_throttled(

@@ -122,6 +122,9 @@ impl AppConfig {
     }
 
     pub fn exact_account_claude_pct(acc: &UpstreamAccount) -> f64 {
+        if acc.status == "ERROR" {
+            return 0.0;
+        }
         let vals: Vec<f64> = acc
             .available_models
             .iter()
@@ -136,20 +139,20 @@ impl AppConfig {
     }
 
     pub fn aggregate_claude_percent_f64(&self) -> f64 {
-        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_pool_active()).collect();
         if active.is_empty() {
             return 0.0;
         }
-        let sum: f64 = active.iter().map(|a| a.claude_percent as f64).sum();
+        let sum: f64 = active.iter().map(|a| a.available_percent(a.claude_percent) as f64).sum();
         sum / active.len() as f64
     }
 
     pub fn aggregate_gemini_percent_f64(&self) -> f64 {
-        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_pool_active()).collect();
         if active.is_empty() {
             return 0.0;
         }
-        let sum: f64 = active.iter().map(|a| a.gemini_percent as f64).sum();
+        let sum: f64 = active.iter().map(|a| a.available_percent(a.gemini_percent) as f64).sum();
         sum / active.len() as f64
     }
 
@@ -170,38 +173,38 @@ impl AppConfig {
     }
 
     pub fn aggregate_claude_percent(&self) -> i32 {
-        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_pool_active()).collect();
         if active.is_empty() {
             return 0;
         }
-        let sum: i32 = active.iter().map(|a| a.claude_percent).sum();
+        let sum: i32 = active.iter().map(|a| a.available_percent(a.claude_percent)).sum();
         sum / active.len() as i32
     }
 
     pub fn aggregate_claude_weekly_percent(&self) -> i32 {
-        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_pool_active()).collect();
         if active.is_empty() {
             return 0;
         }
-        let sum: i32 = active.iter().map(|a| a.claude_weekly_percent).sum();
+        let sum: i32 = active.iter().map(|a| a.available_percent(a.claude_weekly_percent)).sum();
         sum / active.len() as i32
     }
 
     pub fn aggregate_gemini_percent(&self) -> i32 {
-        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_pool_active()).collect();
         if active.is_empty() {
             return 0;
         }
-        let sum: i32 = active.iter().map(|a| a.gemini_percent).sum();
+        let sum: i32 = active.iter().map(|a| a.available_percent(a.gemini_percent)).sum();
         sum / active.len() as i32
     }
 
     pub fn aggregate_gemini_weekly_percent(&self) -> i32 {
-        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_active).collect();
+        let active: Vec<_> = self.accounts.iter().filter(|a| a.is_pool_active()).collect();
         if active.is_empty() {
             return 0;
         }
-        let sum: i32 = active.iter().map(|a| a.gemini_weekly_percent).sum();
+        let sum: i32 = active.iter().map(|a| a.available_percent(a.gemini_weekly_percent)).sum();
         sum / active.len() as i32
     }
 
@@ -239,7 +242,7 @@ impl AppConfig {
         let mut best: Option<(u64, String, String)> = None;
         let mut fallback: Option<(String, String)> = None;
 
-        for acc in self.accounts.iter().filter(|a| a.is_active) {
+        for acc in self.accounts.iter().filter(|a| a.is_pool_active()) {
             let (raw, reset_at) = match (is_claude, weekly) {
                 (true, false) => (&acc.claude_reset, acc.claude_reset_at),
                 (true, true) => (&acc.claude_weekly_reset, acc.claude_weekly_reset_at),
@@ -276,9 +279,9 @@ impl AppConfig {
         let mut exhausted = 0usize;
         let mut disabled = 0usize;
         for acc in &self.accounts {
-            if !acc.is_active {
+            if !acc.is_pool_active() {
                 disabled += 1;
-            } else if acc.claude_percent <= 0 && acc.gemini_percent <= 0 {
+            } else if acc.available_percent(acc.claude_percent) == 0 && acc.available_percent(acc.gemini_percent) == 0 {
                 exhausted += 1;
             } else {
                 active += 1;

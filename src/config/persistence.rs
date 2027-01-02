@@ -208,6 +208,15 @@ impl AppConfig {
                     // QUOTA_RESERVE states.
                     for acc in &mut cfg.accounts {
                         let normalized_status = if acc.status.eq_ignore_ascii_case("ERROR") {
+                            if (acc.is_active || acc.auto_disabled_by_quota_reserve)
+                                && acc.error_message.as_deref().is_some_and(|msg| {
+                                    msg.contains("HTTP 403") || msg.contains("HTTP 401") || msg.contains("invalid_grant")
+                                })
+                            {
+                                acc.is_active = false;
+                                acc.auto_disabled_by_quota_reserve = false;
+                                account_modified = true;
+                            }
                             "ERROR".to_string()
                         } else if !acc.is_active && acc.auto_disabled_by_quota_reserve {
                             "QUOTA_RESERVE".to_string()
@@ -222,6 +231,9 @@ impl AppConfig {
                         }
                     }
 
+                    if cfg.accounts.iter().any(|a| a.status == "ERROR") {
+                        cfg.rebuild_models_from_accounts();
+                    }
                     let env_changed = cfg.apply_env_overrides();
                     if migrated || env_changed || account_modified {
                         let _ = cfg.save();
