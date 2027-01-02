@@ -177,13 +177,13 @@ pub fn register_settings_callbacks(
     let c_auto = Arc::clone(&config_arc);
     let h_auto = window_handle.clone();
     main_window.on_toggle_autostart(move || {
-        let next_val = {
-            let mut cfg = c_auto.write();
-            cfg.autostart = !cfg.autostart;
-            let _ = cfg.save();
-            cfg.autostart
-        };
-        let _ = set_autostart(next_val);
+        let next_val = !c_auto.read().autostart;
+        if let Err(err) = set_autostart(next_val) {
+            log::error!("Failed to update AMR autostart: {err}");
+            return;
+        }
+        c_auto.write().autostart = next_val;
+        AppConfig::save_in_background(&c_auto);
         if let Some(h) = h_auto.upgrade() {
             h.set_setting_autostart(next_val);
         }

@@ -374,7 +374,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 AppConfig::save_in_background(&cfg_bg);
             }
             if snapshot.autostart {
-                let _ = set_autostart(true);
+                if let Err(err) = set_autostart(true) {
+                    log::warn!("Failed to refresh AMR autostart: {err}");
+                }
             }
             amr::connectors::sync_all_enabled(&snapshot);
         });
@@ -477,7 +479,9 @@ fn populate_initial_window_state(
     main_window.set_max_concurrent_per_account(cfg.max_concurrent_per_account as i32);
     main_window.set_request_type_mode(cfg.request_type_mode.clone().into());
     if cfg.autostart {
-        let _ = set_autostart(true);
+        if let Err(err) = set_autostart(true) {
+            log::warn!("Failed to refresh AMR autostart: {err}");
+        }
     }
     main_window.set_setting_portable_mode(cfg.portable_mode);
     main_window.set_routing_strategy_index(cfg.routing_strategy.to_index());
