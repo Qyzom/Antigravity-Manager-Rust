@@ -333,7 +333,9 @@ async fn execute_chat_request(
                     status
                 };
 
-                let err_code = if is_auth_error {
+                let err_code = if super::is_non_retryable_auth_block(status, &err_text) {
+                    "upstream_account_blocked".to_string()
+                } else if is_auth_error {
                     "upstream_token_expired".to_string()
                 } else if is_429 {
                     "rate_limit_exceeded".to_string()
@@ -345,7 +347,9 @@ async fn execute_chat_request(
                     let c = state.config.read();
                     (c.language.clone(), c.standardized_error_handling)
                 };
-                let helpful_msg = if is_auth_error {
+                let helpful_msg = if super::is_non_retryable_auth_block(status, &err_text) {
+                    format_amr_error_message(&error_msg, StatusCode::FORBIDDEN, &lang, standardized)
+                } else if is_auth_error {
                     let raw = format!(
                         "Upstream Google account token expired for '{}'. Upstream details: {}",
                         account.name, error_msg
@@ -641,7 +645,8 @@ async fn execute_chat_request(
                     })),
                 )
                     .into_response(),
-                is_429 || is_auth_error || status.is_server_error(),
+                !super::is_non_retryable_auth_block(status, &err_text)
+                    && (is_429 || is_auth_error || status.is_server_error()),
             );
         }
 

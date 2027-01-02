@@ -939,6 +939,16 @@ mod tests {
         assert!(a.action_url.starts_with("https://"));
         assert!(a.localized_summary.contains("Terms of Service"));
 
+        let blocked = "HTTP 403: Service has been disabled for violation of Terms of Service. Submit an appeal (validation_url: https://example.org/appeal)";
+        let appeal = classify_account_error(blocked, "ru");
+        assert_eq!(appeal.kind, "appeal");
+        assert_eq!(appeal.action_url, "https://example.org/appeal");
+        let verify = "HTTP 403: Verify your account (validation_url: https://accounts.google.com/verify)";
+        assert_eq!(classify_account_error(verify, "ru").kind, "verify");
+        for error in [blocked, verify, "Verify your account"] {
+            assert!(amr::proxy::server::is_non_retryable_auth_block(axum::http::StatusCode::FORBIDDEN, error));
+        }
+
         let r = classify_account_error("HTTP 401: invalid_grant", "en");
         assert_eq!(r.kind, "relogin");
 

@@ -70,15 +70,33 @@ fn extract_action_url(raw: &str, prefer_verify: bool) -> Option<String> {
     non_help_urls.into_iter().next()
 }
 
+fn requires_appeal(lower: &str) -> bool {
+    lower.contains("terms of service")
+        || lower.contains("tos_violation")
+        || lower.contains("account_disabled")
+        || lower.contains("submit an appeal")
+        || lower.contains("service has been disabled")
+}
+
+fn requires_verification(lower: &str) -> bool {
+    lower.contains("validation_required")
+        || lower.contains("validation_url")
+        || lower.contains("validationurl")
+        || lower.contains("verify your account")
+        || lower.contains("account verification")
+}
+
+pub(super) fn requires_account_action(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    requires_appeal(&lower) || requires_verification(&lower)
+}
+
 pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassification {
     let lower = raw.to_ascii_lowercase();
     let lang_norm = lang.to_ascii_lowercase();
 
-    if lower.contains("validation_required")
-        || lower.contains("validation_url")
-        || lower.contains("verify your account")
-        || lower.contains("account verification")
-    {
+    // Both verification and appeal links can arrive under validation_url.
+    if !requires_appeal(&lower) && requires_verification(&lower) {
         let summary = match lang_norm.as_str() {
             "ru" => "Требуется подтверждение личности (верификация Google-аккаунта). Перейдите по ссылке ниже и подтвердите аккаунт, затем нажмите «Тест аккаунта».".to_string(),
             "zh" => "需要验证 Google 账号身份 (VALIDATION_REQUIRED)。请点击下方链接完成验证后再次测试账号。".to_string(),
@@ -92,12 +110,7 @@ pub fn classify_account_error(raw: &str, lang: &str) -> AccountErrorClassificati
         };
     }
 
-    if lower.contains("terms of service")
-        || lower.contains("tos_violation")
-        || lower.contains("account_disabled")
-        || lower.contains("submit an appeal")
-        || lower.contains("service has been disabled")
-    {
+    if requires_appeal(&lower) {
         let summary = match lang_norm.as_str() {
             "ru" => "Доступ к сервису для этого аккаунта отключён Google (нарушение Terms of Service). Можно подать апелляцию по ссылке или заменить аккаунт.".to_string(),
             "zh" => "Google 已停用该账号的此项服务（违反 Terms of Service）。可点击下方链接提交申诉或更换账号。".to_string(),
@@ -244,7 +257,7 @@ pub async fn run_account_health_check(
                     break;
                 }
                 let body = resp.text().await.unwrap_or_default();
-                if status == StatusCode::UNAUTHORIZED && attempt == 0 {
+                if status == StatusCode::UNAUTHORIZED && attempt == 0 && !super::is_non_retryable_auth_block(status, &body) {
                     if let Some(fresh) = refresh_account_token_and_save(state, &account).await {
                         token = fresh;
                         account.api_key = token.clone();
@@ -275,11 +288,13 @@ pub async fn run_account_health_check(
         let mut cfg = state.config.write();
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account_id) {
             if ok {
-                if acc.status == "ERROR" {
-                    acc.is_active = true;
+                if acc.status == "ERROR" && acc.error_message != account.error_message {
+                    return (false, elapsed_ms, acc.error_message.clone().unwrap_or_default(), None);
                 }
                 acc.status = if acc.is_active {
                     "ACTIVE".to_string()
+                } else if acc.auto_disabled_by_quota_reserve {
+                    "QUOTA_RESERVE".to_string()
                 } else {
                     "DISABLED".to_string()
                 };
@@ -288,6 +303,7 @@ pub async fn run_account_health_check(
             } else {
                 acc.status = "ERROR".to_string();
                 acc.is_active = false;
+                acc.auto_disabled_by_quota_reserve = false;
                 acc.error_message = Some(last_err.clone());
                 state.balancer.reset_health(account_id);
             }
@@ -402,7 +418,7 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             if lower_raw.contains("disabled") && (lower_raw.contains("model") || lower_raw.contains("модел") || lower_raw.contains("unavailable")) {
                 ""
-            } else if lower_raw.contains("validation_required")
+            } else if requires_account_action(raw)
                 || lower_raw.contains("subscription_required")
                 || lower_raw.contains("account_disabled")
                 || lower_raw.contains("tos_violation")
@@ -572,7 +588,7 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
                     "zh" => "Google 地区限制：当前 IP 所在国家/地区（或 VPN 节点）不支持该 API (HTTP 403)，请更换代理或 VPN 地区。".to_string(),
                     _ => "Google Geo-Block: Your current IP location/region (or VPN exit) is not supported for this API (HTTP 403). Switch VPN region or proxy.".to_string(),
                 }
-            } else if lower_raw.contains("validation_required") {
+            } else if !requires_appeal(&lower_raw) && requires_verification(&lower_raw) {
                 match lang_norm.as_str() {
                     "ru" => "Требуется верификация Google-аккаунта (403 VALIDATION_REQUIRED).".to_string(),
                     "zh" => "Google 账号需要身份验证 (403 VALIDATION_REQUIRED)。".to_string(),
@@ -584,7 +600,7 @@ pub fn format_amr_error_message(raw: &str, status: StatusCode, lang: &str, stand
                     "zh" => "该请求需要有效的订阅权限 (403 SUBSCRIPTION_REQUIRED)。".to_string(),
                     _ => "Active subscription required for this request (403 SUBSCRIPTION_REQUIRED).".to_string(),
                 }
-            } else if lower_raw.contains("account_disabled") || lower_raw.contains("tos_violation") {
+            } else if requires_appeal(&lower_raw) {
                 match lang_norm.as_str() {
                     "ru" => "Аккаунт заблокирован или отключён со стороны Google (403 ACCOUNT_DISABLED / TOS_VIOLATION).".to_string(),
                     "zh" => "该 Google 账号已被封禁或停用 (403 ACCOUNT_DISABLED / TOS_VIOLATION)。".to_string(),
@@ -859,7 +875,15 @@ platform,
                 if resp.status().is_success() {
                     state.balancer.record_success(&account.id);
                     return (status, latency, "OK: Model is responsive and healthy".to_string());
-                } else if (status == 401 || status == 403) && account.refresh_token.is_some() {
+                }
+                let code = resp.status();
+                let err_text = resp.text().await.unwrap_or_default();
+                if super::is_non_retryable_auth_block(code, &err_text) || status == 403 {
+                    let message = crate::proxy::antigravity::extract_clean_error_message(&err_text);
+                    super::mark_account_auth_error(state, &account, code, &message);
+                    return (status, latency, format!("Upstream HTTP {status}: {message}"));
+                }
+                if status == 401 && account.refresh_token.is_some() {
                     if let Some(fresh_token) = refresh_account_token_and_save(state, &account).await {
                             account.api_key = fresh_token;
                             let mut retry_headers = if is_chat {
@@ -887,14 +911,17 @@ platform,
                                     state.balancer.record_success(&account.id);
                                     return (retry_status, retry_lat, "OK: Model is responsive and healthy (token auto-refreshed)".to_string());
                                 } else {
+                                    let code = retry_resp.status();
                                     let err_text = retry_resp.text().await.unwrap_or_default();
+                                    if matches!(retry_status, 401 | 403) || super::is_non_retryable_auth_block(code, &err_text) {
+                                        super::mark_account_auth_error(state, &account, code, &crate::proxy::antigravity::extract_clean_error_message(&err_text));
+                                    }
                                     return (retry_status, retry_lat, format!("Upstream HTTP {}: {}", retry_status, err_text));
                                 }
                             }
                         }
                     return (status, latency, format!("Upstream HTTP {}: Authentication failed", status));
                 } else {
-                    let err_text = resp.text().await.unwrap_or_default();
                     last_err = format!("Upstream HTTP {}: {}", status, err_text);
                 }
             }

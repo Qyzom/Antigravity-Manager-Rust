@@ -141,14 +141,9 @@ pub fn is_non_retryable_auth_block(status: StatusCode, body: &str) -> bool {
         return false;
     }
     let upper = body.to_uppercase();
-    upper.contains("VALIDATION_REQUIRED")
+    diagnostics::requires_account_action(body)
         || upper.contains("SUBSCRIPTION_REQUIRED")
-        || upper.contains("ACCOUNT_DISABLED")
         || upper.contains("PERMISSION_DENIED")
-        || upper.contains("TOS_VIOLATION")
-        || upper.contains("TERMS OF SERVICE")
-        || upper.contains("SERVICE HAS BEEN DISABLED")
-        || upper.contains("SUBMIT AN APPEAL")
 }
 
 /// Immediately disables an account on fatal 401/403/ban responses across all endpoints,
@@ -159,12 +154,9 @@ pub(crate) fn mark_account_auth_error(
     status: StatusCode,
     error_msg: &str,
 ) {
-    log::warn!(
-        "Upstream account auth failed / disabled for {}: {}",
-        account.name,
-        error_msg
-    );
-    let helpful_err = if account.refresh_token.is_none() {
+    log::warn!("Upstream account disabled after HTTP {}", status.as_u16());
+    let helpful_err = if account.refresh_token.is_none() && status == StatusCode::UNAUTHORIZED
+        && !diagnostics::requires_account_action(error_msg) {
         "Google OAuth access token (ya29...) has expired. Please Login via Browser to obtain a persistent session.".to_string()
     } else {
         format!("HTTP {}: {}", status.as_u16(), error_msg)
@@ -174,6 +166,7 @@ pub(crate) fn mark_account_auth_error(
         if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == account.id) {
             acc.status = "ERROR".to_string();
             acc.is_active = false;
+            acc.auto_disabled_by_quota_reserve = false;
             acc.error_message = Some(helpful_err.clone());
         }
         if cfg.notify_on_errors {

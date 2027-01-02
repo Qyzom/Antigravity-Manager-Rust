@@ -321,7 +321,7 @@ struct QuotaSummaryBucket {
     pub reset_time: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct DetailedQuotaInfo {
     pub claude_percent: i32,
     pub claude_reset: String,
@@ -342,6 +342,14 @@ pub async fn fetch_user_quota_summary_with_ua(
     access_token: &str,
     user_agent_override: Option<&str>,
 ) -> DetailedQuotaInfo {
+    checked_quota_summary(client, access_token, user_agent_override).await.unwrap_or_default()
+}
+
+async fn checked_quota_summary(
+    client: &wreq::Client,
+    access_token: &str,
+    user_agent_override: Option<&str>,
+) -> Result<DetailedQuotaInfo, String> {
     let ua = user_agent_override
         .map(|s| s.to_string())
         .unwrap_or_else(get_official_hub_user_agent);
@@ -499,7 +507,7 @@ pub async fn fetch_user_quota_summary_with_ua(
                     } else {
                         g_pct
                     };
-                    return DetailedQuotaInfo {
+                    return Ok(DetailedQuotaInfo {
                         claude_percent: c_pct,
                         claude_reset: claude_5h_reset,
                         claude_reset_at: claude_5h_reset_at,
@@ -512,13 +520,19 @@ pub async fn fetch_user_quota_summary_with_ua(
                         gemini_weekly_percent: g_week_pct,
                         gemini_weekly_reset: gemini_week_reset,
                         gemini_weekly_reset_at: gemini_week_reset_at,
-                    };
+                    });
+                }
+            } else {
+                let status = resp.status();
+                let body = resp.text().await.unwrap_or_default();
+                if status.as_u16() == 401 || crate::proxy::server::is_non_retryable_auth_block(status, &body) {
+                    return Err(format!("Upstream HTTP {}: {}", status.as_u16(), extract_clean_error_message(&body)));
                 }
             }
         }
     }
 
-    DetailedQuotaInfo {
+    Ok(DetailedQuotaInfo {
         claude_percent: 100,
         claude_reset: "4h 00m".to_string(),
         claude_reset_at: None,
@@ -531,7 +545,7 @@ pub async fn fetch_user_quota_summary_with_ua(
         gemini_weekly_percent: 100,
         gemini_weekly_reset: "7d 00h".to_string(),
         gemini_weekly_reset_at: None,
-    }
+    })
 }
 
 pub async fn fetch_account_models_and_quota(
@@ -568,7 +582,7 @@ pub async fn fetch_account_models_and_quota_with_ua(
     ),
     String,
 > {
-    let quota_summary = fetch_user_quota_summary_with_ua(client, access_token, user_agent_override).await;
+    let quota_summary = checked_quota_summary(client, access_token, user_agent_override).await?;
     let payload = if let Some(pid) = project_id {
         serde_json::json!({ "project": pid })
     } else {
@@ -816,6 +830,9 @@ pub async fn fetch_account_models_and_quota_with_ua(
                         status.as_u16(),
                         extract_clean_error_message(&body)
                     );
+                    if matches!(status.as_u16(), 401 | 403) || crate::proxy::server::is_non_retryable_auth_block(status, &body) {
+                        break;
+                    }
                 }
             }
             Err(e) => {

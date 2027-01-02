@@ -101,6 +101,11 @@ fn may_refresh(status: StatusCode, body: &str) -> bool {
         && !is_non_retryable_auth_block(status, body)
 }
 
+fn may_failover(status: StatusCode, body: &str, auth: bool) -> bool {
+    !is_non_retryable_auth_block(status, body)
+        && (auth || status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error())
+}
+
 fn retry_after(value: &str) -> Option<u64> {
     let value = value.trim();
     let seconds = value.parse().ok().or_else(|| {
@@ -190,6 +195,11 @@ async fn dispatch_to(
     let mut fresh: Option<String> = None;
     for (index, endpoint) in endpoints.iter().enumerate() {
         loop {
+            // A request can wait for a slot while another request disables this account.
+            if state.config.read().accounts.iter().any(|a| a.id == account.id && a.status == "ERROR") {
+                state.balancer.clear_probing(&account.id);
+                return Err(Failure::gateway("Account disabled while waiting for upstream", false));
+            }
             let token = fresh.as_deref().unwrap_or(&account.api_key);
             let allow_fold = fold && mode != Generation::Utility && fresh.is_none();
             let outcome = match post_upstream_with_waf_retry(
@@ -265,8 +275,7 @@ async fn dispatch_to(
                 &message,
                 delay,
             );
-            let retryable =
-                auth || status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error();
+            let retryable = may_failover(status, &body, auth);
             return Err(Failure {
                 status,
                 body,
@@ -339,10 +348,7 @@ pub(crate) async fn execute_generate_content(
             }
             Err(error) => {
                 let result = (error.status, error.formatted(state));
-                if !failover_enabled
-                    || !error.retryable
-                    || is_non_retryable_auth_block(error.status, &error.body)
-                {
+                if !failover_enabled || !error.retryable {
                     return Err(result);
                 }
                 final_err = Some(result);
@@ -547,7 +553,23 @@ mod tests {
             Some(45..=47)
         ));
         assert!(body["request"]["systemInstruction"].is_object());
+        attempts.lock().clear();
+        state.config.write().accounts[0].status = "ERROR".into();
+        let failure = dispatch_to(&state, &account, "test", &mut body, Generation::Stream, &[&second])
+            .await.err().unwrap();
+        assert!(!failure.retryable);
+        assert!(attempts.lock().is_empty());
         server.abort();
+    }
+
+    #[test]
+    fn account_actions_stop_before_other_accounts() {
+        for reason in ["Verify your account", "VALIDATION_REQUIRED", "Submit an appeal", "TOS_VIOLATION"] {
+            assert!(!may_refresh(StatusCode::FORBIDDEN, reason));
+            assert!(!may_failover(StatusCode::FORBIDDEN, reason, true));
+            assert!(!may_failover(StatusCode::SERVICE_UNAVAILABLE, reason, true));
+        }
+        assert!(may_failover(StatusCode::TOO_MANY_REQUESTS, "quota", false));
     }
 
     #[test]

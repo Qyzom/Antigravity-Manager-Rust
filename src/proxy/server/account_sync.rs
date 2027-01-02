@@ -1,5 +1,10 @@
 use super::{configured_ua_for_config, refresh_account_token_and_save, AppState};
-use crate::config::AppConfig;
+use crate::config::{AppConfig, UpstreamAccount};
+
+fn pending_account_action(acc: &UpstreamAccount) -> bool {
+    acc.status == "ERROR"
+        && acc.error_message.as_deref().is_some_and(super::diagnostics::requires_account_action)
+}
 
 pub async fn sync_account_quota_and_models(
     app_state: &AppState,
@@ -14,6 +19,9 @@ pub async fn sync_account_quota_and_models(
     let Some(acc_snapshot) = acc_snapshot else {
         return false;
     };
+    if pending_account_action(&acc_snapshot) {
+        return false;
+    }
 
     let mut token = acc_snapshot.api_key.clone();
     let mut pid = acc_snapshot.project_id.clone();
@@ -68,7 +76,8 @@ pub async fn sync_account_quota_and_models(
     )
     .await;
 
-    if quota_res.is_err() {
+    if quota_res.as_ref().is_err_and(|err| err.starts_with("Upstream HTTP 401:")
+        && !super::is_non_retryable_auth_block(axum::http::StatusCode::UNAUTHORIZED, err)) {
         {
             if let Some(fresh_token) =
                 refresh_account_token_and_save(app_state, &acc_snapshot).await
@@ -120,6 +129,10 @@ pub async fn sync_account_quota_and_models(
             {
                 let mut cfg = app_state.config.write();
                 if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                    // A quota response is not proof that inference access was restored.
+                    if pending_account_action(acc) {
+                        return false;
+                    }
                     acc.available_models = acc_models;
                     acc.quota_used = used;
                     acc.quota_limit = limit;
@@ -193,15 +206,24 @@ pub async fn sync_account_quota_and_models(
         }
         Err(e) => {
             let err_str = e.to_string();
-            let is_auth = err_str.contains("401")
-                || err_str.contains("403")
-                || err_str.contains("invalid_grant");
+            let is_auth = err_str.starts_with("Upstream HTTP 401:")
+                || err_str.starts_with("Upstream HTTP 403:")
+                || err_str.contains("invalid_grant")
+                || super::diagnostics::requires_account_action(&err_str);
             if is_auth || mark_error_on_any_failure {
                 {
                     let mut cfg = app_state.config.write();
                     if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == acc_id) {
+                        if pending_account_action(acc) {
+                            return false;
+                        }
                         acc.status = "ERROR".to_string();
-                        if acc.refresh_token.is_none() {
+                        if is_auth {
+                            acc.is_active = false;
+                            acc.auto_disabled_by_quota_reserve = false;
+                            app_state.balancer.clear_session_bindings(acc_id);
+                        }
+                        if acc.refresh_token.is_none() && err_str.starts_with("Upstream HTTP 401:") && !super::diagnostics::requires_account_action(&err_str) {
                             acc.error_message = Some("Google OAuth access token (ya29...) has expired. Please Login via Browser to obtain a persistent session.".to_string());
                         } else if is_auth {
                             acc.error_message = Some(format!("Authentication failed: {}", err_str));

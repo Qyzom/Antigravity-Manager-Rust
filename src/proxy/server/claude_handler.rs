@@ -306,7 +306,7 @@ async fn execute_claude_request(
                     let c = state.config.read();
                     (c.language.clone(), c.standardized_error_handling)
                 };
-                let formatted_msg = format_amr_error_message(&error_msg, return_status, &lang, standardized);
+                let formatted_msg = format_amr_error_message(&error_msg, status, &lang, standardized);
 
                 return (
                     (

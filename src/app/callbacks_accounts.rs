@@ -327,33 +327,24 @@ pub fn register_account_callbacks(
             let states_clone = Arc::clone(&states_tog);
             let state_clone = Arc::clone(&state_tog);
             tokio::spawn(async move {
-                let (_, health) = tokio::join!(
-                    sync_account_quota_and_models(&state_clone, &id_str, true, true),
-                    amr::proxy::server::run_account_health_check(&state_clone, &id_str)
-                );
+                let healthy = amr::proxy::server::run_account_health_check(&state_clone, &id_str).await.0;
+                let synced = healthy && sync_account_quota_and_models(&state_clone, &id_str, true, true).await;
                 let (can_enable, no_quota) = {
-                    let cfg = c_clone.read();
-                    cfg.accounts
-                        .iter()
-                        .find(|a| a.id == id_str)
-                        .map(|a| {
-                            let ok_err = a.status != "ERROR";
-                            let has_q = a.has_usable_quota();
-                            (health.0 && ok_err && has_q, health.0 && ok_err && !has_q)
-                        })
-                        .unwrap_or((false, false))
-                };
-                if can_enable {
-                    {
-                        let mut cfg = c_clone.write();
-                        if let Some(acc) = cfg.accounts.iter_mut().find(|a| a.id == id_str) {
+                    let mut cfg = c_clone.write();
+                    match cfg.accounts.iter_mut().find(|a| a.id == id_str) {
+                        Some(acc) if synced && acc.status != "ERROR" && acc.has_usable_quota() => {
                             acc.is_active = true;
                             acc.status = "ACTIVE".to_string();
                             acc.error_message = None;
                             acc.auto_disabled_by_quota_reserve = false;
+                            cfg.rebuild_models_from_accounts();
+                            (true, false)
                         }
-                        cfg.rebuild_models_from_accounts();
+                        Some(acc) => (false, synced && acc.status != "ERROR" && !acc.has_usable_quota()),
+                        None => (false, false),
                     }
+                };
+                if can_enable {
                     AppConfig::save_in_background(&c_clone);
                     state_clone.balancer.reset_health(&id_str);
                 }
