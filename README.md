@@ -59,23 +59,6 @@ Standalone, zero-invasion, anti-detect AI API gateway & multi-account quota bala
 - **Clean Desktop vs Headless Split:** Native desktop app (`amr`, ~22 MB RSS) with optional portable mode (`amr.json`), or stripped headless server (`amr-server`, ~3.2 MB RSS; see [DOCKER_AND_API.md](DOCKER_AND_API.md)) with modular Web Admin (`--features web-admin`).
 - **Atomic Persistence & Security:** Atomic JSON stores (`config.json`, `stats.json`, `thought_cache.json`), strict Master API Key enforcement, and `AMR_ADMIN_PASSWORD` protection with zero default placeholders.
 
-### AMR vs. Antigravity-Manager
-
-Both projects let you share an account pool across AI clients. **AMR** runs independently of the Antigravity IDE and offers a small standalone server. **Antigravity Tools** also lets you switch the active client account and provides an Android Termux build.
-
-| Feature | [Antigravity-Manager-Rust (AMR) 1.5.1](https://github.com/Qyzom/Antigravity-Manager-Rust/releases/tag/v1.5.1) | [lbjlaq/Antigravity-Manager (Antigravity Tools) 5.0.8](https://github.com/lbjlaq/Antigravity-Manager/releases/tag/v5.0.8) |
-| :--- | :--- | :--- |
-| **Account management** | OAuth and quota balancing in AMR’s own account pool. Leaves IDE files, credentials and processes untouched. | OAuth, account import, quota monitoring and active client account switching. |
-| **Desktop** | Native Slint UI with a Rust backend. Portable mode via `amr.json`. | Tauri 2 with React in a system WebView and a Rust backend. |
-| **Headless deployment** | `amr-server` with optional embedded Web Admin and management API. Docker includes both. No GTK or WebKit dependency. | `antigravity-server` with separate Web UI assets, Docker and Android Termux. Linux server builds require GTK and WebKit. |
-| **Client APIs** | OpenAI Chat Completions and Responses, Anthropic Messages, Gemini Native, image generation, transcription and built-in MCP. | OpenAI Chat Completions and Responses, Anthropic Messages and Gemini-compatible routes. |
-| **Routing** | Failover, quota-aware and round-robin selection, session affinity, per-account proxies, concurrency limits and pacing. | Quota-aware selection, model mapping, account priorities and proxy pools. |
-| **HTTP stack** | Axum 0.8 and `wreq` 6 | Axum 0.7, `reqwest` and `rquest` 5.1 |
-| **Linux x86_64 downloads** | **22.3 MB** AppImage · **21.9 MB** DEB · **14.8 MB** RPM | **126.1 MB** AppImage · **52.6 MB** DEB · **52.6 MB** RPM |
-| **License** | [MIT](LICENSE) | [CC BY-NC-SA 4.0](https://github.com/lbjlaq/Antigravity-Manager/blob/0d7ccaf62dbc1e252640c4041af422ad00aecb38/LICENSE) |
-
-Download sizes are decimal MB from the linked releases. Installed size and memory usage depend on the environment. The API lists are examples. Sources: [AMR server guide](DOCKER_AND_API.md), [Antigravity Tools documentation](https://github.com/lbjlaq/Antigravity-Manager/blob/0d7ccaf62dbc1e252640c4041af422ad00aecb38/README.md) and [dependency manifest](https://github.com/lbjlaq/Antigravity-Manager/blob/0d7ccaf62dbc1e252640c4041af422ad00aecb38/src-tauri/Cargo.toml).
-
 ---
 
 ## System Requirements
